@@ -136,7 +136,7 @@ type findableStub struct {
 	reads    int
 }
 
-func (s *findableStub) ProjectHasFindable(context.Context, objectids.ProjectID) (bool, error) {
+func (s *findableStub) ProjectHasFindable(context.Context, objectids.ProjectID, chatdiscovery.Mode) (bool, error) {
 	s.reads++
 	return s.findable, s.err
 }

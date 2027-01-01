@@ -141,12 +141,16 @@ func TestOrchestratorConfigByMode(t *testing.T) {
 	for _, mode := range []chatdiscovery.Mode{chatdiscovery.ModeGoverned, chatdiscovery.ModeGovernedToolkits} {
 		got := start(mode, everything...)
 		text := got.GetCapabilityList().GetText()
-		if !got.GetEnabled() || !got.GetSearchOnlyMode() || len(got.GetCapabilityIndexJson()) != 0 || got.GetTotalCapabilities() != 3 ||
-			strings.Contains(text, "Team Jira") || !strings.Contains(text, "\ntide: Reads") || !got.GetCapabilityList().GetComplete() {
+		total := uint32(3)
+		if mode.Toolkits() {
+			total = 4
+		}
+		if !got.GetEnabled() || !got.GetSearchOnlyMode() || len(got.GetCapabilityIndexJson()) != 0 || got.GetTotalCapabilities() != total ||
+			strings.Contains(text, "Team Jira") != mode.Toolkits() || !strings.Contains(text, "\ntide: Reads") || !got.GetCapabilityList().GetComplete() {
 			t.Errorf("%s: %+v", mode, got)
 		}
 		for name, entries := range map[string][]CapabilityEntry{"nothing": nil, "a toolkit": {toolkit}, "a skill": {skill}} {
-			if got := start(mode, entries...); got != nil {
+			if got := start(mode, entries...); (got != nil) != (name == "a toolkit" && mode.Toolkits()) {
 				t.Errorf("%s: a project with only %s got %+v", mode, name, got)
 			}
 		}

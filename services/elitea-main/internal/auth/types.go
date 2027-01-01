@@ -207,6 +207,21 @@ func ContextWithAuthenticatedUser(ctx context.Context, user User, source Authent
 	return context.WithValue(ctx, ctxKeyAuthenticationSource, source)
 }
 
+const ctxKeyRunExecution ctxKey = "auth.run_execution"
+
+// ContextWithRunExecution records the execution that a verified run token is
+// for. Only the middleware that verified the token sets it.
+func ContextWithRunExecution(ctx context.Context, executionID string) context.Context {
+	return context.WithValue(ctx, ctxKeyRunExecution, executionID)
+}
+
+// RunExecutionFromContext is the execution of the run token that
+// authenticated the request, or "".
+func RunExecutionFromContext(ctx context.Context) string {
+	executionID, _ := ctx.Value(ctxKeyRunExecution).(string)
+	return executionID
+}
+
 const ctxKeyCallingApplication ctxKey = "auth.calling_application"
 
 // ContextWithCallingApplication records the client application a verified

@@ -20,6 +20,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
+	chatdiscoveryapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/chatdiscovery"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/foldervisibility"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -97,6 +98,16 @@ type OrchestratorCapabilitiesRepository struct {
 	accessResolver  func(context.Context, string, objectids.UserID) (foldervisibility.Access, error)
 	clock           func() time.Time
 	suspensions     SuspensionChecker
+	toolkits        *chatdiscoveryapp.ToolkitRules
+}
+
+// WithToolkitRules makes toolkits findable in the mode that has them. Without
+// it none is.
+func (r *OrchestratorCapabilitiesRepository) WithToolkitRules(rules *chatdiscoveryapp.ToolkitRules) *OrchestratorCapabilitiesRepository {
+	if r != nil {
+		r.toolkits = rules
+	}
+	return r
 }
 
 // WithAllowedPurposes configures the operator policy ceiling recorded in
@@ -292,10 +303,12 @@ func (r *OrchestratorCapabilitiesRepository) DescribeCapability(
 		return agentexecutionapp.DescribeCapabilityOutcome{}, err
 	}
 	var rule findableApplications
+	var toolkits findableToolkits
 	if req.Mode.Governed() {
 		if rule, err = r.findable(ctx, schema, req.ProjectID, access); err != nil {
 			return agentexecutionapp.DescribeCapabilityOutcome{}, err
 		}
+		toolkits = findToolkits(ctx, r.toolkits, schema, req.ProjectID, access, req.Mode)
 	}
 	var outcome agentexecutionapp.DescribeCapabilityOutcome
 	err = r.projects.WithinProjectTx(
@@ -304,6 +317,11 @@ func (r *OrchestratorCapabilitiesRepository) DescribeCapability(
 		pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadOnly},
 		func(tx sqlExecutor) error {
 			if req.Mode.Governed() {
+				if req.Kind == "toolkit" {
+					var err error
+					outcome, err = toolkits.describe(ctx, tx, req)
+					return err
+				}
 				if req.Kind != "agent" && req.Kind != "pipeline" {
 					return agentexecutionapp.ErrCapabilityNotFound
 				}

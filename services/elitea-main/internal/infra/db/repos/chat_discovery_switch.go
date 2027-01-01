@@ -14,6 +14,8 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	chatdiscoveryapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/chatdiscovery"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/foldervisibility"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/chatdiscovery"
 )
 
 // ChatDiscoverySwitchRepository reads and writes a project's Auto-discovery
@@ -26,6 +28,7 @@ type ChatDiscoverySwitchRepository struct {
 	pool        *pgxpool.Pool
 	mutations   *CurrentConfigurationMutationRepository
 	suspensions SuspensionChecker
+	toolkits    *chatdiscoveryapp.ToolkitRules
 }
 
 var (
@@ -88,16 +91,24 @@ func (r *ChatDiscoverySwitchRepository) WithSuspensionGate(gate SuspensionChecke
 	return r
 }
 
-// ProjectHasFindable is true when Auto-discovery can find an agent or a
-// pipeline in the project, by the rule of the list, the search and the launch
-// (findableApplications). It is a fact of the project and holds no right: it
+// WithToolkitRules makes the probe count toolkits in the mode that finds them.
+func (r *ChatDiscoverySwitchRepository) WithToolkitRules(rules *chatdiscoveryapp.ToolkitRules) *ChatDiscoverySwitchRepository {
+	if r != nil {
+		r.toolkits = rules
+	}
+	return r
+}
+
+// ProjectHasFindable is true when Auto-discovery can find an agent, a pipeline
+// or, in the mode that finds them, a toolkit in the project, by the rule of the
+// list, the search and the launch (findableApplications, findableToolkits). It is a fact of the project and holds no right: it
 // asks for no person, so it knows no folder restriction. It then errs to "there
 // is something" for a person whose folders hide every item, and that person's
 // list is empty. It never errs the other way.
 //
 // Skills do not count. A chat without Auto-discovery has them too: a plain model
 // chat gets the project's skills through list_skills and load_skill.
-func (r *ChatDiscoverySwitchRepository) ProjectHasFindable(ctx context.Context, projectID objectids.ProjectID) (bool, error) {
+func (r *ChatDiscoverySwitchRepository) ProjectHasFindable(ctx context.Context, projectID objectids.ProjectID, mode chatdiscovery.Mode) (bool, error) {
 	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return false, chatdiscoveryapp.ErrProjectNotFound
@@ -115,7 +126,14 @@ func (r *ChatDiscoverySwitchRepository) ProjectHasFindable(ctx context.Context, 
 	if err != nil {
 		return false, fmt.Errorf("chat discovery: look for something to find: %w", err)
 	}
-	return findable, nil
+	if findable {
+		return true, nil
+	}
+	toolkits, err := findToolkits(ctx, r.toolkits, schema, projectID, foldervisibility.Access{}, mode).list(ctx, pgxExecutor{queryer: r.pool})
+	if err != nil {
+		return false, fmt.Errorf("chat discovery: look for a toolkit to find: %w", err)
+	}
+	return len(toolkits) > 0, nil
 }
 
 // errChatDiscoverySwitchUnchanged ends a mutation that has nothing to write

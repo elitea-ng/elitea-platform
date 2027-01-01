@@ -4,13 +4,15 @@ package repos
 // This file holds the rule once. The list in the prompt, both passes of the
 // search, the names a search without a result shows, the description, the
 // launch and the probe behind "nothing to find" all read it, so none of them
-// can offer an item that another one refuses. Legacy has its own queries, in
+// can offer an item that another one refuses. The rule for toolkits is in
+// findable_toolkits.go. Legacy has its own queries, in
 // orchestrator_capabilities.go, which this rule does not touch.
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 
@@ -136,9 +138,9 @@ func (r *OrchestratorCapabilitiesRepository) findable(
 }
 
 // ListFindableCapabilities is the list of the modes after legacy: the findable
-// agents and pipelines, and the skills as in legacy.
+// agents, pipelines and toolkits, and the skills as in legacy.
 func (r *OrchestratorCapabilitiesRepository) ListFindableCapabilities(
-	ctx context.Context, projectID objectids.ProjectID, actorUserID objectids.UserID, _ chatdiscovery.Mode,
+	ctx context.Context, projectID objectids.ProjectID, actorUserID objectids.UserID, mode chatdiscovery.Mode,
 ) ([]agentexecutionapp.CapabilityEntry, error) {
 	if !projectID.Valid() || !actorUserID.Valid() {
 		return nil, foldervisibility.ErrIdentity
@@ -155,6 +157,7 @@ func (r *OrchestratorCapabilitiesRepository) ListFindableCapabilities(
 	if err != nil {
 		return nil, err
 	}
+	toolkits := findToolkits(ctx, r.toolkits, schema, projectID, access, mode)
 	var entries []agentexecutionapp.CapabilityEntry
 	err = r.projects.WithinProjectTx(ctx, projectID,
 		pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadOnly},
@@ -163,8 +166,12 @@ func (r *OrchestratorCapabilitiesRepository) ListFindableCapabilities(
 			if err != nil {
 				return err
 			}
+			foundToolkits, err := toolkits.list(ctx, tx)
+			if err != nil {
+				return err
+			}
 			skills, err := listVisibleSkillCapabilities(ctx, tx, schema, projectID, access)
-			entries = append(found, skills...)
+			entries = slices.Concat(found, toolkitEntries(foundToolkits), skills)
 			return err
 		})
 	if err != nil {

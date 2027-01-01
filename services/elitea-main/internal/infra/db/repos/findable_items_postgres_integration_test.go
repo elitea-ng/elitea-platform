@@ -175,7 +175,7 @@ func TestPostgresEveryPartOfDiscoveryFindsTheSameItems(t *testing.T) {
 			if out := w.search(mode, "nothingmatches"); out.ProjectItems != len(want) || len(out.ProjectNames) != len(want) {
 				t.Errorf("%s, %s: the names are %d %q, want %d", c.name, mode, out.ProjectItems, out.ProjectNames, len(want))
 			}
-			if findable, err := w.probe.ProjectHasFindable(t.Context(), pn(1)); err != nil || findable != (c.want >= 0) {
+			if findable, err := w.probe.ProjectHasFindable(t.Context(), pn(1), mode); err != nil || findable != (c.want >= 0) {
 				t.Errorf("%s: something to find = %v, %v", c.name, findable, err)
 			}
 			// Every version a caller can name, and none.
@@ -297,7 +297,7 @@ func TestPostgresAHiddenFolderHidesAnItemFromDiscovery(t *testing.T) {
 	if _, err := w.launch(mode, item, objectids.ObjectID{}); !errors.Is(err, agentexecutionapp.ErrCapabilityNotFound) {
 		t.Errorf("launch = %v", err)
 	}
-	if findable, err := w.probe.ProjectHasFindable(t.Context(), pn(1)); err != nil || !findable {
+	if findable, err := w.probe.ProjectHasFindable(t.Context(), pn(1), mode); err != nil || !findable {
 		t.Errorf("something to find = %v, %v", findable, err)
 	}
 }

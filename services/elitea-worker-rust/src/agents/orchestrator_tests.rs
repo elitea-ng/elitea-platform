@@ -387,6 +387,7 @@ fn listed_config(form: CapabilityListFormV1, complete: bool) -> OrchestratorConf
                 child_cost_micros_per_turn: 5_000_000,
             }),
             items: Vec::new(),
+            toolkits: false,
         }),
     }
 }
@@ -602,6 +603,46 @@ async fn a_launch_sends_the_version_that_was_shown() {
         list.items[0].version_id = "7".to_owned();
     }
     assert!(OrchestratorConfig::from_proto(&proto).is_err());
+}
+
+/// Main says whether the turn finds toolkits. Then the search and the
+/// description take them; the launch takes none in any mode.
+#[tokio::test]
+async fn only_a_turn_that_finds_toolkits_names_them() {
+    let mut proto = listed_config(CapabilityListFormV1::Counts, false);
+    for toolkits in [false, true] {
+        if let Some(list) = proto.capability_list.as_mut() {
+            list.toolkits = toolkits;
+        }
+        let config = OrchestratorConfig::from_proto(&proto).expect("valid list");
+        let toolset = listed_orchestrator_toolset(
+            skill_answer_runtime(FakeInternalTools::new("elmrt_tok")),
+            config.capability_list.as_ref(),
+        );
+        let kinds = if toolkits {
+            json!(["agent", "pipeline", "toolkit"])
+        } else {
+            json!(["agent", "pipeline"])
+        };
+        let search = tool_named(&toolset, "search_capabilities").await;
+        let describe = tool_named(&toolset, "describe_capability").await;
+        let launch = tool_named(&toolset, "launch_capability").await;
+        let schema = |tool: &Arc<dyn Tool>| tool.parameters_schema().expect("schema");
+        assert_eq!(
+            schema(&search)["properties"]["kinds"]["items"]["enum"],
+            kinds
+        );
+        assert_eq!(schema(&describe)["properties"]["kind"]["enum"], kinds);
+        assert_eq!(
+            schema(&launch)["properties"]["kind"]["enum"],
+            json!(["agent", "pipeline"])
+        );
+        assert_eq!(
+            search.description().contains("pipelines and toolkits"),
+            toolkits
+        );
+        assert_eq!(describe.description().contains("one toolkit has"), toolkits);
+    }
 }
 
 /// The call over a limit is answered with a text and reaches no server; a

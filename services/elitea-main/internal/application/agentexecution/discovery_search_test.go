@@ -129,10 +129,11 @@ func TestSearchCapabilitiesByMode(t *testing.T) {
 	}
 	for _, mode := range []chatdiscovery.Mode{chatdiscovery.ModeGoverned, chatdiscovery.ModeGovernedToolkits} {
 		governed := search(mode)
-		if governed.Mode != mode || governed.Limit != GovernedSearchRows || !slices.Equal(governed.Kinds, []string{"agent", "pipeline"}) {
+		if governed.Mode != mode || governed.Limit != GovernedSearchRows ||
+			!slices.Equal(governed.Kinds, []string{"agent", "pipeline"}) && !mode.Toolkits() || slices.Contains(governed.Kinds, "toolkit") != mode.Toolkits() {
 			t.Errorf("%s = %+v", mode, governed)
 		}
-		if asked := search(mode, "toolkit"); len(asked.Kinds) != 0 {
+		if asked := search(mode, "toolkit"); (len(asked.Kinds) != 0) != mode.Toolkits() {
 			t.Errorf("%s searched for toolkits", mode)
 		}
 	}

@@ -71,6 +71,8 @@ pub(crate) struct CapabilityList {
     pub(crate) describes: u32,
     /// The agents and pipelines in the text, with the version each one shows.
     pub(crate) versions: Vec<(ApplicationId, ApplicationVersionId)>,
+    /// The search and the description take toolkits too.
+    pub(crate) toolkits: bool,
 }
 
 /// The version of each item that the model was last shown in this run: in the
@@ -178,6 +180,7 @@ impl CapabilityList {
             form,
             text: proto.text.clone(),
             complete: proto.complete,
+            toolkits: proto.toolkits,
         })
     }
 

@@ -233,7 +233,7 @@ func (service *CurrentApplicationStartService) buildOrchestratorConfig(
 	}
 	entries = catalogueCapabilities(entries, skillsAllowed)
 	if mode.Governed() {
-		return governedOrchestratorConfig(entries, service.discovery.DiscoveryLimits(ctx)), nil
+		return governedOrchestratorConfig(entries, mode, service.discovery.DiscoveryLimits(ctx)), nil
 	}
 	index, err := BuildCapabilityIndex(entries)
 	if err != nil {
@@ -310,8 +310,7 @@ type SearchCapabilitiesOutcome struct {
 	Items         []CapabilityEntry
 	TotalMatching uint32
 	// ProjectItems and ProjectNames are what the project has, when a search by
-	// words found nothing: the number of visible agents and pipelines and some
-	// of their names. The service makes Note of them.
+	// words found nothing: the number of findable items and some of their names. The service makes Note of them.
 	ProjectItems int
 	ProjectNames []string
 	// Note is a sentence for the model beside the rows.
@@ -471,8 +470,7 @@ func (s *OrchestratorCapabilityService) SearchCapabilities(
 	// alone answers nothing, and the others rank without them, so the limit
 	// and the total count only what is returned.
 	req.Kinds = searchableCapabilityKinds(req.Kinds)
-	if governed {
-		// A toolkit cannot be launched, so it is not found either (ADR-0080).
+	if governed && !req.Mode.Toolkits() {
 		req.Kinds = slices.DeleteFunc(req.Kinds, func(kind string) bool { return kind == "toolkit" })
 	}
 	if len(req.Kinds) == 0 {
@@ -495,7 +493,11 @@ func (s *OrchestratorCapabilityService) SearchCapabilities(
 	}
 	if governed {
 		out.Items = boundSearchRows(out.Items)
-		out.Note = nothingFoundNote(out.ProjectItems, out.ProjectNames)
+		kinds := "agents and pipelines"
+		if req.Mode.Toolkits() {
+			kinds = "agents, pipelines and toolkits"
+		}
+		out.Note = nothingFoundNote(out.ProjectItems, out.ProjectNames, kinds)
 	}
 	return out, nil
 }
@@ -521,7 +523,9 @@ func (s *OrchestratorCapabilityService) DescribeCapability(
 	}
 	out.Trust = normalizeTrustState(out.Trust)
 	if req.Mode.Governed() {
-		out.SpecJSON, out.Truncated = governedCapabilitySpec(out.SpecJSON)
+		if req.Kind != "toolkit" { // the description of a toolkit is made for these modes
+			out.SpecJSON, out.Truncated = governedCapabilitySpec(out.SpecJSON)
+		}
 		return out, nil
 	}
 	if len(out.SpecJSON) > MaxDescribeCapabilityBytes {

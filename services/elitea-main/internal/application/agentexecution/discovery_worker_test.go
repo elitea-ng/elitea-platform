@@ -17,7 +17,7 @@ func TestOnlyTheInputOfTheModesAfterLegacyNeedsAGovernedWorker(t *testing.T) {
 			t.Errorf("%s: a legacy turn waits for a newer worker", name)
 		}
 	}
-	if !NeedsGovernedOrchestrator(governedOrchestratorConfig(listItems(1), chatdiscovery.DefaultLimits())) {
+	if !NeedsGovernedOrchestrator(governedOrchestratorConfig(listItems(1), chatdiscovery.ModeGoverned, chatdiscovery.DefaultLimits())) {
 		t.Error("a governed turn may go to an older worker")
 	}
 }

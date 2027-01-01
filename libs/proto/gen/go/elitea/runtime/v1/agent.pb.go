@@ -1392,7 +1392,10 @@ type CapabilityListV1 struct {
 	// person's list showed. The model does not read it: the worker sends the
 	// version back with a launch, and Main only compares it with the version it
 	// picks itself.
-	Items         []*ListedCapabilityV1 `protobuf:"bytes,5,rep,name=items,proto3" json:"items,omitempty"`
+	Items []*ListedCapabilityV1 `protobuf:"bytes,5,rep,name=items,proto3" json:"items,omitempty"`
+	// True in the mode that finds toolkits: the search and the description then
+	// take the kind "toolkit" too. A launch never does.
+	Toolkits      bool `protobuf:"varint,6,opt,name=toolkits,proto3" json:"toolkits,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1460,6 +1463,13 @@ func (x *CapabilityListV1) GetItems() []*ListedCapabilityV1 {
 		return x.Items
 	}
 	return nil
+}
+
+func (x *CapabilityListV1) GetToolkits() bool {
+	if x != nil {
+		return x.Toolkits
+	}
+	return false
 }
 
 // One item of a capability list. Both fields are GUIDs in canonical text.
@@ -3486,13 +3496,14 @@ const file_elitea_runtime_v1_agent_proto_rawDesc = "" +
 	"\x10search_only_mode\x18\x03 \x01(\bR\x0esearchOnlyMode\x12-\n" +
 	"\x12total_capabilities\x18\x04 \x01(\rR\x11totalCapabilities\x120\n" +
 	"\x14max_delegation_depth\x18\x05 \x01(\rR\x12maxDelegationDepth\x12L\n" +
-	"\x0fcapability_list\x18\x10 \x01(\v2#.elitea.runtime.v1.CapabilityListV1R\x0ecapabilityListJ\x04\b\x06\x10\x10\"\x80\x02\n" +
+	"\x0fcapability_list\x18\x10 \x01(\v2#.elitea.runtime.v1.CapabilityListV1R\x0ecapabilityListJ\x04\b\x06\x10\x10\"\x9c\x02\n" +
 	"\x10CapabilityListV1\x12;\n" +
 	"\x04form\x18\x01 \x01(\x0e2'.elitea.runtime.v1.CapabilityListFormV1R\x04form\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\x12\x1a\n" +
 	"\bcomplete\x18\x03 \x01(\bR\bcomplete\x12<\n" +
 	"\x06limits\x18\x04 \x01(\v2$.elitea.runtime.v1.DiscoveryLimitsV1R\x06limits\x12;\n" +
-	"\x05items\x18\x05 \x03(\v2%.elitea.runtime.v1.ListedCapabilityV1R\x05itemsJ\x04\b\x06\x10\x10\"I\n" +
+	"\x05items\x18\x05 \x03(\v2%.elitea.runtime.v1.ListedCapabilityV1R\x05items\x12\x1a\n" +
+	"\btoolkits\x18\x06 \x01(\bR\btoolkitsJ\x04\b\a\x10\x10\"I\n" +
 	"\x12ListedCapabilityV1\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +

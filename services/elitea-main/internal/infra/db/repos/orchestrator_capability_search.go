@@ -164,6 +164,7 @@ func (r *OrchestratorCapabilitiesRepository) searchCapabilitiesByWords(
 	if err != nil || rule.allStopped {
 		return none, err
 	}
+	toolkits := findToolkits(ctx, r.toolkits, schema, req.ProjectID, access, req.Mode)
 	visible, visibleArgs := rule.sql()
 	tags := make([]string, 0, len(req.Tags))
 	for _, tag := range req.Tags {
@@ -176,6 +177,12 @@ func (r *OrchestratorCapabilitiesRepository) searchCapabilitiesByWords(
 	err = r.projects.WithinProjectTx(ctx, req.ProjectID,
 		pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadOnly},
 		func(tx sqlExecutor) error {
+			foundToolkits, err := toolkits.list(ctx, tx)
+			if err != nil {
+				return err
+			}
+			visible, visibleArgs := withToolkitRows(visible, visibleArgs, foundToolkits)
+			defer func() { useToolkitLines(outcome.Items, foundToolkits) }()
 			first := statementArgs{args: slices.Clone(visibleArgs)}
 			query := fmt.Sprintf(searchByWordsSQL, visible, first.bind(asciiPunctuation)+"::text", first.bind(req.Kinds), first.bind(tags),
 				first.bind(agentexecutionapp.SearchTerms(req.Query)), first.bind(listsAll), first.bind(req.Limit))

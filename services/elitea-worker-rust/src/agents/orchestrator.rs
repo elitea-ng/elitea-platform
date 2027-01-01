@@ -749,6 +749,7 @@ pub(crate) fn listed_orchestrator_toolset(
     list: Option<&CapabilityList>,
 ) -> Arc<dyn Toolset> {
     let governed = list.is_some();
+    let toolkits = list.is_none_or(|list| list.toolkits);
     if governed {
         runtime.budget.explain_limits();
     }
@@ -758,12 +759,14 @@ pub(crate) fn listed_orchestrator_toolset(
             runtime: Arc::clone(&runtime),
             shown: Arc::clone(&shown),
             governed,
+            toolkits,
             calls: CallLimit::new(list.map(|list| list.searches)),
         }) as Arc<dyn Tool>,
         Arc::new(DescribeCapabilityTool {
             runtime: Arc::clone(&runtime),
             shown: Arc::clone(&shown),
             governed,
+            toolkits,
             calls: CallLimit::new(list.map(|list| list.describes)),
         }) as Arc<dyn Tool>,
         Arc::new(LaunchCapabilityTool { runtime, shown }) as Arc<dyn Tool>,
@@ -777,13 +780,13 @@ pub(crate) fn listed_orchestrator_toolset(
     ))
 }
 
-/// The kinds the search and the description take: no toolkit in the modes
-/// after `legacy`, because it cannot be launched.
-fn capability_kinds(governed: bool) -> Value {
-    if governed {
-        json!(["agent", "pipeline"])
-    } else {
+/// The kinds the search and the description take. Main says whether the mode of
+/// the turn finds toolkits; `legacy` always names them.
+fn capability_kinds(toolkits: bool) -> Value {
+    if toolkits {
         json!(["agent", "pipeline", "toolkit"])
+    } else {
+        json!(["agent", "pipeline"])
     }
 }
 
@@ -808,6 +811,7 @@ struct SearchCapabilitiesTool {
     runtime: Arc<OrchestratorRuntime>,
     shown: Arc<ShownVersions>,
     governed: bool,
+    toolkits: bool,
     calls: CallLimit,
 }
 
@@ -828,7 +832,9 @@ impl Tool for SearchCapabilitiesTool {
     }
 
     fn description(&self) -> &'static str {
-        if self.governed {
+        if self.governed && self.toolkits {
+            "Find the project's agents, pipelines and toolkits by the words of a need. Names and descriptions can be in any language: search with the request's own words and, if nothing fits, in the language of the names in the list. Skills are not here: use list_skills."
+        } else if self.governed {
             "Find the project's agents and pipelines by the words of a need. Names and descriptions can be in any language: search with the request's own words and, if nothing fits, in the language of the names in the list. Skills are not here: use list_skills."
         } else {
             "Search actor-visible project agents, pipelines, and toolkits (Stage 1 overflow). Skills are not here: use list_skills."
@@ -844,7 +850,7 @@ impl Tool for SearchCapabilitiesTool {
             "type": "object",
             "properties": {
                 "query": { "type": "string", "maxLength": 256 },
-                "kinds": { "type": "array", "items": { "type": "string", "enum": capability_kinds(self.governed) } },
+                "kinds": { "type": "array", "items": { "type": "string", "enum": capability_kinds(self.toolkits) } },
                 "tags": { "type": "array", "items": { "type": "string" } },
                 "limit": { "type": "integer", "minimum": 1, "maximum": self.max_rows() }
             },
@@ -945,6 +951,7 @@ struct DescribeCapabilityTool {
     runtime: Arc<OrchestratorRuntime>,
     shown: Arc<ShownVersions>,
     governed: bool,
+    toolkits: bool,
     calls: CallLimit,
 }
 
@@ -955,7 +962,9 @@ impl Tool for DescribeCapabilityTool {
     }
 
     fn description(&self) -> &'static str {
-        if self.governed {
+        if self.governed && self.toolkits {
+            "Read what one agent or pipeline does, its inputs and its toolkits, or which tools one toolkit has."
+        } else if self.governed {
             "Read what one agent or pipeline does, its inputs and its toolkits."
         } else {
             "Inspect Stage 2 bounded capability metadata (schema/tools/instructions summary) before launching."
@@ -970,7 +979,7 @@ impl Tool for DescribeCapabilityTool {
         Some(json!({
             "type": "object",
             "properties": {
-                "kind": { "type": "string", "enum": capability_kinds(self.governed) },
+                "kind": { "type": "string", "enum": capability_kinds(self.toolkits) },
                 "id": { "type": "string", "description": "The GUID of the capability." },
                 "version_id": { "type": "string", "description": "The GUID of a version; leave out for the latest." }
             },

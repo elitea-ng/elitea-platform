@@ -47,7 +47,7 @@ type ProjectState struct {
 // so it can say yes when one person finds nothing, and never says no while
 // there is something.
 type FindableSource interface {
-	ProjectHasFindable(ctx context.Context, projectID objectids.ProjectID) (bool, error)
+	ProjectHasFindable(ctx context.Context, projectID objectids.ProjectID, mode chatdiscovery.Mode) (bool, error)
 }
 
 // FindableTTL bounds how stale the answer of a FindableSource may be. A
@@ -63,6 +63,12 @@ const (
 	ReasonNothingToFind     = "nothing_to_find"
 )
 
+// findableKey: the modes do not find the same kinds.
+type findableKey struct {
+	projectID objectids.ProjectID
+	mode      chatdiscovery.Mode
+}
+
 type findableEntry struct {
 	findable bool
 	expires  time.Time
@@ -76,7 +82,7 @@ type Gate struct {
 	now      func() time.Time
 
 	mu    sync.Mutex
-	cache map[objectids.ProjectID]findableEntry
+	cache map[findableKey]findableEntry
 }
 
 // NewGate builds the gate. A nil reader means no setting was ever saved: the
@@ -164,8 +170,10 @@ func (g *Gate) Reason(ctx context.Context, projectID objectids.ProjectID) string
 			return ReasonProjectOff
 		}
 	}
-	if g.findable != nil && g.DiscoveryMode(ctx).Governed() && !g.hasFindable(ctx, projectID) {
-		return ReasonNothingToFind
+	if g.findable != nil {
+		if mode := g.DiscoveryMode(ctx); mode.Governed() && !g.hasFindable(ctx, projectID, mode) {
+			return ReasonNothingToFind
+		}
 	}
 	return ""
 }
@@ -185,14 +193,15 @@ func (g *Gate) Off(ctx context.Context, projectID objectids.ProjectID) bool {
 }
 
 // hasFindable answers the probe through a short cache.
-func (g *Gate) hasFindable(ctx context.Context, projectID objectids.ProjectID) bool {
+func (g *Gate) hasFindable(ctx context.Context, projectID objectids.ProjectID, mode chatdiscovery.Mode) bool {
+	key := findableKey{projectID: projectID, mode: mode}
 	g.mu.Lock()
-	entry, ok := g.cache[projectID]
+	entry, ok := g.cache[key]
 	g.mu.Unlock()
 	if ok && g.now().Before(entry.expires) {
 		return entry.findable
 	}
-	findable, err := g.findable.ProjectHasFindable(ctx, projectID)
+	findable, err := g.findable.ProjectHasFindable(ctx, projectID, mode)
 	if err != nil {
 		slog.WarnContext(ctx, "Auto-discovery could not tell whether the project has anything to find",
 			slog.String("project_id", projectID.String()), slog.Any("error", err))
@@ -200,9 +209,9 @@ func (g *Gate) hasFindable(ctx context.Context, projectID objectids.ProjectID) b
 	}
 	g.mu.Lock()
 	if g.cache == nil {
-		g.cache = map[objectids.ProjectID]findableEntry{}
+		g.cache = map[findableKey]findableEntry{}
 	}
-	g.cache[projectID] = findableEntry{findable: findable, expires: g.now().Add(FindableTTL)}
+	g.cache[key] = findableEntry{findable: findable, expires: g.now().Add(FindableTTL)}
 	g.mu.Unlock()
 	return findable
 }
@@ -216,7 +225,9 @@ func (g *Gate) Forget(projectID objectids.ProjectID) {
 		return
 	}
 	g.mu.Lock()
-	delete(g.cache, projectID)
+	for _, mode := range chatdiscovery.Modes {
+		delete(g.cache, findableKey{projectID: projectID, mode: mode})
+	}
 	g.mu.Unlock()
 }
 

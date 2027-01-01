@@ -264,6 +264,9 @@ type Dependencies struct {
 	// type is runnable, as it was before the projection existed.
 	ToolkitCatalogue        *CurrentToolkitCatalogueSnapshot
 	WorkerToolkitCapability *WorkerToolkitCapability
+	// DiscoveryToolkits says which toolkits a chat may find
+	// (NewDiscoveryToolkitRules). Nil: none.
+	DiscoveryToolkits *chatdiscoveryapp.ToolkitRules
 
 	// PipelineRuns and DomainEvents together wire pipeline.run.succeeded/
 	// failed — the two catalogue events #876 declared but left unwired
@@ -1245,7 +1248,7 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 		if gateErr != nil {
 			return nil, gateErr
 		}
-		chatDiscoverySwitch.WithSuspensionGate(launchGate)
+		chatDiscoverySwitch.WithSuspensionGate(launchGate).WithToolkitRules(dependencies.DiscoveryToolkits)
 		discoveryGate := chatdiscoveryapp.NewGate(
 			platformconfig.NewCachedSection(func(ctx context.Context) (platformconfig.ChatDiscoverySettings, error) {
 				return platformconfig.LoadChatDiscoverySettings(ctx, dependencies.AdmissionPool)
@@ -1257,7 +1260,7 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 		if codeSources != nil {
 			orchestratorCapRepo.WithAllowedPurposes(codeSources.AllowedPurposes())
 		}
-		orchestratorCapRepo.WithSuspensionGate(launchGate)
+		orchestratorCapRepo.WithSuspensionGate(launchGate).WithToolkitRules(dependencies.DiscoveryToolkits)
 		agentStart.WithOrchestratorCapabilities(orchestratorCapRepo)
 		orchestratorCapabilities, orchCapErr = agentexecutionapp.NewOrchestratorCapabilityService(orchestratorCapRepo)
 		if orchCapErr != nil {

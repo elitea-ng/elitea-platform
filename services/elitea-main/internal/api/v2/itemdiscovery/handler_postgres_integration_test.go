@@ -11,6 +11,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -26,6 +27,7 @@ import (
 	toolkitsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/toolkits"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/chatdiscovery"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 )
@@ -68,6 +70,7 @@ func router(pool *pgxpool.Pool, events *sink, flush *flushed) chi.Router {
 	r.Put("/version/prompt_lib/{projectID}/{applicationID}/{versionID}", apps.UpdateVersion)
 	r.Post("/versions/prompt_lib/{projectID}/{applicationID}", apps.CreateVersion)
 	r.Put("/tool/prompt_lib/{projectID}/{toolkitID}", toolkits.Update)
+	r.Get("/tool/prompt_lib/{projectID}/{toolkitID}", toolkits.Get)
 	return r
 }
 
@@ -239,7 +242,7 @@ func TestNothingToFindIgnoresItemsSwitchedOffOnTheirDefaultVersion(t *testing.T)
 	agent := db.SeedAgent(t, dbtest.DefaultProject, dbtest.AgentSeed{Name: "only agent"})
 	findable := func() bool {
 		t.Helper()
-		got, err := probe.ProjectHasFindable(context.Background(), dbtest.DefaultProject)
+		got, err := probe.ProjectHasFindable(context.Background(), dbtest.DefaultProject, chatdiscovery.ModeGoverned)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -256,5 +259,60 @@ func TestNothingToFindIgnoresItemsSwitchedOffOnTheirDefaultVersion(t *testing.T)
 	call(t, r, http.MethodPut, versionPath(agent), map[string]any{"discovery_off": false})
 	if !findable() {
 		t.Fatal("switching the agent on makes it findable again")
+	}
+}
+
+// An MCP toolkit is off until an editor switches it on, and its page shows it
+// so. A save, whatever it sends, neither turns it on nor off.
+func TestAnMCPToolkitIsOffUntilAnEditorSwitchesItOn(t *testing.T) {
+	db := dbtest.New(t)
+	r := router(db.Pool, &sink{}, nil)
+	for name, toolkitType := range map[string]string{"custom": "mcp", "pre-built": "mcp_notes", "marked": "github"} {
+		toolkit := db.SeedToolkit(t, dbtest.DefaultProject, dbtest.ToolkitSeed{Name: name, Type: toolkitType})
+		meta := map[string]any{"note": "x"}
+		if name == "marked" {
+			meta["mcp"] = true
+		}
+		page := "/tool/prompt_lib/" + project + "/" + toolkit.String()
+		switchPath := "/elitea_core/tool_discovery/prompt_lib/" + project + "/" + toolkit.String()
+		shows := func(step string, off bool, stored any) {
+			t.Helper()
+			if rec, body := call(t, r, http.MethodGet, page, nil); rec.Code != http.StatusOK || body["discovery_off"] != off {
+				t.Errorf("%s, %s: %d shows %v, want %v", name, step, rec.Code, body["discovery_off"], off)
+			}
+			if got := metaOf(t, db.Pool, "elitea_tools", toolkit.String()); got["discovery_off"] != stored || got["note"] != "x" {
+				t.Errorf("%s, %s: meta = %v, want %v", name, step, got, stored)
+			}
+		}
+		save := func(sent ...any) {
+			t.Helper()
+			meta := maps.Clone(meta)
+			if len(sent) > 0 {
+				meta["discovery_off"] = sent[0]
+			}
+			if rec, body := call(t, r, http.MethodPut, page, map[string]any{"meta": meta}); rec.Code >= 300 {
+				t.Fatalf("save: %d %v", rec.Code, body)
+			}
+		}
+		turn := func(off bool) {
+			t.Helper()
+			if rec, body := call(t, r, http.MethodPut, switchPath, map[string]any{"discovery_off": off}); rec.Code != http.StatusOK || body["discovery_off"] != off {
+				t.Fatalf("switch: %d %v", rec.Code, body)
+			}
+		}
+		save()
+		shows("a new toolkit", true, nil)
+		save(false)
+		shows("a save that says on", true, nil)
+		turn(false)
+		shows("switched on", false, false)
+		save()
+		shows("a save that does not know the key", false, false)
+		save(true)
+		shows("a save that says off", false, false)
+		turn(true)
+		shows("switched off", true, true)
+		save(false)
+		shows("a save after that", true, true)
 	}
 }

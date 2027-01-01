@@ -104,11 +104,12 @@ func TestRunTokenIsAcceptedOnTheModelGateway(t *testing.T) {
 		return user, nil
 	})
 	var seen auth.User
-	var selector string
+	var selector, execution string
 	handler := apimw.Auth(apimw.AuthConfig{
 		Validator: unusedTokenValidator(), PrincipalValidator: principals,
 		RunTokens: &apimw.RunTokenScope{Audience: runtoken.AudienceModelGateway, Validator: validator},
 	})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		execution = auth.RunExecutionFromContext(r.Context())
 		seen, _ = auth.RuntimePrincipalFromContext(r.Context())
 		selector = r.Header.Get(apimw.HeaderProjectSelector)
 		w.WriteHeader(http.StatusOK)
@@ -129,6 +130,9 @@ func TestRunTokenIsAcceptedOnTheModelGateway(t *testing.T) {
 	}
 	if seen.UserID != objectids.UserIDFromTestNumber(9).String() || seen.ID != "00000000-0000-0000-0000-000000000009" || seen.TokenID != objectids.TokenIDFromTestNumber(11).String() || seen.AuthType != "token" || principalCalls != 1 {
 		t.Fatalf("principal = %+v (principal checks %d), want the actor's validated token principal", seen, principalCalls)
+	}
+	if execution != "exec-1" {
+		t.Fatalf("execution = %q, want the token's", execution)
 	}
 	if selector != runProjectID.String() {
 		t.Fatalf("selector = %q, want the token's project", selector)

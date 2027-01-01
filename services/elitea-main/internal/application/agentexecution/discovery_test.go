@@ -295,7 +295,7 @@ func TestSwitchedOffProjectFindsAndLaunchesNothing(t *testing.T) {
 
 type emptyLibrary struct{}
 
-func (emptyLibrary) ProjectHasFindable(context.Context, objectids.ProjectID) (bool, error) {
+func (emptyLibrary) ProjectHasFindable(context.Context, objectids.ProjectID, chatdiscovery.Mode) (bool, error) {
 	return false, nil
 }
 

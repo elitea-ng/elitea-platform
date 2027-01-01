@@ -53,3 +53,28 @@ func TestKeepAndDropLeaveTheStoredValueAlone(t *testing.T) {
 		t.Fatalf("Drop must remove only the key: %v", sent)
 	}
 }
+
+func TestAnMCPToolkitIsOffUntilItIsSwitchedOn(t *testing.T) {
+	for name, tc := range map[string]struct {
+		toolkitType string
+		meta        map[string]any
+		want        bool
+	}{
+		"mcp, nothing stored":      {"mcp", nil, true},
+		"mcp, null":                {"mcp", map[string]any{MetaKey: nil}, true},
+		"mcp, switched on":         {"mcp", map[string]any{MetaKey: false}, false},
+		"mcp, switched off":        {"mcp", map[string]any{MetaKey: true}, true},
+		"mcp, not a boolean":       {"mcp", map[string]any{MetaKey: 0}, true},
+		"pre-built server":         {"mcp_notes", map[string]any{}, true},
+		"pre-built, switched on":   {"mcp_notes", map[string]any{MetaKey: false}, false},
+		"marked as MCP":            {"custom", map[string]any{"mcp": true}, true},
+		"marked with another type": {"custom", map[string]any{"mcp": "yes"}, false},
+		"other type":               {"jira", nil, false},
+		"other type, switched on":  {"jira", map[string]any{MetaKey: false}, false},
+		"other type, switched off": {"jira", map[string]any{MetaKey: true}, true},
+	} {
+		if got := ToolkitOff(tc.toolkitType, tc.meta); got != tc.want {
+			t.Errorf("%s: off = %v, want %v", name, got, tc.want)
+		}
+	}
+}

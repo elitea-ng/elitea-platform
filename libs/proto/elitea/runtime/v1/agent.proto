@@ -368,7 +368,10 @@ message CapabilityListV1 {
   // version back with a launch, and Main only compares it with the version it
   // picks itself.
   repeated ListedCapabilityV1 items = 5;
-  reserved 6 to 15;
+  // True in the mode that finds toolkits: the search and the description then
+  // take the kind "toolkit" too. A launch never does.
+  bool toolkits = 6;
+  reserved 7 to 15;
 }
 
 // One item of a capability list. Both fields are GUIDs in canonical text.
