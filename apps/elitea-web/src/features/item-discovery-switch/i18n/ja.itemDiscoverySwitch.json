@@ -1,0 +1,10 @@
+{
+  "features.itemDiscoverySwitch.description.toolkit": "オンにすると、チャットのオーケストレーターがこのツールキットを見つけ、そのツールを使えます。オフにすると、どのチャットからも見つかりませんが、手動で添付すれば引き続き動作します。",
+  "features.itemDiscoverySwitch.description.version": "オンにすると、チャットのオーケストレーターがこのバージョンを見つけて開始できます。オフにすると、どのチャットからも見つかりませんが、手動で添付すれば引き続き動作します。",
+  "features.itemDiscoverySwitch.error.forbidden": "この設定を変更する権限がありません。",
+  "features.itemDiscoverySwitch.error.generic": "自動検出の設定を保存できませんでした。",
+  "features.itemDiscoverySwitch.error.notFound": "この項目はもう存在しません。",
+  "features.itemDiscoverySwitch.label": "自動検出",
+  "features.itemDiscoverySwitch.readOnly": "公開済みのバージョンは変更できません。先に公開を取り消してください。",
+  "features.itemDiscoverySwitch.weakDescription": "検索でのみ表示されます。説明が短すぎます。"
+}

@@ -18,6 +18,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agenttype"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/citations"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/discoveryoff"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/internaltools"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/keepready"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/outputcontract"
@@ -476,6 +477,8 @@ func parseInternalVersionUpdate(
 		// in the agent editor's audited save, so this write keeps the stored
 		// value whatever its meta says.
 		keepProjectSkillsSetting(meta, state.meta)
+		// ADR-0080: Auto-discovery changes only through its own route.
+		discoveryoff.Keep(meta, state.meta)
 		// ADR-0073: a meta without keep_ready_modules (an older builder or
 		// client) keeps the stored list; an explicit empty list clears it.
 		keepReadyModulesSetting(meta, state.meta)

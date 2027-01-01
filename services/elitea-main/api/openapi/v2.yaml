@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "2.7"
+  x-elitea-client-contract: "2.8"
   x-elitea-client-retired:
     "GET /admin/security_signals/{signal_id}": { since: "2.2", reason: "moved to a neutral address: GET /security_signals/{signal_id}" }
   description: |
@@ -7235,6 +7235,26 @@ components:
       additionalProperties: false
       properties:
         enabled:
+          type: boolean
+          description: true or false.
+    ItemDiscovery:
+      type: object
+      description: >-
+        The Auto-discovery switch of one agent or pipeline version, or of one
+        toolkit (client contract 2.8). An item that is not switched off is
+        found by the chat's search; an item switched off can still be
+        attached by hand. NOTE(W2): internal/api/v2/itemdiscovery/handler.go.
+      required: [discovery_off]
+      properties:
+        discovery_off:
+          type: boolean
+          description: True when the item is switched out of Auto-discovery.
+    ItemDiscoveryUpdate:
+      type: object
+      required: [discovery_off]
+      additionalProperties: false
+      properties:
+        discovery_off:
           type: boolean
           description: true or false.
     WorkspaceHandoffLimits:
@@ -20324,6 +20344,13 @@ components:
           type: array
           items: { $ref: '#/components/schemas/VersionVariable' }
         is_forked: { type: boolean }
+        discovery_off:
+          type: boolean
+          readOnly: true
+          description: >-
+            Client contract 2.8. True when the version is switched out of the
+            chat's Auto-discovery. Read-only here: a save of the version keeps
+            the stored value; setVersionDiscovery writes it.
       description: >
         NOTE(W2): union of the version-detail maps the handlers emit. Field
         presence varies by endpoint (hence the minimal required set):
@@ -29390,6 +29417,13 @@ components:
           type: string
           format: date-time
         author_id: { type: string, format: uuid }
+        discovery_off:
+          type: boolean
+          readOnly: true
+          description: >-
+            Client contract 2.8. True when the toolkit is switched out of the
+            chat's Auto-discovery. Read-only here: a save of the toolkit keeps
+            the stored value; setToolkitDiscovery writes it.
       description: >
         NOTE(W2): ListToolkits row (internal/api/v2/toolkits/handler.go:811-860).
         id/type/name are `elitea_tools` columns
@@ -51429,6 +51463,112 @@ paths:
         '403': { $ref: '#/components/responses/403' }
         '404':
           description: No such project.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: No database.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /elitea_core/version_discovery/prompt_lib/{project_id}/{application_id}/{version_id}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: application_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: version_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      operationId: setVersionDiscovery
+      summary: Switch one version in or out of Auto-discovery
+      description: |
+        The Auto-discovery switch of one agent or pipeline version (client contract 2.8). The only
+        writer of the setting: a save of the item keeps the stored value.
+        Off keeps the item out of what a chat's search returns; the item can
+        still be attached by hand. A change is recorded in the audit trail.
+        Requires the permission that updates the version (`models.applications.version.update`).
+        NOTE(W2): internal/api/v2/itemdiscovery/handler.go.
+      tags: [applications]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ItemDiscoveryUpdate'
+      responses:
+        '200':
+          description: The switch after the write.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ItemDiscovery'
+        '400':
+          description: A body that is not one `discovery_off` of true or false, or a published version, which is read-only.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: No such version.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: No database.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /elitea_core/tool_discovery/prompt_lib/{project_id}/{tool_id}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: tool_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      operationId: setToolkitDiscovery
+      summary: Switch one toolkit in or out of Auto-discovery
+      description: |
+        The Auto-discovery switch of one toolkit (client contract 2.8). The only
+        writer of the setting: a save of the item keeps the stored value.
+        Off keeps the item out of what a chat's search returns; the item can
+        still be attached by hand. A change is recorded in the audit trail.
+        Requires the permission that updates a toolkit (`models.applications.tool.update`).
+        NOTE(W2): internal/api/v2/itemdiscovery/handler.go.
+      tags: [applications]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ItemDiscoveryUpdate'
+      responses:
+        '200':
+          description: The switch after the write.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ItemDiscovery'
+        '400':
+          description: A body that is not one `discovery_off` of true or false.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: No such toolkit.
           content:
             application/json:
               schema:

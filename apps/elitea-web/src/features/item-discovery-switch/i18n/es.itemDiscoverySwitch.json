@@ -1,0 +1,10 @@
+{
+  "features.itemDiscoverySwitch.description.toolkit": "Si está activado, el Orquestador de un chat puede encontrar este toolkit y usar sus herramientas. Si está desactivado, ningún chat lo encuentra, pero sigue funcionando cuando lo adjunta a mano.",
+  "features.itemDiscoverySwitch.description.version": "Si está activado, el Orquestador de un chat puede encontrar esta versión e iniciarla. Si está desactivado, ningún chat la encuentra, pero sigue funcionando cuando la adjunta a mano.",
+  "features.itemDiscoverySwitch.error.forbidden": "No tiene permiso para cambiar este ajuste.",
+  "features.itemDiscoverySwitch.error.generic": "No se pudo guardar el ajuste de descubrimiento automático.",
+  "features.itemDiscoverySwitch.error.notFound": "Este elemento ya no existe.",
+  "features.itemDiscoverySwitch.label": "Descubrimiento automático",
+  "features.itemDiscoverySwitch.readOnly": "Una versión publicada no se puede cambiar. Anule primero su publicación.",
+  "features.itemDiscoverySwitch.weakDescription": "Solo aparece en la búsqueda: la descripción es demasiado corta."
+}

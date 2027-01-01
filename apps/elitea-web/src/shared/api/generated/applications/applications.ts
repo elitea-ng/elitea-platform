@@ -214,6 +214,8 @@ import type {
   InvalidClientVersionError,
   InvalidClientVersionResponse,
   InvalidQueryParameterError,
+  ItemDiscovery,
+  ItemDiscoveryUpdate,
   ListAgentAttestationsParams,
   ListAgentAutomaticActions200,
   ListAgentAutomaticActionsParams,
@@ -10289,6 +10291,603 @@ export function useApproveDelegationGrant<
     applicationId,
     grantId,
     approveDelegationGrantRequest,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type setVersionDiscoveryResponse200 = {
+  data: ItemDiscovery;
+  status: 200;
+};
+
+export type setVersionDiscoveryResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type setVersionDiscoveryResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type setVersionDiscoveryResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type setVersionDiscoveryResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type setVersionDiscoveryResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type setVersionDiscoveryResponseSuccess =
+  setVersionDiscoveryResponse200 & {
+    headers: Headers;
+  };
+export type setVersionDiscoveryResponseError = (
+  | setVersionDiscoveryResponse400
+  | setVersionDiscoveryResponse401
+  | setVersionDiscoveryResponse403
+  | setVersionDiscoveryResponse404
+  | setVersionDiscoveryResponse503
+) & {
+  headers: Headers;
+};
+
+export type setVersionDiscoveryResponse =
+  setVersionDiscoveryResponseSuccess | setVersionDiscoveryResponseError;
+
+export const getSetVersionDiscoveryUrl = (
+  projectId: string,
+  applicationId: string,
+  versionId: string,
+) => {
+  return `/elitea_core/version_discovery/prompt_lib/${projectId}/${applicationId}/${versionId}`;
+};
+
+/**
+ * The Auto-discovery switch of one agent or pipeline version (client contract 2.8). The only
+ * writer of the setting: a save of the item keeps the stored value.
+ * Off keeps the item out of what a chat's search returns; the item can
+ * still be attached by hand. A change is recorded in the audit trail.
+ * Requires the permission that updates the version (`models.applications.version.update`).
+ * NOTE(W2): internal/api/v2/itemdiscovery/handler.go.
+ * @summary Switch one version in or out of Auto-discovery
+ */
+export const setVersionDiscovery = async (
+  projectId: string,
+  applicationId: string,
+  versionId: string,
+  itemDiscoveryUpdate: ItemDiscoveryUpdate,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<setVersionDiscoveryResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<setVersionDiscoveryResponse>(
+    getSetVersionDiscoveryUrl(projectId, applicationId, versionId),
+    {
+      ...options,
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(itemDiscoveryUpdate),
+    },
+  );
+};
+
+export const getSetVersionDiscoveryQueryKey = (
+  projectId: string,
+  applicationId: string,
+  versionId: string,
+  itemDiscoveryUpdate?: ItemDiscoveryUpdate,
+) => {
+  return [
+    "PUT",
+    `/elitea_core/version_discovery/prompt_lib/${projectId}/${applicationId}/${versionId}`,
+    itemDiscoveryUpdate,
+  ] as const;
+};
+
+export const getSetVersionDiscoveryQueryOptions = <
+  TData = Awaited<ReturnType<typeof setVersionDiscovery>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  projectId: string,
+  applicationId: string,
+  versionId: string,
+  itemDiscoveryUpdate: ItemDiscoveryUpdate,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof setVersionDiscovery>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getSetVersionDiscoveryQueryKey(
+      projectId,
+      applicationId,
+      versionId,
+      itemDiscoveryUpdate,
+    );
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof setVersionDiscovery>>
+  > = ({ signal }) =>
+    setVersionDiscovery(
+      projectId,
+      applicationId,
+      versionId,
+      itemDiscoveryUpdate,
+      { signal, ...requestOptions },
+    );
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      projectId !== null &&
+      projectId !== undefined &&
+      applicationId !== null &&
+      applicationId !== undefined &&
+      versionId !== null &&
+      versionId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof setVersionDiscovery>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type SetVersionDiscoveryQueryResult = NonNullable<
+  Awaited<ReturnType<typeof setVersionDiscovery>>
+>;
+export type SetVersionDiscoveryQueryError =
+  ErrorResponse | N401Response | N403Response;
+
+export function useSetVersionDiscovery<
+  TData = Awaited<ReturnType<typeof setVersionDiscovery>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  projectId: string,
+  applicationId: string,
+  versionId: string,
+  itemDiscoveryUpdate: ItemDiscoveryUpdate,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof setVersionDiscovery>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof setVersionDiscovery>>,
+          TError,
+          Awaited<ReturnType<typeof setVersionDiscovery>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useSetVersionDiscovery<
+  TData = Awaited<ReturnType<typeof setVersionDiscovery>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  projectId: string,
+  applicationId: string,
+  versionId: string,
+  itemDiscoveryUpdate: ItemDiscoveryUpdate,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof setVersionDiscovery>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof setVersionDiscovery>>,
+          TError,
+          Awaited<ReturnType<typeof setVersionDiscovery>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useSetVersionDiscovery<
+  TData = Awaited<ReturnType<typeof setVersionDiscovery>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  projectId: string,
+  applicationId: string,
+  versionId: string,
+  itemDiscoveryUpdate: ItemDiscoveryUpdate,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof setVersionDiscovery>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Switch one version in or out of Auto-discovery
+ */
+
+export function useSetVersionDiscovery<
+  TData = Awaited<ReturnType<typeof setVersionDiscovery>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  projectId: string,
+  applicationId: string,
+  versionId: string,
+  itemDiscoveryUpdate: ItemDiscoveryUpdate,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof setVersionDiscovery>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getSetVersionDiscoveryQueryOptions(
+    projectId,
+    applicationId,
+    versionId,
+    itemDiscoveryUpdate,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type setToolkitDiscoveryResponse200 = {
+  data: ItemDiscovery;
+  status: 200;
+};
+
+export type setToolkitDiscoveryResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type setToolkitDiscoveryResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type setToolkitDiscoveryResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type setToolkitDiscoveryResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type setToolkitDiscoveryResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type setToolkitDiscoveryResponseSuccess =
+  setToolkitDiscoveryResponse200 & {
+    headers: Headers;
+  };
+export type setToolkitDiscoveryResponseError = (
+  | setToolkitDiscoveryResponse400
+  | setToolkitDiscoveryResponse401
+  | setToolkitDiscoveryResponse403
+  | setToolkitDiscoveryResponse404
+  | setToolkitDiscoveryResponse503
+) & {
+  headers: Headers;
+};
+
+export type setToolkitDiscoveryResponse =
+  setToolkitDiscoveryResponseSuccess | setToolkitDiscoveryResponseError;
+
+export const getSetToolkitDiscoveryUrl = (
+  projectId: string,
+  toolId: string,
+) => {
+  return `/elitea_core/tool_discovery/prompt_lib/${projectId}/${toolId}`;
+};
+
+/**
+ * The Auto-discovery switch of one toolkit (client contract 2.8). The only
+ * writer of the setting: a save of the item keeps the stored value.
+ * Off keeps the item out of what a chat's search returns; the item can
+ * still be attached by hand. A change is recorded in the audit trail.
+ * Requires the permission that updates a toolkit (`models.applications.tool.update`).
+ * NOTE(W2): internal/api/v2/itemdiscovery/handler.go.
+ * @summary Switch one toolkit in or out of Auto-discovery
+ */
+export const setToolkitDiscovery = async (
+  projectId: string,
+  toolId: string,
+  itemDiscoveryUpdate: ItemDiscoveryUpdate,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<setToolkitDiscoveryResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<setToolkitDiscoveryResponse>(
+    getSetToolkitDiscoveryUrl(projectId, toolId),
+    {
+      ...options,
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(itemDiscoveryUpdate),
+    },
+  );
+};
+
+export const getSetToolkitDiscoveryQueryKey = (
+  projectId: string,
+  toolId: string,
+  itemDiscoveryUpdate?: ItemDiscoveryUpdate,
+) => {
+  return [
+    "PUT",
+    `/elitea_core/tool_discovery/prompt_lib/${projectId}/${toolId}`,
+    itemDiscoveryUpdate,
+  ] as const;
+};
+
+export const getSetToolkitDiscoveryQueryOptions = <
+  TData = Awaited<ReturnType<typeof setToolkitDiscovery>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  projectId: string,
+  toolId: string,
+  itemDiscoveryUpdate: ItemDiscoveryUpdate,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof setToolkitDiscovery>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getSetToolkitDiscoveryQueryKey(projectId, toolId, itemDiscoveryUpdate);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof setToolkitDiscovery>>
+  > = ({ signal }) =>
+    setToolkitDiscovery(projectId, toolId, itemDiscoveryUpdate, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      projectId !== null &&
+      projectId !== undefined &&
+      toolId !== null &&
+      toolId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof setToolkitDiscovery>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type SetToolkitDiscoveryQueryResult = NonNullable<
+  Awaited<ReturnType<typeof setToolkitDiscovery>>
+>;
+export type SetToolkitDiscoveryQueryError =
+  ErrorResponse | N401Response | N403Response;
+
+export function useSetToolkitDiscovery<
+  TData = Awaited<ReturnType<typeof setToolkitDiscovery>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  projectId: string,
+  toolId: string,
+  itemDiscoveryUpdate: ItemDiscoveryUpdate,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof setToolkitDiscovery>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof setToolkitDiscovery>>,
+          TError,
+          Awaited<ReturnType<typeof setToolkitDiscovery>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useSetToolkitDiscovery<
+  TData = Awaited<ReturnType<typeof setToolkitDiscovery>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  projectId: string,
+  toolId: string,
+  itemDiscoveryUpdate: ItemDiscoveryUpdate,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof setToolkitDiscovery>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof setToolkitDiscovery>>,
+          TError,
+          Awaited<ReturnType<typeof setToolkitDiscovery>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useSetToolkitDiscovery<
+  TData = Awaited<ReturnType<typeof setToolkitDiscovery>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  projectId: string,
+  toolId: string,
+  itemDiscoveryUpdate: ItemDiscoveryUpdate,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof setToolkitDiscovery>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Switch one toolkit in or out of Auto-discovery
+ */
+
+export function useSetToolkitDiscovery<
+  TData = Awaited<ReturnType<typeof setToolkitDiscovery>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  projectId: string,
+  toolId: string,
+  itemDiscoveryUpdate: ItemDiscoveryUpdate,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof setToolkitDiscovery>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getSetToolkitDiscoveryQueryOptions(
+    projectId,
+    toolId,
+    itemDiscoveryUpdate,
     options,
   );
 

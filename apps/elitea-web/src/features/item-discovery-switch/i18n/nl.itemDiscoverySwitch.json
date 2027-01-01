@@ -1,0 +1,10 @@
+{
+  "features.itemDiscoverySwitch.description.toolkit": "Als dit aan staat, kan de Orchestrator in een chat deze toolkit vinden en de tools ervan gebruiken. Als het uit staat, vindt geen enkele chat hem, maar hij werkt nog steeds als u hem met de hand toevoegt.",
+  "features.itemDiscoverySwitch.description.version": "Als dit aan staat, kan de Orchestrator in een chat deze versie vinden en starten. Als het uit staat, vindt geen enkele chat haar, maar ze werkt nog steeds als u haar met de hand toevoegt.",
+  "features.itemDiscoverySwitch.error.forbidden": "U hebt geen toestemming om deze instelling te wijzigen.",
+  "features.itemDiscoverySwitch.error.generic": "De instelling voor automatisch ontdekken kon niet worden opgeslagen.",
+  "features.itemDiscoverySwitch.error.notFound": "Dit item bestaat niet meer.",
+  "features.itemDiscoverySwitch.label": "Automatisch ontdekken",
+  "features.itemDiscoverySwitch.readOnly": "Een gepubliceerde versie kan niet worden gewijzigd. Maak de publicatie eerst ongedaan.",
+  "features.itemDiscoverySwitch.weakDescription": "Alleen via zoeken vermeld: de beschrijving is te kort."
+}

@@ -17,6 +17,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/delegationgrant"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/discoveryoff"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/internaltools"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
@@ -411,6 +412,11 @@ func (h *Handler) performHire(ctx context.Context, external pgx.Tx, in hireInput
 	metaMap[marketplace.MetaOriginDigest] = hex.EncodeToString(version.Digest[:])
 	metaMap[marketplace.MetaOriginVersionName] = version.Name
 	metaMap[marketplace.MetaOriginListingName] = version.ListingName
+	if in.Mode != marketplace.ModeFork {
+		// ADR-0080: a hired agent is not found by Auto-discovery until its
+		// owner switches it on. A fork keeps what the source had.
+		discoveryoff.Set(metaMap, true)
+	}
 	if in.Mode == marketplace.ModeFork {
 		// The existing fork surfaces read these two keys.
 		if version.EntityID.Valid() {
