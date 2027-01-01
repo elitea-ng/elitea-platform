@@ -490,8 +490,15 @@ func TestANewProjectDoesNotScanTheCatalog(t *testing.T) {
 	conn, err := pool.Acquire(ctx)
 	require.NoError(t, err)
 	defer conn.Release()
-	// Planner statistics of a small catalog would choose a full scan for any
-	// query; the numbers are compared with the old path, not with zero.
+	// Whether the planner takes a full scan or an index depends on the size of the
+	// catalog and on when autovacuum analyzed it last. Without index plans every
+	// query over pg_class is a full scan, so the count is the number of such
+	// queries. The DDL itself looks names up in the system cache, not in a plan.
+	for _, plan := range []string{"enable_indexscan", "enable_indexonlyscan", "enable_bitmapscan"} {
+		_, err = conn.Exec(ctx, `SELECT set_config($1, 'off', false)`, plan)
+		require.NoError(t, err)
+	}
+	defer func() { _, _ = conn.Exec(ctx, `RESET ALL`) }()
 	scans := func(f func()) int {
 		read := func() int {
 			_, err := conn.Exec(ctx, `SELECT pg_stat_force_next_flush()`)
