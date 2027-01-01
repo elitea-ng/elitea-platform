@@ -99,7 +99,7 @@ pub(crate) const DEFAULT_BUDGET_TTL_MILLIS: i64 = 30 * 60 * 1000;
 const SKILL_KIND: &str = "skill";
 /// What the capability tools say about skills, which they do not cover
 /// (ADR-0050 amendment 3, decisions 5 and 6).
-const SKILLS_ELSEWHERE_NOTE: &str = "Skills are not covered by this tool, so this is not an answer about any skill. Call list_skills with the skill's name or a few words of the request, then load_skill.";
+pub(crate) const SKILLS_ELSEWHERE_NOTE: &str = "Skills are not covered by this tool, so this is not an answer about any skill. Call list_skills with the skill's name or a few words of the request, then load_skill.";
 
 /// Immutable system preamble placed BEFORE user/conversation instructions.
 pub(crate) const ORCHESTRATOR_PREAMBLE: &str = "\
