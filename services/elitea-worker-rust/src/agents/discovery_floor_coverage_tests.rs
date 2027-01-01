@@ -195,6 +195,7 @@ const CLASSES: &[(&str, &str, Class)] = &[
     ("toolkits/invocation.rs", "PolicyBoundTool", Wrapper),
     ("toolkits/tool_binding.rs", "ProviderAliasedTool", Wrapper),
     ("toolkits/target_scope.rs", "GuardedTool", Wrapper),
+    ("toolkits/toolkit_access.rs", "GuardedTool", Wrapper),
     ("toolkits/mcp_tool_cache.rs", "CachedMcpTool", Wrapper),
     ("toolkits/mcp_internal.rs", "InternalMcpTool", Toolkit),
     ("toolkits/mcp.rs", "BoundedMcpTool", Toolkit),
