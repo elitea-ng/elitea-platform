@@ -40,9 +40,12 @@ import {
   PAGE_TEMPLATE_GUIDE,
   findPages,
   formatUnresolved,
+  formatUnused,
   pageFindings,
   parseExceptions,
   requireResolved,
+  requireUsed,
+  unusedExceptions,
 } from './lib/page-template-core.mjs';
 import {
   RENAMES_MANIFEST,
@@ -156,8 +159,11 @@ function report(name, hits) {
 // base too and does not fail on code it did not write (decision 3.2).
 const STYLE_RATCHET_CONFIG = join(SCRIPT_DIR, 'style-ratchet.oxlintrc.json');
 
-/** The pages with no template that the decision owner has approved, by page, each with its reason. */
-const PAGE_EXCEPTIONS = join(SCRIPT_DIR, 'page-template-exceptions.json');
+/** The pages with no template that the decision owner has approved, by page, each with its reason. A fixture can have none. */
+function readExceptions(root) {
+  const file = join(root, 'scripts/page-template-exceptions.json');
+  return existsSync(file) ? parseExceptions(readFileSync(file, 'utf8')) : {};
+}
 
 function requireSrc(tree) {
   if (!existsSync(join(tree, 'src'))) {
@@ -167,10 +173,10 @@ function requireSrc(tree) {
 
 /**
  * Counts a copy of the head's src/ with the disable comments taken out, and
- * gives the routes whose page is not found. The base tree is already such a
- * copy: style-ratchet-base.mjs writes it.
+ * gives the routes whose page is not found and the exceptions that no page
+ * needs. The base tree is already such a copy: style-ratchet-base.mjs writes it.
  */
-function headRatchetCounts(oxlint, root) {
+function headRatchetCounts(oxlint, root, exceptions) {
   requireSrc(root);
   const copy = mkdtempSync(join(tmpdir(), 'style-ratchet-head-'));
   try {
@@ -182,8 +188,9 @@ function headRatchetCounts(oxlint, root) {
       mkdirSync(dirname(join(copy, path)), { recursive: true });
       writeFileSync(join(copy, path), text);
     }
-    const { findings, unresolved } = headPages(copy);
-    return { head: styleRatchetCounts(oxlint, copy, findings), unresolved };
+    const { pages, unresolved } = findPages(sourceTree(copy));
+    const head = styleRatchetCounts(oxlint, copy, pageFindings(pages, { exceptions }));
+    return { head, unresolved, unused: unusedExceptions(exceptions, pages) };
   } finally {
     rmSync(copy, { recursive: true, force: true });
   }
@@ -199,21 +206,15 @@ function sourceTree(tree, oldPath = new Map()) {
   return { paths: [...onDisk.keys()], read: (path) => readFileSync(onDisk.get(path), 'utf8') };
 }
 
-/** Pages of the head that are on no page template, and the routes whose page is not found. */
-function headPages(tree) {
-  const { pages, unresolved } = findPages(sourceTree(tree));
-  const findings = pageFindings(pages, { exceptions: parseExceptions(readFileSync(PAGE_EXCEPTIONS, 'utf8')) });
-  return { findings, unresolved };
-}
-
-/** The same for the base, read with its old paths. The PR does not answer for a route of the base. */
-function basePages(tree) {
+/** The same counts for the base, its pages read with their old paths. The PR does not answer for a route of the base. */
+function baseRatchetCounts(oxlint, tree, exceptions) {
   requireSrc(tree);
   const manifest = join(tree, RENAMES_MANIFEST);
   if (!existsSync(manifest)) throw new Error(`${manifest} does not exist — write the base with style-ratchet-base.mjs`);
   const renames = new Map(Object.entries(JSON.parse(readFileSync(manifest, 'utf8'))));
   const { pages } = findPages(sourceTree(tree, new Map([...renames].map(([from, to]) => [to, from]))));
-  return pageFindings(pages, { renames, exceptions: parseExceptions(readFileSync(PAGE_EXCEPTIONS, 'utf8')) });
+  const counts = styleRatchetCounts(oxlint, tree, pageFindings(pages, { renames, exceptions }));
+  return { counts, unused: unusedExceptions(exceptions, pages, renames) };
 }
 
 function styleRatchetCounts(oxlint, tree, pages) {
@@ -234,13 +235,20 @@ function styleRatchet(oxlint, root, base) {
   const name = '10-style-ratchet';
   let head;
   let unresolved;
+  let unused;
   let baseCounts;
   let unpaired;
   try {
-    ({ head, unresolved } = headRatchetCounts(oxlint, root));
-    // A PR answers for such a route; a run with no base only prints it.
-    if (base) requireResolved(unresolved);
-    baseCounts = base ? styleRatchetCounts(oxlint, base, basePages(base)) : null;
+    const exceptions = readExceptions(root);
+    ({ head, unresolved, unused } = headRatchetCounts(oxlint, root, exceptions));
+    if (base) {
+      // A PR answers for such a route; a run with no base only prints it.
+      requireResolved(unresolved);
+      const ofBase = baseRatchetCounts(oxlint, base, exceptions);
+      baseCounts = ofBase.counts;
+      // And for an exception that its own change has made useless, not for one that main has already.
+      requireUsed(unused.filter((page) => !ofBase.unused.includes(page)));
+    }
     // The files git did not pair, written next to the base tree (decision 3.2).
     if (base) {
       const manifest = join(base, UNPAIRED_MANIFEST);
@@ -253,7 +261,7 @@ function styleRatchet(oxlint, root, base) {
   }
   if (!baseCounts) {
     console.log(`theme-gate ${name}: REPORT — no --base tree (nightly, dispatch or a local run; see style-ratchet-base.mjs), counts per folder:`);
-    for (const line of [...formatCounts(head), ...formatUnresolved(unresolved)]) console.log(`  ${line}`);
+    for (const line of [...formatCounts(head), ...formatUnresolved(unresolved), ...formatUnused(unused)]) console.log(`  ${line}`);
     return false;
   }
   const growth = compareCounts(baseCounts, head);

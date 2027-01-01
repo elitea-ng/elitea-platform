@@ -1,0 +1,4 @@
+{
+  "src/pages/reports/Ledger.tsx#Ledger": "fixture: an approved page with no template",
+  "src/pages/gone/Gone.tsx#Gone": "fixture: the base has no such page either"
+}

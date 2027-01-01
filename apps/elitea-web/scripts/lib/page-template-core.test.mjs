@@ -7,6 +7,8 @@ import {
   pageFindings,
   parseExceptions,
   requireResolved,
+  requireUsed,
+  unusedExceptions,
 } from './page-template-core.mjs';
 
 const treeOf = (files) => ({ paths: Object.keys(files), read: (path) => files[path] });
@@ -57,6 +59,21 @@ describe('findPages, the page of a route', () => {
     ],
     ['a lazy import', {}, "const Page = lazy(() => import('@/pages/x/Page').then((m) => ({ default: m.Page })));"],
     ['a lazy route component', {}, "const Page = lazyRouteComponent(() => import('@/pages/x/Page'), 'Page');"],
+    [
+      'a lazy import with its key in quotes',
+      {},
+      "const Page = lazy(() => import('@/pages/x/Page').then((m) => ({ 'default': m['Page'] })));",
+    ],
+    [
+      'a lazy import that takes the name apart',
+      {},
+      "const Page = lazy(() => import('@/pages/x/Page').then(({ Page: Shown }) => ({ default: Shown })));",
+    ],
+    [
+      'a lazy import that waits for the file',
+      {},
+      "const Page = lazy(async () => { const { Page } = await import('@/pages/x/Page'); return { default: Page }; });",
+    ],
   ])('follows %s', (_, more, imports) => {
     expect(pagesOf(web('Page', PLAIN, more, imports))).toEqual([`${PAGE}#Page`]);
   });
@@ -219,6 +236,57 @@ describe('findPages, a route that draws several parts', () => {
     expect(pagesOf(files)).toEqual([`${PAGE}#Page`]);
   });
 
+  const TWO = `${TEMPLATES} export const Old = () => <main />; export const New = () => <ListPageTemplate />;`;
+  const two = (shell, page = TWO) => {
+    const files = web('Shell', page, GUARD, `${guard.split(';')[0]}; import { Old, New } from '@/pages/x/Page';`);
+    files[ROUTE] += shell;
+    return pagesOf(files).sort();
+  };
+
+  it.each([
+    ['a condition', 'const Shell = () => (flag ? <New /> : <Old />);'],
+    ['a condition in a guard', 'const Shell = () => <Guard>{flag ? <New /> : <Old />}</Guard>;'],
+    ['an early return', 'function Shell() { if (flag) return <New />; return <Old />; }'],
+    ['a fallback', 'const Shell = () => (flag && <New />) || <Old />;'],
+    [
+      'a variable',
+      'function Shell() { let body; if (flag) { body = <New />; } else { body = <Old />; } return <p>{body}</p>; }',
+    ],
+    [
+      'two wrappers',
+      'const Shell = () => (flag ? <First /> : <Last />); const First = () => <New />; const Last = () => <Old />;',
+    ],
+    ['a wrapper inside', 'const Shell = () => <Inner />; const Inner = () => (flag ? <New /> : <Old />);'],
+  ])('takes both pages that %s chooses between', (_, shell) => {
+    expect(two(shell)).toEqual([`${PAGE}#New on`, `${PAGE}#Old`]);
+  });
+
+  it('takes one page of two that stand together, and one page chosen twice', () => {
+    expect(two('const Shell = () => <><Old /><New /></>;')).toEqual([`${PAGE}#Old`]);
+    expect(two('const Shell = () => (flag ? <Old /> : <><Old /><New /></>);')).toEqual([`${PAGE}#Old`]);
+    expect(
+      two(
+        'const Shell = () => (flag ? <First /> : <Last />); const First = () => <Old />; const Last = () => <Old />;',
+      ),
+    ).toEqual([`${PAGE}#Old`]);
+  });
+
+  it('takes a page that stands on the other side of a redirect', () => {
+    const moved = `${TWO.replace('<ListPageTemplate />', '<Navigate />')}`;
+    expect(two('const Shell = () => (flag ? <New /> : <Old />);', moved)).toEqual([`${PAGE}#Old`]);
+  });
+
+  it('counts a template around one of two pages for that page only', () => {
+    const files = web(
+      'Shell',
+      `${PLAIN} export const Old = () => <main />;`,
+      {},
+      `${TEMPLATES} import { Old, Page } from '@/pages/x/Page';`,
+    );
+    files[ROUTE] += 'const Shell = () => (flag ? <ListPageTemplate><Page /></ListPageTemplate> : <Old />);';
+    expect(pagesOf(files).sort()).toEqual([`${PAGE}#Old`, `${PAGE}#Page on`]);
+  });
+
   it('looks through a wrapper of the route file, also one that draws itself', () => {
     const files = web('Outer');
     files[ROUTE] +=
@@ -276,6 +344,12 @@ describe('findPages, what is not a page', () => {
     ).toEqual([`${PAGE}#Page`]);
   });
 
+  it('skips a frame that draws a part of a folder with no count', () => {
+    const vendor = { 'src/widgets/support-assistant/vendor/Help.tsx': 'export const Help = () => <aside />;' };
+    const imports = "import { Help } from '@/widgets/support-assistant/vendor/Help';";
+    nothing(web('Shell', PLAIN, vendor, `${imports} const Shell = () => <><Help /><Outlet /></>;`));
+  });
+
   it('skips tests and stories', () => {
     nothing({
       'src/pages/x/x.test.tsx': fileRoute('() => <main />', ''),
@@ -298,6 +372,83 @@ describe('findPages, the routes of the console', () => {
       console_(`const pageRoute = (path: string, component: typeof A) => createRoute({ getParentRoute: () => rootRoute, path, component });
       const a = pageRoute('/a', A); const b = createRoute({ getParentRoute: () => rootRoute, path: PATHS.b, component: B }); createRoute({ id: 'c', component: C });`);
     expect(at(files)).toEqual(['/a A', 'PATHS.b B', 'c C']);
+  });
+
+  it.each([
+    [
+      'takes one object',
+      "const make = ({ path, component: shown }: Options) => createRoute({ path, component: shown }); make({ path: '/a', component: A }); make({ component: B, path: '/b' });",
+    ],
+    [
+      'has a default',
+      "const make = (path, component = B) => createRoute({ path, component }); make('/a', A); make('/b');",
+    ],
+    [
+      'has a default in its object',
+      "function make({ path, component = B } = {}) { return createRoute({ path, component }); } make({ path: '/a', component: A }); make({ path: '/b' });",
+    ],
+  ])('reads a function that makes routes and %s', (_, routes) => {
+    expect(at(console_(routes))).toEqual(['/a A', '/b B']);
+  });
+
+  it.each([
+    [
+      'a method',
+      "const make = { page(path, component) { return createRoute({ path, component }); } }; make.page('/a', A);",
+    ],
+    ['a list', 'Object.entries(PAGES).map(([path, component]) => createRoute({ path, component }));'],
+    ['a function with no name', 'export default (path, component) => createRoute({ path, component });'],
+    [
+      'the rest of the arguments',
+      "const make = (path, ...[component]) => createRoute({ path, component }); make('/a', A);",
+    ],
+  ])('names a route whose component comes from %s', (_, routes) => {
+    expect(whyOf(console_(routes))).toEqual([
+      'its component is a parameter of a function that the check does not follow',
+    ]);
+  });
+
+  it.each([
+    ['with a spread', 'make(...options);'],
+    ['with a variable for its object', 'makeOne(options);'],
+    ['with a spread in its object', "makeOne({ path: '/a', ...options });"],
+    ['by another function', 'list.map(make);'],
+  ])('names a maker of routes that is called %s', (_, call) => {
+    const makers =
+      'const make = (path, component) => createRoute({ path, component }); const makeOne = ({ path, component }) => createRoute({ path, component });';
+    expect(whyOf(console_(`${makers} ${call}`))).toEqual(['its options or its calls are not in this file']);
+  });
+
+  it('does not take the default of a parameter for the parameter', () => {
+    const files = console_(
+      "const add = (parent = A) => createRoute({ getParentRoute: () => rootRoute, path: '/a', component: A });",
+    );
+    expect(at(files)).toEqual(['/a A']);
+  });
+
+  it('skips a child that is written above its page, and one whose parent comes from a return', () => {
+    const files = console_(`const leaf = createRoute({ getParentRoute: () => tab, path: '/$id', component: C });
+      const tab = createRoute({ getParentRoute() { return parent; }, path: '/t', component: B });
+      const parent = createRoute({ getParentRoute: () => rootRoute, path: '/a', component: A });`);
+    expect(at(files)).toEqual(['/a A']);
+  });
+
+  it('reads routes that are parents of each other', () => {
+    const files = console_(`const one = createRoute({ getParentRoute: () => two, path: '/a', component: A });
+      const two = createRoute({ getParentRoute: () => one, path: '/b' });`);
+    expect(at(files)).toEqual(['/a A']);
+  });
+
+  it('counts a web route under the address of another one: its outlet can take the place of that page', () => {
+    const files = web(
+      'List',
+      `${PLAIN} export const List = () => <main />;`,
+      {
+        'src/routes/_shell/x.$id.tsx': fileRoute('Page').replace("'/_shell/x'", "'/_shell/x/$id'"),
+      },
+      "import { List } from '@/pages/x/Page'; import { ExclusiveOutlet } from '../-ui/ExclusiveOutlet';",
+    );
+    expect(pagesOf(files).sort()).toEqual([`${PAGE}#List`, `${PAGE}#Page`]);
   });
 
   it('skips a child in the outlet of a page, and its children', () => {
@@ -534,6 +685,23 @@ describe('pageFindings', () => {
     for (const bad of [`{ "${PAGE}#Page": " " }`, `{ "${PAGE}": "why" }`, `{ "${PAGE}#Page": 1 }`]) {
       expect(() => parseExceptions(bad)).toThrow('and a reason');
     }
+  });
+
+  it('names the file of exceptions that is not a list of pages', () => {
+    for (const bad of ['null', '[]', '"why"', '{']) {
+      expect(() => parseExceptions(bad)).toThrow('page-template-exceptions.json');
+    }
+  });
+
+  it('names an exception that no page needs: its page is gone, or is on a template', () => {
+    const gone = 'src/pages/gone/Page.tsx#Page';
+    const on = 'src/pages/y/Second.tsx#Second';
+    const exceptions = { [`${PAGE}#Page`]: 'has two title rows', [gone]: 'why', [on]: 'why' };
+    expect(unusedExceptions(exceptions, pages)).toEqual([gone, on]);
+    const moved = new Map([[PAGE, 'src/pages/gone/Page.tsx']]);
+    expect(unusedExceptions(exceptions, pages, moved)).toEqual([`${PAGE}#Page`, on]);
+    expect(() => requireUsed([])).not.toThrow();
+    expect(() => requireUsed([gone])).toThrow(gone);
   });
 
   it('names each template in the guide', () => {

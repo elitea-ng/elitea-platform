@@ -41,7 +41,7 @@
  * Read-only towards the repository; trees go to a temp folder.
  */
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -69,7 +69,6 @@ const CONFIG = join(SCRIPT_DIR, 'style-ratchet.oxlintrc.json');
 const EXPORTER = join(SCRIPT_DIR, 'style-ratchet-base.mjs');
 const OXLINT = join(APP_DIR, 'node_modules', '.bin', 'oxlint');
 const LOW_SIMILARITY = '20%';
-const exceptions = parseExceptions(readFileSync(join(SCRIPT_DIR, 'page-template-exceptions.json'), 'utf8'));
 
 function parseArgs(argv) {
   const args = { days: '14', since: null, until: 'origin/main', json: null, md: null };
@@ -225,6 +224,13 @@ function readPages(sha) {
   return findPages({ paths: [...files.keys()], read: (path) => blobText.get(files.get(path)), modules });
 }
 
+const EXCEPTIONS = `${PREFIX}scripts/page-template-exceptions.json`;
+/** The exceptions as they were in one commit, none before the list was there: check 10 takes those of the head. */
+function exceptionsAt(sha) {
+  const isThere = git(['ls-tree', '--name-only', sha, '--', EXCEPTIONS]).stdout.trim() !== '';
+  return isThere ? parseExceptions(git(['show', `${sha}:${EXCEPTIONS}`]).stdout) : {};
+}
+
 /** A diagnostic as one comparable line. */
 const asLine = (d) => `${d.filename}:${d.labels?.[0]?.span?.line ?? 0}:${d.code}:${d.message}`;
 
@@ -296,6 +302,7 @@ try {
     const [sha, date, subject] = line.split('\t');
     const parent = git(['rev-parse', `${sha}^1`]).stdout.trim();
     const headPages = pagesOf(sha);
+    const exceptions = exceptionsAt(sha);
     const head = countFindings([...diagnostics(sha), ...pageFindings(headPages.pages, { exceptions })]);
 
     const diff = git(['diff', '--name-status', '-M', parent, sha, '--', SRC]);

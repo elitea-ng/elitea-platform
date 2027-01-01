@@ -11,12 +11,16 @@
  * A page is the component that a route draws, by file and name: two addresses of
  * one component are one page, and two pages in one file are two. These are not
  * pages: a redirect, an address that draws nothing of its own, a frame around an
- * outlet, a child route in the outlet of a page, and a desktop screen.
+ * outlet, a child route in the outlet of a page of the console, and a desktop
+ * screen. A web route under the address of another one is a page: the outlet of
+ * the web lists (`ExclusiveOutlet`) draws it in place of the list.
  *
  * Known limits, held by review: a template that a page only mentions counts as
  * taken, a member name (`<Parts.Body />`) is not followed, a page handed over in a
  * prop is not told from its wrapper (the wrapper is counted), options given later
- * by `.update()` are not read, and names are bound per file without scope analysis.
+ * by `.update()` are not read, names are bound per file without scope analysis,
+ * and of two parts that a route draws from one layer, the second is a page only
+ * when a condition or a `return` chooses between them.
  */
 import { posix } from 'node:path';
 
@@ -39,7 +43,7 @@ const TEMPLATES = new Set([
 /** Printed once under a folder that grew (Amendment 8, items 3 and 5). */
 export const PAGE_TEMPLATE_GUIDE = [
   'A new page is built on a template of src/widgets/page-templates. The structure of the page decides which one:',
-  '  AdminPageTemplate     in the admin console: a title, then tabs or filters, the content and a pager',
+  '  AdminPageTemplate     in the console: a title, then tabs or filters, the content and a pager',
   '  ListPageTemplate      a toolbar (tabs or a count, search, filters, buttons) over cards, a table or rows',
   '  SettingsPageTemplate  one section of Settings: a header row with search and buttons, and the content',
   '  WorkPageTemplate      a conversation and its composer in one column, with an editor beside it',
@@ -94,8 +98,9 @@ function walk(node, visit, parent = null, key = null) {
 const isFunction = (node) => /^(Function(Declaration|Expression)|ArrowFunctionExpression)$/.test(node?.type ?? '');
 /** An argument of a call that is a component: `PageFrame`, not a constant such as `MATRIX_TAB`. */
 const isComponentName = (name) => /^[A-Z].*[a-z]/.test(name);
+const nameOf = (node) => node.name ?? node.value;
 const propertyOf = (object, name) =>
-  object.properties.find((p) => p.type === 'Property' && !p.computed && (p.key.name ?? p.key.value) === name)?.value;
+  object.properties.find((p) => p.type === 'Property' && !p.computed && nameOf(p.key) === name)?.value;
 
 /** Each name a node reads: not a member after a dot, not a key, not the name of a prop. */
 const namesOf = new WeakMap();
@@ -161,20 +166,25 @@ const hasJsx = (node) => {
   return found;
 };
 
-/** `lazy(() => import('./X'))`, `lazyRouteComponent(() => import('./X'), 'Name')`, or with `.then((m) => ({ default: m.Name }))`. */
+/**
+ * `lazy(() => import('./X'))`, `lazyRouteComponent(() => import('./X'), 'Name')`, or with
+ * `.then((m) => ({ default: m.Name }))`, where the name can also be taken apart: `({ Name }) => ({ default: Name })`.
+ */
 function lazyTarget(node) {
   if (node?.type !== 'CallExpression' || !isFunction(node.arguments[0])) return null;
   let from = null;
   let name = node.arguments[1]?.value ?? 'default';
+  const taken = new Map();
   walk(node.arguments[0], (n) => {
     if (n.type === 'ImportExpression' && typeof n.source.value === 'string') from = n.source.value;
-    if (n.type === 'Property' && n.key.name === 'default' && n.value.type === 'MemberExpression')
-      name = n.value.property.name;
+    if (n.type === 'ObjectPattern')
+      for (const { key, value } of n.properties) if (value?.type === 'Identifier') taken.set(value.name, nameOf(key));
+    const given = n.type === 'ObjectExpression' && propertyOf(n, 'default');
+    if (given?.type === 'MemberExpression') name = nameOf(given.property);
+    if (given?.type === 'Identifier') name = taken.get(given.name) ?? name;
   });
   return from && { from, name };
 }
-
-const nameOf = (node) => node.name ?? node.value;
 
 /** One file: what it imports, exports and declares, and the routes it makes. */
 function readModule(path, text) {
@@ -240,11 +250,54 @@ function readModule(path, text) {
   return file;
 }
 
+const NOT_IN_FILE = 'its options or its calls are not in this file';
+const NOT_FOLLOWED = 'its component is a parameter of a function that the check does not follow';
+
+/** `value = fallback` of a parameter or of a name taken from an object. */
+const withDefault = (node) => (node.type === 'AssignmentPattern' ? [node.left, node.right] : [node]);
+
+/** Does a parameter give this name? Not the key that it is taken from, and not a name in a default. */
+function gives(param, name) {
+  let found = false;
+  walk(param, (n, parent, key) => {
+    if (parent?.type === 'AssignmentPattern' && key === 'right') return false;
+    if (parent?.type === 'Property' && key === 'key') return false;
+    found ||= n.type === 'Identifier' && n.name === name;
+    return !found;
+  });
+  return found;
+}
+
+/** Where a function gets a name from: the argument `index`, or the property `key` of it. */
+function parameterOf(fn, name) {
+  for (const [index, param] of fn.params.entries()) {
+    const [pattern, fallback] = withDefault(param);
+    if (pattern.type === 'Identifier' && pattern.name === name) return { index, fallback };
+    for (const property of pattern.type === 'ObjectPattern' ? pattern.properties : []) {
+      if (property.type !== 'Property' || property.computed) continue;
+      const [value, own] = withDefault(property.value);
+      if (value.name === name) return { index, key: nameOf(property.key), fallback: own };
+    }
+  }
+  return null;
+}
+
+/** What a call hands over for such a parameter, or `NOT_IN_FILE` when the call does not show it. */
+function argumentOf(call, { index, key, fallback }) {
+  if (call.arguments.slice(0, index + 1).some((arg) => arg.type === 'SpreadElement')) return NOT_IN_FILE;
+  const arg = call.arguments[index];
+  if (!key || !arg) return arg ?? fallback;
+  if (arg.type !== 'ObjectExpression') return NOT_IN_FILE;
+  const value = propertyOf(arg, key);
+  return !value && arg.properties.some((p) => p.type === 'SpreadElement') ? NOT_IN_FILE : (value ?? fallback);
+}
+
 /**
  * The routes of one file: `createFileRoute('/x')({ component })` of the web and
  * `createRoute({ path, component, getParentRoute })` of the console. A function
  * that hands its own parameter to `createRoute` as the component (`pageRoute` in
- * pages/admin/router.tsx) makes a route at each of its calls.
+ * pages/admin/router.tsx) makes a route at each of its calls. `unread` says why
+ * the component of a route is not known.
  */
 function routesIn(program, text, file) {
   const routes = [];
@@ -256,12 +309,14 @@ function routesIn(program, text, file) {
   const address = (node) =>
     node ? (typeof node.value === 'string' ? node.value : text.slice(node.start, node.end)) : 'no path';
   const optionsOf = (options) => {
-    if (options?.type !== 'ObjectExpression') return { unread: true };
+    if (options?.type !== 'ObjectExpression') return { unread: NOT_IN_FILE };
     const parentRoute = propertyOf(options, 'getParentRoute');
+    const component = propertyOf(options, 'component');
+    const isSpread = !component && options.properties.some((p) => p.type === 'SpreadElement');
     return {
-      component: propertyOf(options, 'component'),
-      parent: isFunction(parentRoute) ? parentRoute.body.name : undefined,
-      unread: options.properties.some((p) => p.type === 'SpreadElement') && !propertyOf(options, 'component'),
+      component,
+      parent: isFunction(parentRoute) ? resultsOf(parentRoute)[0]?.name : undefined,
+      unread: isSpread ? NOT_IN_FILE : undefined,
     };
   };
   walk(program, (node, parent) => {
@@ -278,45 +333,48 @@ function routesIn(program, text, file) {
     }
     if (callee.name !== 'createRoute') return;
     const options = optionsOf(node.arguments[0]);
+    const values = node.arguments[0]?.properties ? node.arguments[0] : { properties: [] };
+    const path = propertyOf(values, 'path') ?? propertyOf(values, 'id');
+    const own = options.component?.type === 'Identifier' ? options.component.name : undefined;
     const maker = functions.findLast(
-      (f) =>
-        f.node.start < node.start &&
-        node.end <= f.node.end &&
-        f.node.params.some((p) => p.name === options.component?.name),
+      (f) => f.node.start < node.start && node.end <= f.node.end && own && f.node.params.some((p) => gives(p, own)),
     );
-    if (options.component?.type === 'Identifier' && maker?.name) {
-      const index = (value) => maker.node.params.findIndex((p) => p.name === value?.name);
-      const path = propertyOf(node.arguments[0], 'path');
-      makers.set(maker.name, {
-        component: index(options.component),
-        path: index(path),
-        parent: options.parent,
-        parentAt: index({ name: options.parent ?? null }),
-        line: node.loc.start.line,
-      });
+    const component = maker && parameterOf(maker.node, own);
+    if (!maker) {
+      add(node, { at: address(path), ...options });
+    } else if (!maker.name || !component) {
+      add(node, { at: address(path), unread: NOT_FOLLOWED });
     } else {
-      add(node, {
-        at: address(
-          node.arguments[0]?.properties &&
-            (propertyOf(node.arguments[0], 'path') ?? propertyOf(node.arguments[0], 'id')),
-        ),
-        ...options,
+      makers.set(maker.name, {
+        component,
+        path: (path?.name && parameterOf(maker.node, path.name)) ?? path,
+        parent: (options.parent && parameterOf(maker.node, options.parent)) ?? options.parent,
+        line: node.loc.start.line,
       });
     }
   });
-  walk(program, (node) => {
+  /** A part of a route that its maker writes itself, or takes from the call. */
+  const given = (call, part) => (part?.index === undefined ? part : argumentOf(call, part));
+  walk(program, (node, parent, key) => {
+    // A maker handed to another function (`list.map(pageRoute)`): its calls are not seen.
+    if (makers.has(node.name) && parent.type === 'CallExpression' && key === 'arguments')
+      add(node, { at: `the routes of ${node.name}()`, unread: NOT_IN_FILE });
     const maker = node.type === 'CallExpression' && makers.get(node.callee.name);
-    if (maker)
-      add(node, {
-        at: address(node.arguments[maker.path]),
-        component: node.arguments[maker.component],
-        parent: maker.parentAt < 0 ? maker.parent : node.arguments[maker.parentAt]?.name,
-      });
+    if (!maker) return;
+    const component = given(node, maker.component);
+    const path = given(node, maker.path);
+    const parentRoute = given(node, maker.parent);
+    add(node, {
+      at: path === NOT_IN_FILE ? `a route of ${node.callee.name}()` : address(path),
+      component,
+      parent: parentRoute?.name ?? parentRoute,
+      unread: component === NOT_IN_FILE ? NOT_IN_FILE : undefined,
+    });
   });
   for (const [name, maker] of makers) {
     // Its calls in other files would not be seen.
     if (file.exports.has(name))
-      routes.push({ at: `the routes of ${name}()`, line: maker.line, start: 0, unread: true });
+      routes.push({ at: `the routes of ${name}()`, line: maker.line, start: 0, unread: NOT_IN_FILE });
   }
   return routes;
 }
@@ -376,11 +434,12 @@ function createReader({ paths, read, modules }) {
 
 const keyOf = ({ path, name }) => `${path}#${name}`;
 
-/** Does a component, or a part that it draws in the layers `follow` allows, take a template? */
-function takesTemplate(reader, component, follow, seen = new Set()) {
+/** Does a component, or a part that it draws in the layers `follow` allows, take a template? `skip` are names not to read in it. */
+function takesTemplate(reader, component, follow, seen = new Set(), skip = () => false) {
   if (seen.has(keyOf(component))) return false;
   seen.add(keyOf(component));
   for (const name of namesIn(component.node)) {
+    if (skip(name)) continue;
     const template = reader.templateOf(component.path, name);
     if (TEMPLATES.has(template)) return true;
     if (template) continue;
@@ -433,7 +492,24 @@ function isServicePage(reader, component, seen = new Set()) {
   return taken;
 }
 
-/** The parts of a route's component that can be its page, and the names whose file is not in the tree. */
+/** Tells of two names if a component draws one or the other: the sides of a condition, one `return` and the next. */
+function choiceIn(node) {
+  const returns = resultsOf(node).filter(Boolean);
+  const choices = returns.flatMap((one, i) => returns.slice(i + 1).map((other) => [one, other]));
+  walk(node, (n) => {
+    if ((n.type === 'ConditionalExpression' || n.type === 'IfStatement') && n.alternate)
+      choices.push([n.consequent, n.alternate]);
+    if (n.type === 'LogicalExpression' && n.operator !== '&&') choices.push([n.left, n.right]);
+  });
+  const sides = choices.map((choice) => choice.map((side) => new Set(drawnBy(side))));
+  const only = (one, other, name) => one.has(name) && !other.has(name);
+  return (a, b) => sides.some(([x, y]) => (only(x, y, a) && only(y, x, b)) || (only(x, y, b) && only(y, x, a)));
+}
+
+/**
+ * The parts of a route's component that can be its page, and the names whose file is not in the tree.
+ * `via` is the name in the component that leads to a part, `instead` the parts drawn in place of it.
+ */
 function pageParts(reader, component, seen = new Set()) {
   const found = { parts: [], lost: [] };
   if (seen.has(component.name)) return found;
@@ -447,17 +523,22 @@ function pageParts(reader, component, seen = new Set()) {
     if (imported && part) {
       if (layerOf(part.path) >= 0) {
         held.add(name);
-        found.parts.push({ ...part, usedAs: name });
+        found.parts.push({ ...part, usedAs: name, via: name, instead: new Set() });
       }
     } else if (imported) {
       if (!ASSET_RE.test(imported.from)) found.lost.push(name);
     } else if (part) {
       const inner = pageParts(reader, part, seen);
-      found.parts.push(...inner.parts);
+      found.parts.push(...inner.parts.map((p) => Object.assign(p, { via: name })));
       found.lost.push(...inner.lost);
     }
   }
   for (const part of found.parts) if (held.has(part.usedAs)) part.wraps = wrapsOne(component.node, part.usedAs, held);
+  if (found.parts.length > 1) {
+    const isChoice = choiceIn(component.node);
+    for (const part of found.parts)
+      for (const other of found.parts) if (isChoice(part.via, other.via)) part.instead.add(other);
+  }
   return found;
 }
 
@@ -482,30 +563,66 @@ function routeComponent(reader, path, route) {
   return 'its component is not a name, a lazy import or a function';
 }
 
-/** One route: `{ page, on }`, `{ why }` when its page is not found, or null when it is not a page. */
+/** The page among the parts of a route, and each page of the same layer that is drawn instead of it. */
+function pagesAmong(parts) {
+  // By the layer; in one layer, a part that wraps another one is a guard and not the page.
+  const rank = (part) => layerOf(part.path) * 2 + (part.wraps ? 1 : 0);
+  const pages = [];
+  for (const part of parts.toSorted((a, b) => rank(a) - rank(b))) {
+    const isOther = pages.every((page) => part.instead.has(page) && keyOf(part) !== keyOf(page));
+    if (pages.length === 0 || (rank(part) === rank(pages[0]) && isOther)) pages.push(part);
+  }
+  return pages;
+}
+
+/** One route: `{ pages }`, each with `on`, none when it draws no page, or `{ why }` when its page is not found. */
 function readRoute(reader, path, route) {
-  if (route.unread) return { why: 'its options or its calls are not in this file' };
-  if (!route.component) return null;
+  if (route.unread) return { why: route.unread };
+  const none = { pages: [] };
+  if (!route.component) return none;
   const component = routeComponent(reader, path, route);
-  if (component === null) return null;
+  if (component === null) return none;
   if (typeof component === 'string') return { why: component };
 
   const isPart = component.path !== path && layerOf(component.path) >= 0;
-  const { parts, lost } = isPart ? { parts: [component], lost: [] } : pageParts(reader, component);
+  const { parts, lost } = isPart ? { parts: [], lost: [] } : pageParts(reader, component);
   if (lost.length > 0) return { why: `${lost.join(', ')} is not found` };
   const web = parts.filter((part) => !DESKTOP_RE.test(part.path));
-  if (DESKTOP_RE.test(component.path) || (parts.length > 0 && web.length === 0)) return null;
-  // By the layer; in one layer, a part that wraps another one is a guard and not the page.
-  const rank = (part) => layerOf(part.path) * 2 + (part.wraps ? 1 : 0);
-  const page = web.toSorted((a, b) => rank(a) - rank(b))[0] ?? component;
-  const draws = drawnBy(page.node);
-  if (page === component && !isPart && [...OUTLETS].some((name) => namesIn(page.node).has(name))) return null;
-  if (!hasJsx(page.node) && draws.every((name) => NOT_CONTENT.has(name))) return null;
-  const on =
-    takesTemplate(reader, page, FOLLOWED_RE) ||
-    isServicePage(reader, page) ||
-    (page !== component && takesTemplate(reader, component, BESIDE_PAGE_RE));
-  return { page, on };
+  if (DESKTOP_RE.test(component.path) || (parts.length > 0 && web.length === 0)) return none;
+  const isFrame = !isPart && [...OUTLETS].some((name) => namesIn(component.node).has(name));
+  if (web.length === 0 && isFrame) return none;
+
+  const isContent = ({ node }) => hasJsx(node) || drawnBy(node).some((name) => !NOT_CONTENT.has(name));
+  const isOn = (page) => takesTemplate(reader, page, FOLLOWED_RE) || isServicePage(reader, page);
+  if (web.length === 0) return { pages: [component].filter(isContent).map((page) => ({ page, on: isOn(page) })) };
+  // A template in the route file counts for the page that stands in it, not for the one drawn instead.
+  const isChoice = choiceIn(component.node);
+  const isInside = (page) =>
+    takesTemplate(reader, component, BESIDE_PAGE_RE, new Set(), (name) => isChoice(name, page.via));
+  const pages = pagesAmong(web).filter(isContent);
+  return { pages: pages.map((page) => ({ page, on: isOn(page) || isInside(page) })) };
+}
+
+/** The route that `getParentRoute` names: the last one above with this name, or the first one below. */
+const parentOf = (routes, { parent, start }) => {
+  const named = parent === undefined ? [] : routes.filter((route) => route.variable === parent);
+  return named.findLast((route) => route.start < start) ?? named[0];
+};
+
+/** What the routes of one file draw, by route. A child in the outlet of a page is a part of that page. */
+function readRoutes(reader, path, routes) {
+  const read = new Map();
+  const readOne = (route) => {
+    if (!read.has(route)) {
+      read.set(route, { pages: [] }); // for routes that are parents of each other
+      const parent = parentOf(routes, route);
+      const isInPage = parent !== undefined && readOne(parent).holds === true;
+      const found = isInPage ? { pages: [] } : readRoute(reader, path, route);
+      read.set(route, { ...found, holds: isInPage || found.pages?.length > 0 });
+    }
+    return read.get(route);
+  };
+  return new Map(routes.map((route) => [route, readOne(route)]));
 }
 
 /**
@@ -514,41 +631,32 @@ function readRoute(reader, path, route) {
  * `modules` keeps the parsed files by path; the replay hands in one that lasts over many trees.
  */
 export function findPages(tree) {
-  const paths = tree.paths.filter((path) => isCounted(path) && /\.[jt]sx?$/.test(path));
+  const paths = tree.paths.filter((path) => /\.[jt]sx?$/.test(path));
   const reader = createReader({ paths, read: tree.read, modules: tree.modules ?? new Map() });
   const pages = new Map();
   const unresolved = [];
-  for (const path of paths) {
+  // A file that check 10 does not count holds no routes of the app, but a route can draw a part from it.
+  for (const path of paths.filter(isCounted)) {
     if (DESKTOP_RE.test(path) || !ROUTE_CALL_RE.test(tree.read(path))) continue;
-    const { routes } = reader.moduleOf(path);
-    const drawsPage = new Map();
-    for (const route of routes.toSorted((a, b) => a.start - b.start)) {
-      const parent = routes.findLast(
-        (r) => r.variable !== undefined && r.variable === route.parent && r.start < route.start,
-      );
-      // A child in the outlet of a page is a part of that page.
-      const inPage = drawsPage.get(parent) === true;
-      const found = inPage ? null : readRoute(reader, path, route);
-      drawsPage.set(route, inPage || found?.page !== undefined);
-      if (found?.why) unresolved.push({ path, line: route.line, at: route.at, why: found.why });
-      if (!found?.page) continue;
-      const key = keyOf(found.page);
-      const page = pages.get(key) ?? {
-        path: found.page.path,
-        name: found.page.name,
-        line: found.page.node.loc.start.line,
-        at: [],
-        routes: [],
-        on: false,
-      };
-      page.at.push(route.at);
-      page.routes.push(path);
-      page.on ||= found.on;
-      pages.set(key, page);
+    const routes = reader.moduleOf(path).routes.toSorted((a, b) => a.start - b.start);
+    for (const [route, found] of readRoutes(reader, path, routes)) {
+      if (found.why) unresolved.push({ path, line: route.line, at: route.at, why: found.why });
+      for (const { page: drawn, on } of found.pages ?? []) {
+        const key = keyOf(drawn);
+        const line = drawn.node.loc.start.line;
+        const page = pages.get(key) ?? { path: drawn.path, name: drawn.name, line, at: [], routes: [], on: false };
+        page.at.push(route.at);
+        page.routes.push(path);
+        page.on ||= on;
+        pages.set(key, page);
+      }
     }
   }
   return { pages: [...pages.values()], unresolved };
 }
+
+const offTemplate = (pages, renames = new Map()) =>
+  pages.filter((page) => !page.on).map((page) => ({ ...page, path: renames.get(page.path) ?? page.path }));
 
 /**
  * The pages off a template as diagnostics for `countFindings`. `renames` gives the
@@ -556,10 +664,8 @@ export function findPages(tree) {
  * because its routes import them, and counted under the new ones. `exceptions` is
  * scripts/page-template-exceptions.json, by the paths of the head.
  */
-export function pageFindings(pages, { renames = new Map(), exceptions = {} } = {}) {
-  return pages
-    .filter((page) => !page.on)
-    .map((page) => ({ ...page, path: renames.get(page.path) ?? page.path }))
+export function pageFindings(pages, { renames, exceptions = {} } = {}) {
+  return offTemplate(pages, renames)
     .filter((page) => !Object.hasOwn(exceptions, keyOf(page)))
     .map(({ path, name, line, at }) => ({
       filename: path,
@@ -585,11 +691,38 @@ export function requireResolved(unresolved) {
 
 /** Reads the exceptions: `{ "src/pages/x/ui/Page.tsx#Page": "the reason" }`. */
 export function parseExceptions(text) {
-  const exceptions = JSON.parse(text);
+  let exceptions;
+  try {
+    exceptions = JSON.parse(text);
+  } catch (error) {
+    throw new Error(`page-template-exceptions.json: ${error.message}`, { cause: error });
+  }
+  if (typeof exceptions !== 'object' || exceptions === null || Array.isArray(exceptions))
+    throw new Error('page-template-exceptions.json needs an object: "src/<file>#<Component>" and the reason');
   for (const [page, reason] of Object.entries(exceptions)) {
     if (!/^src\/.+#.+$/.test(page) || typeof reason !== 'string' || reason.trim() === '') {
       throw new Error(`page-template-exceptions.json: "${page}" needs the form "src/<file>#<Component>" and a reason`);
     }
   }
   return exceptions;
+}
+
+/** The exceptions that no page of a tree needs: the page is gone, or it is on a template now. */
+export function unusedExceptions(exceptions, pages, renames) {
+  const named = new Set(offTemplate(pages, renames).map(keyOf));
+  return Object.keys(exceptions).filter((page) => !named.has(page));
+}
+
+/** One line that says what to do, then these exceptions; no lines when there is none. */
+export function formatUnused(unused) {
+  if (unused.length === 0) return [];
+  return [
+    `${unused.length} exception(s) in scripts/page-template-exceptions.json that no page needs now. Take them out:`,
+    ...unused.map((page) => `  ${page}`),
+  ];
+}
+
+/** Throws with these exceptions: one that stays would excuse the next page of this name. */
+export function requireUsed(unused) {
+  if (unused.length > 0) throw new Error(formatUnused(unused).join('\n'));
 }

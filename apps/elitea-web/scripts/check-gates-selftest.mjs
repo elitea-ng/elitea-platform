@@ -459,6 +459,24 @@ for (const [id, mechanism, tag] of OXLINT_CASES) {
     console.error(`\n[style ratchet] lost-page fixture did not print: ${missingLost.join(' | ')}\n${lostOut}`);
   }
   if (!nightlyOk) console.error(`\n[style ratchet] lost-page with no base is not a report:\n${nightly.stdout}${nightly.stderr}`);
+
+  // The page of an exception moved onto a template: the PR that did it takes the exception out.
+  const unused = run(join(RATCHET, 'unused-exception'));
+  const unusedOut = unused.stdout + unused.stderr;
+  const expectedUnused = [
+    'theme-gate 10-style-ratchet: FAIL — 1 exception(s) in scripts/page-template-exceptions.json that no page needs now',
+    'src/pages/reports/Reports.tsx#Reports',
+  ];
+  const missingUnused = expectedUnused.filter((line) => !unusedOut.includes(line));
+  record(
+    'THEME/10-style-ratchet-unused-exception',
+    'scripts/theme-gate.mjs check 10, an exception that no page needs (ADR-0062 Amendment 8, item 5)',
+    unused.status !== 0 && missingUnused.length === 0,
+    greenOk,
+  );
+  if (missingUnused.length > 0) {
+    console.error(`\n[style ratchet] unused-exception fixture did not print: ${missingUnused.join(' | ')}\n${unusedOut}`);
+  }
 }
 
 // ── section 6: R-M5 (vitest fixtures booting the REAL src/test/setup.ts) ──
