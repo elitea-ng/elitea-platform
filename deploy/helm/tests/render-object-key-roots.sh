@@ -2,8 +2,8 @@
 # render-object-key-roots.sh — the chart refuses an incomplete provider block
 # of the file encryption root (ADR-0063), and renders a complete one.
 #
-#   * with the default values nothing of the feature is set: the four provider
-#     blocks are empty in the ConfigMap of elitea-main;
+#   * with the default values nothing of the feature is set in the ConfigMap
+#     of elitea-main (none of its variables has a default);
 #   * ELITEA_OBJECT_ENCRYPTION_ROOT set to a provider whose variables are
 #     missing fails the render, as does any variable of a provider set without
 #     the one it needs, and a root that is not a provider;
@@ -40,8 +40,8 @@ main_config() { # the ConfigMap data of elitea-main, from a render on stdin
 out="$(render)" || { fail "the default values do not render: $out"; out=""; }
 all_vars="$(printf '%s\n' "$out" | main_config)"
 set_vars="$(printf '%s\n' "$all_vars" | awk -F= 'NF > 0 && $2 != ""' || true)"
-if [ "$(printf '%s\n' "$all_vars" | grep -c '^ELITEA_OBJECT_ENCRYPTION_')" -ge 15 ] && [ -z "$set_vars" ]; then
-  pass "the default values carry every provider variable, all empty"
+if [ -z "$set_vars" ]; then
+  pass "the default values set no provider variable"
 else fail "the default values set: $set_vars"; fi
 
 refuses() { # name, then helm args

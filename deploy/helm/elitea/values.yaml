@@ -4235,38 +4235,40 @@ main:
     # want the cluster to enforce the same.
     # Same grammar as ELITEA_WEBHOOK_EGRESS_ALLOWLIST: CIDR blocks and IPs,
     # separated by commas, for example "10.20.0.0/16,10.30.1.5".
-    ELITEA_OBJECT_ENCRYPTION_EGRESS_ALLOWLIST: ""
-    ELITEA_OBJECT_ENCRYPTION_ROOT: ""
+    # ELITEA_OBJECT_ENCRYPTION_EGRESS_ALLOWLIST: ""
+    # ELITEA_OBJECT_ENCRYPTION_ROOT: ""
+    # None of the variables of this block is set by default; a variable that is
+    # not set does not reach the pod. Set the ones you need under main.env.
     #
     # OpenBao or Vault Transit: https only, a login by JWT or Kubernetes. The
     # address, CA, login and token file fall back to the ELITEA_SECRETSTORE_VAULT_*
     # values above; the role does not (grant it encrypt and decrypt on the one
     # key and nothing else; the key is derived, aes256-gcm96, not exportable).
-    ELITEA_OBJECT_ENCRYPTION_TRANSIT_ADDR: ""
-    ELITEA_OBJECT_ENCRYPTION_TRANSIT_CA_FILE: ""
-    ELITEA_OBJECT_ENCRYPTION_TRANSIT_AUTH_METHOD: ""   # jwt | kubernetes
-    ELITEA_OBJECT_ENCRYPTION_TRANSIT_AUTH_MOUNT: ""
-    ELITEA_OBJECT_ENCRYPTION_TRANSIT_TOKEN_FILE: ""
-    ELITEA_OBJECT_ENCRYPTION_TRANSIT_NAMESPACE: ""     # Vault Enterprise only
-    ELITEA_OBJECT_ENCRYPTION_TRANSIT_ROLE: ""          # required for this provider
-    ELITEA_OBJECT_ENCRYPTION_TRANSIT_MOUNT: ""         # default transit
-    ELITEA_OBJECT_ENCRYPTION_TRANSIT_KEY: ""           # default elitea-object-store
+    # ELITEA_OBJECT_ENCRYPTION_TRANSIT_ADDR: ""
+    # ELITEA_OBJECT_ENCRYPTION_TRANSIT_CA_FILE: ""
+    # ELITEA_OBJECT_ENCRYPTION_TRANSIT_AUTH_METHOD: ""   # jwt | kubernetes
+    # ELITEA_OBJECT_ENCRYPTION_TRANSIT_AUTH_MOUNT: ""
+    # ELITEA_OBJECT_ENCRYPTION_TRANSIT_TOKEN_FILE: ""
+    # ELITEA_OBJECT_ENCRYPTION_TRANSIT_NAMESPACE: ""     # Vault Enterprise only
+    # ELITEA_OBJECT_ENCRYPTION_TRANSIT_ROLE: ""          # required for this provider
+    # ELITEA_OBJECT_ENCRYPTION_TRANSIT_MOUNT: ""         # default transit
+    # ELITEA_OBJECT_ENCRYPTION_TRANSIT_KEY: ""           # default elitea-object-store
     # AWS KMS: the ARN of a symmetric key or alias (it names region and account).
     # Credentials come from the pod identity. Endpoint: optional, for a VPC
     # endpoint (default kms.<region>.amazonaws.com).
-    ELITEA_OBJECT_ENCRYPTION_AWSKMS_KEY_ID: ""
-    ELITEA_OBJECT_ENCRYPTION_AWSKMS_ENDPOINT: ""
+    # ELITEA_OBJECT_ENCRYPTION_AWSKMS_KEY_ID: ""
+    # ELITEA_OBJECT_ENCRYPTION_AWSKMS_ENDPOINT: ""
     # Google Cloud KMS: projects/<p>/locations/<l>/keyRings/<r>/cryptoKeys/<k>
     # (a symmetric key, not a version). Endpoint: optional, default
     # https://cloudkms.googleapis.com.
-    ELITEA_OBJECT_ENCRYPTION_GCPKMS_KEY: ""
-    ELITEA_OBJECT_ENCRYPTION_GCPKMS_ENDPOINT: ""
+    # ELITEA_OBJECT_ENCRYPTION_GCPKMS_KEY: ""
+    # ELITEA_OBJECT_ENCRYPTION_GCPKMS_ENDPOINT: ""
     # Azure Key Vault: https://<vault>/keys/<name>/<version>, an RSA key that
     # allows wrapKey and unwrapKey. A new key version is a new value here; rows
     # of the old version keep opening. Scope: optional, default
     # https://vault.azure.net/.default (change it for a sovereign cloud).
-    ELITEA_OBJECT_ENCRYPTION_AZUREKV_KEY_ID: ""
-    ELITEA_OBJECT_ENCRYPTION_AZUREKV_SCOPE: ""
+    # ELITEA_OBJECT_ENCRYPTION_AZUREKV_KEY_ID: ""
+    # ELITEA_OBJECT_ENCRYPTION_AZUREKV_SCOPE: ""
 
     # --- SIEM audit export (ADR-0042 decision 3, #1494) -----------------------
     # Sends the security audit events and the admin audit trail
