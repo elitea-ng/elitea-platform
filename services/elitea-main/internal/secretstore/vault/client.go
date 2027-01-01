@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/egress"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/secretstore"
 )
 
@@ -62,6 +63,11 @@ func newClient(cfg Config) (*client, error) {
 		MaxIdleConnsPerHost: 8,
 		IdleConnTimeout:     90 * time.Second,
 		TLSHandshakeTimeout: requestTimeout,
+	}
+	if cfg.DialContext != nil {
+		// The operator's egress guard, for a caller that has one (the Transit root
+		// of the project keys).
+		transport.DialContext = cfg.DialContext
 	}
 	return &client{
 		cfg: cfg,
@@ -143,7 +149,9 @@ func (c *client) login(ctx context.Context, op secretstore.Op, role string) (str
 	if status != http.StatusOK {
 		// A login refusal is a denial whatever the status: a missing role,
 		// a bound-claim mismatch and a bad token all look alike to us.
-		if status >= 500 {
+		// A request timeout and a throttle say nothing about the role: they are
+		// the backend's state and the same login can work a moment later.
+		if status >= 500 || status == http.StatusRequestTimeout || status == http.StatusTooManyRequests {
 			return "", 0, secretstore.Errorf(secretstore.ErrUnavailable, op, "login failed: backend error")
 		}
 		return "", 0, secretstore.Errorf(secretstore.ErrDenied, op, "login refused")
@@ -182,7 +190,11 @@ func readTokenFile(path string) (string, error) {
 // call runs one authenticated request for scope. A 403 re-logs in once and
 // retries once; a second 403 is ErrDenied.
 func (c *client) call(ctx context.Context, op secretstore.Op, scope, method, path string, body []byte) (int, []byte, error) {
-	role := c.cfg.Role(scope)
+	return c.callRole(ctx, op, c.cfg.Role(scope), method, path, body)
+}
+
+// callRole is call for a role named in full.
+func (c *client) callRole(ctx context.Context, op secretstore.Op, role, method, path string, body []byte) (int, []byte, error) {
 	token, err := c.token(ctx, op, role, "")
 	if err != nil {
 		return 0, nil, err
@@ -254,8 +266,23 @@ func mapTransport(op secretstore.Op, err error) error {
 	if errors.As(err, &certErr) {
 		return secretstore.Errorf(secretstore.ErrMisconfigured, op, "TLS verification failed")
 	}
+	var refused *egress.AddressRefusedError
+	if errors.As(err, &refused) {
+		// Still ErrUnavailable for every existing caller; Conn.Do tells it apart.
+		return egressRefusal{secretstore.Errorf(secretstore.ErrUnavailable, op, "the egress guard refused the address")}
+	}
 	return secretstore.Errorf(secretstore.ErrUnavailable, op, "transport failure")
 }
+
+// egressRefusal is an ErrUnavailable that the egress guard caused: the address
+// is not permitted by the allowlist, which our own configuration decides.
+type egressRefusal struct{ error }
+
+func (e egressRefusal) Unwrap() error { return e.error }
+
+func (e egressRefusal) Is(target error) bool { return target == errEgressRefused }
+
+var errEgressRefused = errors.New("vault: the egress guard refused the address")
 
 // vaultErrors is the error body shape. Its text is only matched, never
 // returned: it can echo a path.

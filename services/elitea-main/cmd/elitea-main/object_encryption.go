@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"strings"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objcrypt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -16,20 +17,18 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage/encstore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/objectkeys"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/objectroots"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/objectroots/awskms"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/objectroots/azurekv"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/objectroots/gcpkms"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/objectroots/rootset"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/objectroots/transit"
 )
 
-// objectEncryptionRoot is the one place that picks the root of the project keys.
-// Today it is the vault key ring. A change that adds other roots replaces this
-// function and the provider name, and nothing else in this file.
-func objectEncryptionRoot(ring *vaultkey.Ring) (provider string, root objcrypt.RootWrapper, err error) {
-	if ring == nil {
-		return "", nil, nil
-	}
-	ringRoot, err := objectkeys.NewRingRoot(ring)
-	if err != nil {
-		return "", nil, err
-	}
-	return objectkeys.ProviderRing, ringRoot, nil
+// encryptionDB is what the wiring reads with: the pool of the process.
+type encryptionDB interface {
+	objectkeys.DB
+	objectkeys.CensusDB
 }
 
 // objectSecuritySignals reports an object that the store refused because its
@@ -99,30 +98,49 @@ func (noProjectKeys) ForRead(context.Context, objectids.ProjectID, uint32) (*obj
 //     of the private classes are encrypted. Files from before stay readable.
 //
 // Upgrade every replica first, then switch the setting on in a second rollout.
-func withObjectEncryption(ctx context.Context, store storage.ObjectStore, db objectkeys.DB, ring *vaultkey.Ring, recorder audit.Recorder, logger *slog.Logger) (storage.ObjectStore, error) {
+func withObjectEncryption(ctx context.Context, store storage.ObjectStore, db encryptionDB, ring *vaultkey.Ring, recorder audit.Recorder, logger *slog.Logger) (storage.ObjectStore, error) {
 	mode, err := objectkeys.ModeFromEnv(os.LookupEnv)
 	if err != nil {
 		return nil, err
 	}
-	provider, root, err := objectEncryptionRoot(ring)
-	if err != nil {
-		return nil, err
-	}
-	keys, err := objectkeys.CheckStart(ctx, db, mode, provider, root)
+	// The roots: the vault key ring by default, and any provider that is
+	// configured (ELITEA_OBJECT_ENCRYPTION_ROOT picks the one that wraps new keys).
+	// Nothing is built that is not configured, so with the ring alone nothing
+	// changes. A provider that is configured and wrong stops the start.
+	set, err := buildRootSet(ctx, ring)
 	if err != nil {
 		return nil, fmt.Errorf("object encryption: %w", err)
 	}
+	check, err := objectkeys.CheckStart(ctx, db, mode, set.Roots)
+	if err != nil {
+		return nil, fmt.Errorf("object encryption: %w", err)
+	}
+	if check.Degraded() {
+		logger.Warn("object encryption: a root could not be reached at start; the files that need its keys fail closed until it is back",
+			"providers", check.Unreachable)
+	}
+	if len(check.Damaged) > 0 {
+		logger.Error("object encryption: project keys do not open; reads of those projects fail closed", "damaged_keys", len(check.Damaged))
+	}
+	for _, row := range check.Damaged {
+		logger.Warn("object encryption: a project key does not open; reads of that project fail closed",
+			"project_id", row.Project, "key_version", row.Version, "provider", row.Provider)
+	}
+	if err := probeActiveRoot(ctx, mode, set, logger); err != nil {
+		return nil, fmt.Errorf("object encryption: %w", err)
+	}
+	keys := check.Keys
 	readOnly := mode == objectkeys.ModeOff && keys > 0
 	var source encstore.Keys = noProjectKeys{}
-	if root != nil {
-		keys, err := objectkeys.New(db, provider, root, objectkeys.Options{})
+	if active := set.ActiveRoot(); active != nil {
+		keys, err := objectkeys.New(db, set.Active, active, objectkeys.Options{Readable: set.Readable()})
 		if err != nil {
 			return nil, fmt.Errorf("object encryption: %w", err)
 		}
 		source = keys
 	}
-	if mode == objectkeys.ModeOn && root == nil {
-		return nil, errors.New("object encryption: " + objectkeys.ModeEnv + "=on needs the vault key ring (ELITEA_KEYS_FILE or the application secret key): the project keys are wrapped by it")
+	if mode == objectkeys.ModeOn && set.ActiveRoot() == nil {
+		return nil, errors.New("object encryption: " + objectkeys.ModeEnv + "=on needs a root for the project keys: the vault key ring (ELITEA_KEYS_FILE or the application secret key) or a provider (" + rootset.EnvRoot + ")")
 	}
 	wrapped, err := encstore.New(store, source, encstore.Options{
 		EncryptWrites: mode == objectkeys.ModeOn,
@@ -137,9 +155,49 @@ func withObjectEncryption(ctx context.Context, store storage.ObjectStore, db obj
 		logger.Warn("object encryption is off while project keys exist: encrypted private files are still read, and new private files are refused until "+objectkeys.ModeEnv+"=on", "project_keys", keys)
 	}
 	if mode == objectkeys.ModeOn {
-		logger.Info("object encryption is on: new private files are encrypted with a key per project")
+		logger.Info("object encryption is on: new private files are encrypted with a key per project", "root", set.Active)
 	}
 	return wrapped, nil
+}
+
+// probeActiveRoot is the start check of the root that wraps new keys. With
+// encryption on, new project keys are made under it, so it is seen to wrap a
+// probe key, open it, and refuse it for another project, before the first
+// request. A refusal or a wrong configuration (a Transit key without
+// derived=true, an API version that a cloud does not serve) stops the start.
+// A root that cannot be reached only warns: readiness never depends on a root.
+// With encryption off nothing is made under it and nothing is probed.
+func probeActiveRoot(ctx context.Context, mode objectkeys.Mode, set rootset.Set, logger *slog.Logger) error {
+	active := set.ActiveRoot()
+	if mode != objectkeys.ModeOn || active == nil {
+		return nil
+	}
+	_, err := objectkeys.ProbeTarget(ctx, active)
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, objectroots.ErrUnreachable) && !errors.Is(err, objectroots.ErrRefused):
+		logger.Warn("object encryption: the root that wraps new project keys could not be reached at start; new private files fail until it is back",
+			"provider", set.Active)
+		return nil
+	}
+	return fmt.Errorf("the root %s does not pass the start probe: %w", set.Active, err)
+}
+
+// buildRootSet reads the roots from the environment. With no provider variable
+// and no ring there is no root, which is what a replica without the key ring is.
+func buildRootSet(ctx context.Context, ring *vaultkey.Ring) (rootset.Set, error) {
+	if ring == nil {
+		if value, _ := os.LookupEnv(rootset.EnvRoot); strings.TrimSpace(value) == "" && !anyProviderConfigured(os.LookupEnv) {
+			return rootset.Set{}, nil
+		}
+	}
+	return rootset.Build(ctx, os.LookupEnv, ring, nil)
+}
+
+// anyProviderConfigured says whether a provider other than the ring is set up.
+func anyProviderConfigured(lookup func(string) (string, bool)) bool {
+	return transit.Configured(lookup) || awskms.Configured(lookup) || gcpkms.Configured(lookup) || azurekv.Configured(lookup)
 }
 
 // objectEncryptionOn says whether the setting is on, for the access posture.

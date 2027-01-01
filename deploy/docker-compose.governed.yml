@@ -33,7 +33,8 @@
 #                      the workload JWT key and token, the agent assertion key)
 #   openbao            OpenBao, dev mode (in memory) behind a TLS listener
 #   openbao-init       one-shot: KV v2 `kv` with cas_required, JWT auth `jwt`,
-#                      one role per workload scope
+#                      one role per workload scope, and the Transit key and
+#                      role `elitea-object-store` (the root of the project keys)
 #   governed-nats-tap  `nats sub '>'` for the secret canary scan: every core
 #                      and JetStream publish of the run, payload bytes only
 #
@@ -194,6 +195,16 @@ services:
       ELITEA_SECRETSTORE_VAULT_KV_MOUNT: "kv"
       ELITEA_SECRETSTORE_VAULT_TOKEN_FILE: "/run/elitea-governed/vault-token.jwt"
       ELITEA_SECRETSTORE_VAULT_READINESS_SCOPE: "readiness"
+      # The root of the project keys of the file encryption (ADR-0063) is the
+      # Transit key that openbao-init creates: keys that this stack makes are
+      # wrapped by OpenBao. The address, CA, login and token file are the ones
+      # above. This does NOT switch encryption on: ELITEA_OBJECT_ENCRYPTION does
+      # that, and this overlay leaves it as the base file has it (off).
+      ELITEA_OBJECT_ENCRYPTION_ROOT: "transit"
+      ELITEA_OBJECT_ENCRYPTION_TRANSIT_ROLE: "elitea-object-store"
+      # OpenBao of this stack has an address of the compose network, which is
+      # private: the outbound guard refuses it unless its range is named.
+      ELITEA_OBJECT_ENCRYPTION_EGRESS_ALLOWLIST: "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
       # The Elitea-native identity mode: Main signs a short-lived assertion
       # per credential use. The key is this stack's own (governed-material).
       ELITEA_AGENT_ASSERTION_CONFIG: >-

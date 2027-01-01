@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
@@ -32,6 +33,10 @@ func (noKeysRow) Scan(dest ...any) error {
 		*(dest[0].(*bool)) = false
 	}
 	return nil
+}
+
+func (noKeysDB) Query(context.Context, string, ...any) (pgx.Rows, error) {
+	return &censusRows{}, nil
 }
 
 func (noKeysDB) QueryRow(context.Context, string, ...any) pgx.Row { return noKeysRow{} }
@@ -101,22 +106,46 @@ func TestTheShippedWiringRefusesOnWithoutARoot(t *testing.T) {
 	}
 }
 
-// keysDB answers the census of the start check with one project key.
+// keysDB answers the sample query of the start check with one project key.
 type keysDB struct{ noKeysDB }
 
-type keysRow struct{}
-
-func (keysRow) Scan(dest ...any) error {
-	if len(dest) == 3 {
-		*(dest[0].(*int64)) = 1
-		*(dest[1].(*[]string)) = []string{objectkeys.ProviderRing}
-		*(dest[2].(*[]string)) = []string{"k1"}
-		return nil
-	}
-	return noKeysRow{}.Scan(dest...)
+type censusRows struct {
+	rows [][]any
+	at   int
 }
 
-func (keysDB) QueryRow(context.Context, string, ...any) pgx.Row { return keysRow{} }
+func (r *censusRows) Close()                                       {}
+func (r *censusRows) Err() error                                   { return nil }
+func (r *censusRows) CommandTag() pgconn.CommandTag                { return pgconn.CommandTag{} }
+func (r *censusRows) FieldDescriptions() []pgconn.FieldDescription { return nil }
+func (r *censusRows) TypeMap() *pgtype.Map                         { return nil }
+func (r *censusRows) Conn() *pgx.Conn                              { return nil }
+func (r *censusRows) RawValues() [][]byte                          { return nil }
+func (r *censusRows) Values() ([]any, error)                       { return r.rows[r.at-1], nil }
+func (r *censusRows) Next() bool {
+	r.at++
+	return r.at <= len(r.rows)
+}
+
+func (r *censusRows) Scan(dest ...any) error {
+	for i, v := range r.rows[r.at-1] {
+		switch d := dest[i].(type) {
+		case *string:
+			*d = v.(string)
+		case *int32:
+			*d = v.(int32)
+		case *int64:
+			*d = v.(int64)
+		case *[]byte:
+			*d = v.([]byte)
+		}
+	}
+	return nil
+}
+
+func (keysDB) Query(context.Context, string, ...any) (pgx.Rows, error) {
+	return &censusRows{rows: [][]any{{objectkeys.ProviderRing, "k1", objectids.ProjectIDFromTestNumber(1).String(), int32(1), []byte("x"), int64(1)}}}, nil
+}
 
 // With the setting off and project keys present, a replica that cannot open them
 // does not start: encrypted files could not be read, and the message says so. (With

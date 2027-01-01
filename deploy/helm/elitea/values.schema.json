@@ -243,6 +243,17 @@
     "main": {
       "type": "object",
       "properties": {
+        "env": {
+          "type": "object",
+          "description": "main.env: the root provider rules of the file encryption (ADR-0063).",
+          "allOf": [
+              {"if":{"anyOf":[{"required":["ELITEA_OBJECT_ENCRYPTION_ROOT"],"properties":{"ELITEA_OBJECT_ENCRYPTION_ROOT":{"const":"transit"}}},{"not":{"patternProperties":{"^ELITEA_OBJECT_ENCRYPTION_TRANSIT_":{"const":""}}}}]},"then":{"required":["ELITEA_OBJECT_ENCRYPTION_TRANSIT_ROLE"],"allOf":[{"anyOf":[{"required":["ELITEA_OBJECT_ENCRYPTION_TRANSIT_ADDR"],"properties":{"ELITEA_OBJECT_ENCRYPTION_TRANSIT_ADDR":{"$ref":"#/definitions/set"}}},{"required":["ELITEA_SECRETSTORE_VAULT_ADDR"],"properties":{"ELITEA_SECRETSTORE_VAULT_ADDR":{"$ref":"#/definitions/set"}}}]},{"anyOf":[{"required":["ELITEA_OBJECT_ENCRYPTION_TRANSIT_CA_FILE"],"properties":{"ELITEA_OBJECT_ENCRYPTION_TRANSIT_CA_FILE":{"$ref":"#/definitions/set"}}},{"required":["ELITEA_SECRETSTORE_VAULT_CA_FILE"],"properties":{"ELITEA_SECRETSTORE_VAULT_CA_FILE":{"$ref":"#/definitions/set"}}}]},{"anyOf":[{"required":["ELITEA_OBJECT_ENCRYPTION_TRANSIT_AUTH_METHOD"],"properties":{"ELITEA_OBJECT_ENCRYPTION_TRANSIT_AUTH_METHOD":{"$ref":"#/definitions/set"}}},{"required":["ELITEA_SECRETSTORE_VAULT_AUTH_METHOD"],"properties":{"ELITEA_SECRETSTORE_VAULT_AUTH_METHOD":{"$ref":"#/definitions/set"}}}]},{"anyOf":[{"required":["ELITEA_OBJECT_ENCRYPTION_TRANSIT_AUTH_MOUNT"],"properties":{"ELITEA_OBJECT_ENCRYPTION_TRANSIT_AUTH_MOUNT":{"$ref":"#/definitions/set"}}},{"required":["ELITEA_SECRETSTORE_VAULT_AUTH_MOUNT"],"properties":{"ELITEA_SECRETSTORE_VAULT_AUTH_MOUNT":{"$ref":"#/definitions/set"}}}]},{"anyOf":[{"required":["ELITEA_OBJECT_ENCRYPTION_TRANSIT_TOKEN_FILE"],"properties":{"ELITEA_OBJECT_ENCRYPTION_TRANSIT_TOKEN_FILE":{"$ref":"#/definitions/set"}}},{"required":["ELITEA_SECRETSTORE_VAULT_TOKEN_FILE"],"properties":{"ELITEA_SECRETSTORE_VAULT_TOKEN_FILE":{"$ref":"#/definitions/set"}}}]},{"required":["ELITEA_OBJECT_ENCRYPTION_TRANSIT_ROLE"],"properties":{"ELITEA_OBJECT_ENCRYPTION_TRANSIT_ROLE":{"$ref":"#/definitions/set"}}}]}},
+              {"if":{"anyOf":[{"required":["ELITEA_OBJECT_ENCRYPTION_ROOT"],"properties":{"ELITEA_OBJECT_ENCRYPTION_ROOT":{"const":"awskms"}}},{"not":{"patternProperties":{"^ELITEA_OBJECT_ENCRYPTION_AWSKMS_":{"const":""}}}}]},"then":{"required":["ELITEA_OBJECT_ENCRYPTION_AWSKMS_KEY_ID"],"properties":{"ELITEA_OBJECT_ENCRYPTION_AWSKMS_KEY_ID":{"$ref":"#/definitions/set"}}}},
+              {"if":{"anyOf":[{"required":["ELITEA_OBJECT_ENCRYPTION_ROOT"],"properties":{"ELITEA_OBJECT_ENCRYPTION_ROOT":{"const":"gcpkms"}}},{"not":{"patternProperties":{"^ELITEA_OBJECT_ENCRYPTION_GCPKMS_":{"const":""}}}}]},"then":{"required":["ELITEA_OBJECT_ENCRYPTION_GCPKMS_KEY"],"properties":{"ELITEA_OBJECT_ENCRYPTION_GCPKMS_KEY":{"$ref":"#/definitions/set"}}}},
+              {"if":{"anyOf":[{"required":["ELITEA_OBJECT_ENCRYPTION_ROOT"],"properties":{"ELITEA_OBJECT_ENCRYPTION_ROOT":{"const":"azurekv"}}},{"not":{"patternProperties":{"^ELITEA_OBJECT_ENCRYPTION_AZUREKV_":{"const":""}}}}]},"then":{"required":["ELITEA_OBJECT_ENCRYPTION_AZUREKV_KEY_ID"],"properties":{"ELITEA_OBJECT_ENCRYPTION_AZUREKV_KEY_ID":{"$ref":"#/definitions/set"}}}},
+              {"properties":{"ELITEA_OBJECT_ENCRYPTION_ROOT":{"enum":["","ring","transit","awskms","gcpkms","azurekv"]}}}
+            ]
+        },
         "podLabels": {
           "description": "Extra labels on the elitea-main pods (#3623), for example azure.workload.identity/use: \"true\" for Azure Workload Identity. Merged with the chart's labels; a key the chart sets (the selector labels) fails the render. A value is a string (quote a number: YAML would read it as a float and print a large one as 1.2e+07) or a boolean, rendered as \"true\" or \"false\".",
           "type": "object",
@@ -722,6 +733,7 @@
     }
   },
   "definitions": {
+    "set": {"minLength": 1},
     "issuer": {
       "type": "object",
       "properties": {

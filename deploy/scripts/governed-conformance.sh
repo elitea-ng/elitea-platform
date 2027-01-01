@@ -382,9 +382,29 @@ up() {
   SEED_EXTRA_PROJECTS="${GOVERNED_PROJECT_ID}" stack seed-llm
 }
 
+# transit_probe: the overlay makes OpenBao's Transit key the root of the project
+# keys. The command wraps a probe key under it, opens it again and compares, as
+# elitea-main does with the login, the CA and the role of this stack. Nothing is
+# stored and no file is read.
+transit_probe() {
+  local out
+  echo "→ Transit root of the project keys: wrap and unwrap of a probe key"
+  if ! out="$(stack compose exec -T elitea-main /elitea-main storage-encryption rewrap --to transit --dry-run 2>&1)"; then
+    echo "$out" >&2
+    echo "the Transit root did not wrap and open a probe key" >&2
+    return 1
+  fi
+  echo "$out"
+  case "$out" in
+    *"target transit wraps under key id "*) ;;
+    *) echo "the probe printed no key id of the Transit root" >&2; return 1 ;;
+  esac
+}
+
 phases() {
   mkdir -p "$EVIDENCE"
   local status=0
+  transit_probe || status=1
   set_phase off
   run_phase off "(TestGovernedFlagOff|TestGovernedWebhooks)" || status=1
 

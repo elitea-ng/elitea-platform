@@ -1046,7 +1046,7 @@ jobs:
           ELITEA_TEST_OPENBAO_CA_FILE: /tmp/openbao-tls-${{ github.run_id }}-${{ github.run_attempt }}/vault-ca.pem
           ELITEA_TEST_OPENBAO_ROOT_TOKEN: elitea-secretstore-it-root
           ELITEA_REQUIRE_OPENBAO_TEST: "true"
-        run: go test -race -count=1 -run 'TestOpenBao' ./internal/secretstore/vault/
+        run: go test -race -count=1 -run 'TestOpenBao' ./internal/secretstore/vault/ ./internal/objectroots/transit/
 
       # eng-runner: the logs of the services native-services started, when
       # anything in the job failed. Does nothing on a hosted runner.

@@ -1,0 +1,156 @@
+---
+title: "Root of the project keys: OpenBao, AWS, Google Cloud and Azure"
+description: "Where the key that wraps each project's file key lives: the vault key ring, OpenBao or Vault Transit, AWS KMS, Google Cloud KMS or Azure Key Vault. How to configure each with workload identity, what is sent, and how to move the project keys from one root to another."
+---
+
+Files of a project are encrypted under a key of that project, and the project key is wrapped by a root. The root is the one thing that decides whether the project keys can be opened. Five roots exist. The first is the default and needs nothing:
+
+| Provider | `ELITEA_OBJECT_ENCRYPTION_ROOT` | Where the key lives | Credential |
+|---|---|---|---|
+| Vault key ring | `ring` (default) | The vault master key ring of elitea-main | None |
+| OpenBao or Vault Transit | `transit` | A Transit key that cannot be exported | JWT or Kubernetes login |
+| AWS KMS | `awskms` | A symmetric KMS key | The pod's IAM role |
+| Google Cloud KMS | `gcpkms` | A symmetric Cloud KMS key | The pod's Google service account |
+| Azure Key Vault | `azurekv` | An RSA key of a vault | The pod's managed identity |
+
+The AWS, Google Cloud and Azure roots were tested against fakes of the cloud services and against the same conformance tests as the other roots, and the Transit root against a real OpenBao server in CI. They were not tested against a real cloud account. Try them in a test project of yours, and move the keys of a real installation only after a dry run (`--dry-run`) has shown the key you mean.
+
+Everything here is off unless you configure it. With nothing set, the ring is the root and nothing changes. The root wraps and opens project keys only. It never sees a file, and a file is not sent to it.
+
+## What every provider does
+
+- **Workload identity first.** The credentials come from the identity of the pod. A long-lived key is refused: an AWS key that never expires (from the environment, a shared config file or a static provider), a Google service account key file and an Azure client secret are not accepted, and the refusal says what to use instead. Put no secret of the root in `values.yaml`.
+- **The project and the key version are bound.** A wrapped key opens only for the project and key version it was wrapped for. Transit takes them as the derivation context, AWS KMS as the encryption context, Google Cloud KMS as additional authenticated data. Azure Key Vault has no such field for an RSA key, so a SHA-256 digest of the project and version travels inside the wrapped bytes and is checked on opening. That digest catches a row that was copied to another project or version. It is not a secret and it is not a protection against someone who can write to the database (see Azure below).
+- **Not reachable is not refused.** A timeout, a 5xx answer, a throttle, or a 200 answer that is a page of a proxy is tried again up to three times (a page of a proxy once) with a short, jittered pause, and the pause that the root asks for with `Retry-After` is honoured up to three seconds. After two such calls in a row the root is marked down for ten seconds, and calls fail at once for that time, so an outage does not hold a request, and the lock of a project, for the whole retry time at every read. A project key that was opened lately stays in the cache for at most ten minutes, so a short outage of the root does not stop file access, and no key is served from the cache beyond that.
+- **Refused is final.** The identity has no right, the trust policy or federated credential does not match the pod, the key is disabled or missing: it is not tried again and it is not served from anywhere else. A refusal that is about one wrapped key (a ciphertext that does not open for its project or version) is a different thing: it counts that one row, and a move between roots goes on with the others.
+- **Start never depends on a root.** At start the service tries up to three stored keys of each provider and key, of different projects where there are any. If a root cannot be reached, the service starts, says so in the log, and the paths that need those keys fail closed until the root is back; readiness does not depend on it. A damaged key beside keys that open does not hold the installation down: it is logged with its project, as an error that names the count, and reads of that project fail closed. If a root refuses (the key is gone, the identity lost its right), if none of the sampled keys under a root key opens, if no stored key opens at all (also when there is only one), or if a stored provider is no longer configured, the service does not start, because that does not change by waiting. With file encryption on, the root that wraps new keys is also probed at start: a probe key is wrapped, opened, and refused for another project. A refusal or a wrong setting stops the start, and a root that cannot be reached only warns. With encryption off nothing is probed.
+- **Nothing secret in logs.** Errors name the provider, the operation, the status and the vendor's error name. They never carry a key, a token, a URL or the text of the answer.
+- **Clock.** AWS signatures and the federated tokens of all three clouds are only valid when the clock of the node is within a few minutes of the real time. A node with a wrong clock shows as `refused`, not as an outage: run time synchronisation on the nodes.
+- **Metrics.** `elitea_object_key_root_requests_total` (by `provider`, `op` and `outcome`: `ok`, `unreachable`, `refused` or `error`) and `elitea_object_key_root_request_duration_seconds`.
+
+## Try Transit on a local stack
+
+The test overlay `deploy/docker-compose.governed.yml` starts an OpenBao in development mode (in memory, with TLS) and creates the Transit key, its policy and the login role `elitea-object-store`. It sets `ELITEA_OBJECT_ENCRYPTION_ROOT=transit` and `ELITEA_OBJECT_ENCRYPTION_TRANSIT_ROLE=elitea-object-store` on elitea-main, so project keys that this stack makes are wrapped by OpenBao. The overlay does **not** switch file encryption on. `ELITEA_OBJECT_ENCRYPTION=on` does that, and the overlay leaves it as it is. To check that the root works, run `elitea-main storage-encryption rewrap --to transit --dry-run` in the elitea-main container: it wraps a probe key under Transit, opens it again and prints the key id. The overlay is for tests only; its OpenBao loses everything when it stops.
+
+## Network: the egress guard and private endpoints
+
+Every request to a root goes through the same outbound guard as other calls of elitea-main, to the one host that you configured, over https. **No HTTP proxy is used** for these calls, and a redirect is never followed.
+
+The guard refuses private addresses unless you name them. A root on a public address (the default endpoints of the clouds) needs nothing. A root on a private address needs its range or IP in `ELITEA_OBJECT_ENCRYPTION_EGRESS_ALLOWLIST`: a PrivateLink or Azure private link endpoint, a Private Service Connect endpoint, or an OpenBao inside the cluster.
+
+```yaml
+main:
+  env:
+    ELITEA_OBJECT_ENCRYPTION_EGRESS_ALLOWLIST: "10.20.0.0/16,10.30.1.5"
+```
+
+The list uses the grammar of the other `ELITEA_*_EGRESS_ALLOWLIST` settings: CIDR blocks and IP addresses, separated by commas. A host name permits nothing private, because nothing about a name says where it resolves, so the root's own host name is never enough. Link-local, multicast, reserved and cloud-metadata addresses stay refused whatever the list says. A malformed entry stops the start and names the variable.
+
+The guard covers the calls to the root. The pod's own identity is read in other ways (the node's metadata endpoint, a projected token file) and those are not requests to a root. The chart has no egress NetworkPolicy for elitea-main; if you add one, allow the root's address and, for the identity, what your cloud needs.
+
+## Configure a provider
+
+Set the variables below in `main.env` of the chart (or the environment of elitea-main). A provider with an incomplete block is refused when the chart renders and again at start. Bind the identity to the pod with `main.serviceAccount.annotations` and `main.podLabels`.
+
+### OpenBao or Vault Transit
+
+Create the key and a role that may encrypt and decrypt with that one key and nothing else:
+
+```bash
+bao secrets enable transit
+bao write -f transit/keys/elitea-object-store \
+  type=aes256-gcm96 derived=true exportable=false
+bao policy write elitea-object-store - <<'POLICY'
+path "transit/encrypt/elitea-object-store" { capabilities = ["update"] }
+path "transit/decrypt/elitea-object-store" { capabilities = ["update"] }
+POLICY
+```
+
+Grant no `create` on `encrypt`: that would let a request with a wrong key name make a key. Then set:
+
+| Variable | Meaning |
+|---|---|
+| `ELITEA_OBJECT_ENCRYPTION_TRANSIT_ROLE` | The login role (required). |
+| `ELITEA_OBJECT_ENCRYPTION_TRANSIT_ADDR`, `_CA_FILE`, `_AUTH_METHOD`, `_AUTH_MOUNT`, `_TOKEN_FILE`, `_NAMESPACE` | The server and the login (`jwt` or `kubernetes`). Each falls back to the same `ELITEA_SECRETSTORE_VAULT_*` value when unset. https is required. |
+| `ELITEA_OBJECT_ENCRYPTION_TRANSIT_MOUNT`, `_KEY` | Default `transit` and `elitea-object-store`. |
+
+A new key version made with `rotate` is used by the next wrap; wrapped keys of earlier versions keep opening. Do not raise `min_decryption_version` of the key above the oldest version that a stored row names: those rows would stop opening. Run `storage-encryption rewrap --to transit` first (it moves rows from older versions to the current one), and raise it only when it reports nothing remaining. The server needs an address that the egress guard permits (see Network above), and the root cannot read, export, back up or change the key: the policy grants nothing else. The key must be created with `derived=true`: a key without it ignores the project that is sent with each request, so a wrapping would open for any project. The start with encryption on and the `rewrap` command try to open a probe key for another project and refuse the root, naming `derived=true`, when it opens.
+
+### AWS KMS
+
+Use a symmetric key and let the pod assume a role (IAM roles for service accounts or EKS Pod Identity). The role needs `kms:Encrypt` and `kms:Decrypt` on that key only.
+
+| Variable | Meaning |
+|---|---|
+| `ELITEA_OBJECT_ENCRYPTION_AWSKMS_KEY_ID` | The ARN of the key or of an alias (required). It names the region and the account. |
+| `ELITEA_OBJECT_ENCRYPTION_AWSKMS_ENDPOINT` | Optional, for a VPC endpoint. Default `https://kms.<region>.amazonaws.com`. |
+
+Requests are signed with Signature Version 4 and carry an encryption context of the purpose, the project and the key version. The credentials must be able to expire: web identity, Pod Identity, an instance role and an assumed role all are. A key from the environment or a shared config file that has no expiry is refused, whatever it is called. A trust policy that does not name the pod, or a web identity token that STS rejects, is reported as refused, and is not tried again.
+
+### Google Cloud KMS
+
+Use a symmetric key (not a key version) and bind the Kubernetes service account to a Google service account with Workload Identity. That account needs `roles/cloudkms.cryptoKeyEncrypterDecrypter` on the key.
+
+| Variable | Meaning |
+|---|---|
+| `ELITEA_OBJECT_ENCRYPTION_GCPKMS_KEY` | `projects/<p>/locations/<l>/keyRings/<r>/cryptoKeys/<k>` (required). |
+| `ELITEA_OBJECT_ENCRYPTION_GCPKMS_ENDPOINT` | Optional. Default `https://cloudkms.googleapis.com` (the global endpoint). |
+
+Cloud KMS also has locational and regional endpoints, per location, which keep the traffic to a region. Google lists the exact host name of each location in the Cloud KMS reference; copy it from there into `ELITEA_OBJECT_ENCRYPTION_GCPKMS_ENDPOINT` as an `https://host` URL. The name is not built from the key's location, so a wrong guess can not send the traffic somewhere else. A private endpoint (Private Service Connect) needs its address in the egress allowlist.
+
+The credentials file that the pod finds must hold no key. GKE Workload Identity (no file) and workload identity federation (`external_account`) are accepted. An `impersonated_service_account` is accepted only when the identity it starts from is itself a federation; one that starts from a service account key or a user login is refused, and the refusal names `external_account` as what to use. Token calls are bounded by the time of one attempt, like the KMS calls.
+
+The request carries a CRC32C checksum of what is sent and the answer's checksum is verified, so a bit that flips on the way is a retry and never a wrong key.
+
+### Azure Key Vault
+
+Create an RSA key (2048 bits or more) that allows `wrapKey` and `unwrapKey`, and give the pod a managed identity through Workload Identity (label the pod `azure.workload.identity/use: "true"`). Grant that identity the `Key Vault Crypto Service Encryption User` role on the key.
+
+| Variable | Meaning |
+|---|---|
+| `ELITEA_OBJECT_ENCRYPTION_AZUREKV_KEY_ID` | `https://<vault>/keys/<name>/<version>` (required). |
+| `ELITEA_OBJECT_ENCRYPTION_AZUREKV_SCOPE` | Optional. Default `https://vault.azure.net/.default`; change it for a sovereign cloud. |
+
+The key id names a version. When you create a new version, set the new id: new wraps use it, and rows of the old version keep opening because each row records the version it was wrapped with. Host names are compared in lower case. The calls use the `2025-07-01` version of the Key Vault REST API, the one in the current reference; a sovereign cloud that does not serve it yet answers with a refusal at the first wrap, and the start check names it.
+
+With an RSA key the vault can not bind the project: wrapping needs only the public key, so everybody who has the public key and may write to the database can make a wrapping of a key they chose. The digest inside the wrapping catches a row that was copied by mistake, not one that was made on purpose. If that matters to you, AES in a Managed HSM (which binds additional data) or another provider is stronger.
+
+## Move the project keys to another root
+
+Moving rewraps project keys only. No file is read or written.
+
+The order matters, because replicas that are rolled out one after the other must always be able to open what any other replica wrote:
+
+1. **Configure the target next to the current root, and roll that out to every replica.** Leave `ELITEA_OBJECT_ENCRYPTION_ROOT` as it is. From then on every replica can open keys under both roots. If you rewrap before every replica knows the target, a replica that does not would meet a row it can not open.
+2. **Rewrap.** Run it where elitea-main runs (for example `kubectl exec` into its pod, or a one-off Job from the same image and Secret):
+
+   ```bash
+   elitea-main storage-encryption rewrap --to awskms --dry-run
+   elitea-main storage-encryption rewrap --to awskms --confirm <key id>
+   ```
+
+   The command prints the key that the target wraps under (its root key id) before it does anything, and without `--dry-run` it moves nothing until you give that id back with `--confirm`. That is the check against the one mistake that nothing else catches: an alias that points at another key, the wrong key ring, a stale key version. The id is written into the security audit event of each batch (`object_encryption.root_rewrapped`).
+
+   For each key the command opens it with its old root, wraps it with the target, opens it again and compares, and only then replaces the stored wrapping, in a transaction that checks that the row is still what it read. A key that does not open stays as it was and is counted. The old wrapping is never dropped before the new one is proven, so there is no state in which a project key can not be opened.
+3. **Switch the root and roll it out.** Set `ELITEA_OBJECT_ENCRYPTION_ROOT` to the target and roll that out to every replica. Until the last replica has it, an old replica still wraps new project keys under the old root.
+4. **Rewrap once more**, for the projects that got a key during the roll-out. It finds them and moves them.
+5. **Remove the old settings** only after a pass that ran with `ELITEA_OBJECT_ENCRYPTION_ROOT` set to the target, on every replica, has left nothing remaining, and roll that out. Until then replicas that still have the old root create new keys under it. After the first pass the command says so and does not tell you the old settings can go. Do not disable or delete the old root key before every database backup that holds keys under it has expired: restoring such a backup needs it.
+
+The command can be stopped at any point and run again. Exit codes: `0` done; `2` the pass is not complete: a key did not open (it is counted and left as it was, and the pass goes on with the others), the final check could not reach a root, or a stored key still does not open; `3` a root was not reachable (run it again later); `4` a root refused, or keys are under a key that the configuration does not name (find the cause before you run it again); `64` wrong usage or a missing or wrong `--confirm`. After a pass the command tries up to three keys of every stored provider and root key id as a last check.
+
+### Moving inside one provider
+
+One provider has one set of variables, so the configuration names one key. What can move without another provider:
+
+- a new key version of the same key: Transit `rotate`, a new Azure key version (set the new id), a new Google Cloud KMS key version (the key name is the same);
+- AWS KMS to another key in the same Region, when the identity may decrypt with the old key too (KMS opens a ciphertext by the key it names).
+
+What can not: another Transit mount or key name, another Google Cloud key or key ring, another Azure vault, another AWS Region. Both ends could not be read at the same time. `rewrap` counts a key that does not open and goes on with the others, and rows of other providers move as usual. At the end of the pass, when none of the rows under one root key id of the target's provider opened, it names that key id and says that the configuration does not name it. If there was only one such row it says that the key is either damaged or under another key. The rows under that root key id are not changed. When the stored key id names another vault than the configured one (Azure), the pass ends at the first such row. A damaged row between rows that open is only counted. Move them in two steps through another provider, for example the vault key ring: `rewrap --to ring` with the old configuration, then change the provider's variables to the new key, then `rewrap --to <provider>`. A single-Region AWS KMS key can not be opened in another Region. A multi-Region key can: its replica in the other Region opens what the primary wrapped, because related keys share one key id and key material.
+
+You can move back the same way, and from one cloud to another, with `--to`. Moving back to `ring` needs the vault key ring.
+
+## What to check after the set up
+
+- `elitea_object_key_root_requests_total{outcome="ok"}` rises and `refused` stays at zero.
+- A change of the identity's rights (for example a removed role binding) shows as `refused` at once, and not as a retry loop.
+- The provider's own audit log (CloudTrail, Cloud Audit Logs, Key Vault diagnostics, the OpenBao audit device) shows one request per wrap or opening, by the pod's identity.

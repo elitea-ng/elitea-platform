@@ -4206,6 +4206,70 @@ main:
     ELITEA_SECRETSTORE_VAULT_NAMESPACE: ""        # Vault Enterprise only
     ELITEA_SECRETSTORE_VAULT_READINESS_SCOPE: ""
 
+    # --- Root of the project keys of the file encryption (ADR-0063) ------------
+    # Off unless set. ELITEA_OBJECT_ENCRYPTION_ROOT
+    # names the provider that wraps NEW project keys: ring (the default, the vault
+    # key ring), transit, awskms, gcpkms or azurekv. Every provider whose variables
+    # are set below is also readable, so keys move between roots with
+    #   elitea-main storage-encryption rewrap --to <provider>
+    # (resumable; it opens each key under the new root before the old wrapping is
+    # replaced; keep the old provider set until it reports nothing remaining).
+    # An incomplete provider block is refused when the chart renders and again at
+    # start, and no value is ever logged. Credentials: workload identity only (an
+    # AWS key that never expires, a Google key file and an Azure secret are
+    # refused). Bind the identity to the pod with main.serviceAccount.annotations
+    # (IRSA, Pod Identity, GKE Workload Identity, AKS) and main.podLabels
+    # (azure.workload.identity/use: "true").
+    #
+    # Every request to a root goes through the egress guard, to the one host
+    # named in the provider's variables, over https, with no HTTP proxy. The guard
+    # refuses a PRIVATE address unless it is named in the allowlist below: a
+    # root on a public address (the default cloud endpoints) needs nothing; a
+    # private endpoint (PrivateLink, Azure private link, Private Service
+    # Connect) or an OpenBao in the cluster needs its range or IP named. A host
+    # NAME permits nothing private, so the root's own host is never enough.
+    # Link-local, multicast, reserved and cloud-metadata addresses stay refused
+    # whatever it says. Reading the pod's own identity (the metadata endpoint,
+    # the token file) is not a request to a root and is not part of this guard.
+    # Main has no egress NetworkPolicy in this chart; add one yourself if you
+    # want the cluster to enforce the same.
+    # Same grammar as ELITEA_WEBHOOK_EGRESS_ALLOWLIST: CIDR blocks and IPs,
+    # separated by commas, for example "10.20.0.0/16,10.30.1.5".
+    # ELITEA_OBJECT_ENCRYPTION_EGRESS_ALLOWLIST: ""
+    # ELITEA_OBJECT_ENCRYPTION_ROOT: ""
+    # None of the variables of this block is set by default; a variable that is
+    # not set does not reach the pod. Set the ones you need under main.env.
+    #
+    # OpenBao or Vault Transit: https only, a login by JWT or Kubernetes. The
+    # address, CA, login and token file fall back to the ELITEA_SECRETSTORE_VAULT_*
+    # values above; the role does not (grant it encrypt and decrypt on the one
+    # key and nothing else; the key is derived, aes256-gcm96, not exportable).
+    # ELITEA_OBJECT_ENCRYPTION_TRANSIT_ADDR: ""
+    # ELITEA_OBJECT_ENCRYPTION_TRANSIT_CA_FILE: ""
+    # ELITEA_OBJECT_ENCRYPTION_TRANSIT_AUTH_METHOD: ""   # jwt | kubernetes
+    # ELITEA_OBJECT_ENCRYPTION_TRANSIT_AUTH_MOUNT: ""
+    # ELITEA_OBJECT_ENCRYPTION_TRANSIT_TOKEN_FILE: ""
+    # ELITEA_OBJECT_ENCRYPTION_TRANSIT_NAMESPACE: ""     # Vault Enterprise only
+    # ELITEA_OBJECT_ENCRYPTION_TRANSIT_ROLE: ""          # required for this provider
+    # ELITEA_OBJECT_ENCRYPTION_TRANSIT_MOUNT: ""         # default transit
+    # ELITEA_OBJECT_ENCRYPTION_TRANSIT_KEY: ""           # default elitea-object-store
+    # AWS KMS: the ARN of a symmetric key or alias (it names region and account).
+    # Credentials come from the pod identity. Endpoint: optional, for a VPC
+    # endpoint (default kms.<region>.amazonaws.com).
+    # ELITEA_OBJECT_ENCRYPTION_AWSKMS_KEY_ID: ""
+    # ELITEA_OBJECT_ENCRYPTION_AWSKMS_ENDPOINT: ""
+    # Google Cloud KMS: projects/<p>/locations/<l>/keyRings/<r>/cryptoKeys/<k>
+    # (a symmetric key, not a version). Endpoint: optional, default
+    # https://cloudkms.googleapis.com.
+    # ELITEA_OBJECT_ENCRYPTION_GCPKMS_KEY: ""
+    # ELITEA_OBJECT_ENCRYPTION_GCPKMS_ENDPOINT: ""
+    # Azure Key Vault: https://<vault>/keys/<name>/<version>, an RSA key that
+    # allows wrapKey and unwrapKey. A new key version is a new value here; rows
+    # of the old version keep opening. Scope: optional, default
+    # https://vault.azure.net/.default (change it for a sovereign cloud).
+    # ELITEA_OBJECT_ENCRYPTION_AZUREKV_KEY_ID: ""
+    # ELITEA_OBJECT_ENCRYPTION_AZUREKV_SCOPE: ""
+
     # --- SIEM audit export (ADR-0042 decision 3, #1494) -----------------------
     # Sends the security audit events and the admin audit trail
     # (centry.audit_events) to the customer's SIEM as one versioned envelope,
@@ -4406,7 +4470,7 @@ main:
     # Encryption of private files by Elitea, with a key per project (ADR-0063).
     # "off" (also empty) writes files as before. "on" encrypts every new private
     # file before it reaches the bucket; it needs the vault key ring
-    # (vault.keyring). Any other value stops the start. Once a project key
+    # (vault.keyring) or a root provider (ELITEA_OBJECT_ENCRYPTION_ROOT). Any other value stops the start. Once a project key
     # exists, "off" starts, reads encrypted files, and refuses new private files
     # (they are never written in plain text); "on" writes again. A file that was
     # written before stays readable, encrypted or not, whatever this says.
