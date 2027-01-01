@@ -1321,6 +1321,7 @@ fn noted(failure: Failure, note: &str) -> Failure {
         }
         Failure::Input(text) => Failure::Input(join(&text)),
         Failure::NotFound(text) => Failure::NotFound(join(&text)),
+        whole @ (Failure::SignIn | Failure::Ready(_)) => whole,
     }
 }
 
