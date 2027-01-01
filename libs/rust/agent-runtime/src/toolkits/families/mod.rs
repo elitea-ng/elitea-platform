@@ -66,6 +66,7 @@ pub mod memory;
 pub(crate) mod memory;
 // Public only to the worker's composition suites (`test-support`).
 pub(crate) mod integer_like;
+pub(crate) mod onedrive;
 #[cfg(any(test, feature = "test-support"))]
 pub mod openapi;
 #[cfg(not(any(test, feature = "test-support")))]
@@ -664,6 +665,8 @@ pub(crate) fn rust_only_catalogue_document() -> serde_json::Value {
             "outlook": outlook::catalogue::outlook_type_entry(),
             // The calendar of the same person (#5058), a type of this platform.
             "outlook_calendar": outlook_calendar::catalogue::outlook_calendar_type_entry(),
+            // The files of the same person (#5065), a type of this platform.
+            "onedrive": onedrive::catalogue::onedrive_type_entry(),
         },
     })
 }

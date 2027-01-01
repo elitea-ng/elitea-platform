@@ -93,7 +93,7 @@ func TestDeploymentChecklistNeedsNoApp(t *testing.T) {
 	for _, entry := range list.Types {
 		byType[entry.Type] = entry
 	}
-	if len(byType[TypeOutlook].Offered) != 10 || len(byType[TypeTeams].Offered) != 8 || len(byType[TypeMSGraph].Offered) != 0 {
+	if len(byType[TypeOutlook].Offered) != 13 || len(byType[TypeTeams].Offered) != 8 || len(byType[TypeMSGraph].Offered) != 0 {
 		t.Errorf("offered lists = %+v", byType)
 	}
 	if byType[TypeDataverse].API != "Dynamics CRM" || byType[TypeDataverse].Default[0] != "user_impersonation" {

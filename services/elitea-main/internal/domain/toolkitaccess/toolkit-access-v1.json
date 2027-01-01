@@ -2,6 +2,31 @@
   "contract": "elitea.toolkit-access.v1",
   "description": "The Access setting of a toolkit (settings.access: read_only or read_write; any other value means read_only). For each toolkit type that has the setting: what a toolkit without a value means (absent: read_only, or read_write for a type whose toolkits were saved before the setting existed), the tools that read, the tools that change something, the tools that always ask a person first, and the permissions the credential needs for each choice. The Rust worker compiles this file in; elitea-main embeds an equal copy. Add a toolkit type here and both sides apply the setting to it.",
   "toolkits": {
+    "onedrive": {
+      "absent": "read_only",
+      "read": [
+        "list_files",
+        "search_files",
+        "search_shared_files",
+        "read_file",
+        "get_file_info",
+        "save_file_to_artifacts"
+      ],
+      "change": [
+        "upload_file",
+        "create_folder",
+        "move_file",
+        "copy_file",
+        "delete_file"
+      ],
+      "always_ask": [
+        "delete_file"
+      ],
+      "permissions": {
+        "read_only": ["Files.Read"],
+        "read_write": ["Files.ReadWrite"]
+      }
+    },
     "outlook": {
       "absent": "read_only",
       "read": [

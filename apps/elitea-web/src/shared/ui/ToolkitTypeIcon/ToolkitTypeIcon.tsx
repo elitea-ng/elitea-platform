@@ -48,6 +48,7 @@ import { ConfluenceIcon } from '../icons/confluence-icon';
 import { DialIcon } from '../icons/dial-icon';
 import { EmbeddingsIcon } from '../icons/embeddings-icon';
 import { FigmaIcon } from '../icons/figma-icon';
+import { FileIcon } from '../icons/file-icon';
 import { FlowIcon } from '../icons/flow-icon';
 import { GithubIcon } from '../icons/github-icon';
 import { GitlabIcon } from '../icons/gitlab-icon';
@@ -109,6 +110,7 @@ const TOOLKIT_TYPE_ICONS: Readonly<Record<string, SvgIconComponent>> = {
   ollama: OllamaIcon,
   open_api: CodeIcon,
   openapi: CodeIcon,
+  onedrive: FileIcon,
   outlook: MailIcon,
   outlook_calendar: CalendarIcon,
   pipeline: FlowIcon,

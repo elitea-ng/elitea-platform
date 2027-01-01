@@ -30,7 +30,7 @@ func TestImplicitHostsMatchTheRustClients(t *testing.T) {
 		{"figma/client.rs", "API_ROOT", []string{"figma"}},
 		{"google_places/client.rs", "GOOGLE_MAPS_ORIGIN", []string{"google_places"}},
 		{"google_places/client.rs", "GOOGLE_PLACES_ORIGIN", []string{"google_places"}},
-		{"microsoft_drive/wire.rs", "GRAPH_BASE", []string{"sharepoint"}},
+		{"microsoft_drive/wire.rs", "GRAPH_BASE", []string{"sharepoint", "onedrive"}},
 		{"microsoft_graph_common.rs", "GRAPH_ORIGIN", []string{"outlook", "outlook_calendar", "teams", "ms_graph"}},
 		{"slack/client.rs", "SLACK_API_ORIGIN", []string{"slack"}},
 		{"xray_cloud/config.rs", "DEFAULT_BASE_URL", []string{"xray_cloud"}},

@@ -22,7 +22,7 @@ const MAX_NAME_BYTES: usize = 8 * 1_024;
 /// More libraries than this are not listed in a sentence.
 const MAX_LISTED_PLACES: usize = 20;
 /// What the tools read of an item.
-const ITEM_FIELDS: &str = "id,name,size,eTag,file,folder,package,root,remoteItem,webUrl,createdDateTime,lastModifiedDateTime,createdBy,lastModifiedBy,parentReference";
+pub(super) const ITEM_FIELDS: &str = "id,name,size,eTag,file,folder,package,root,remoteItem,webUrl,createdDateTime,lastModifiedDateTime,createdBy,lastModifiedBy,parentReference";
 
 /// Why a tool failed: Graph (which may mean a token to renew), or a refusal
 /// the tool words itself.
@@ -45,7 +45,7 @@ impl From<AdkError> for Failure {
 }
 
 /// The call cannot be made as it is written; nothing was changed.
-pub(super) fn refusal(sentence: impl Into<String>) -> Failure {
+pub(in crate::toolkits::families) fn refusal(sentence: impl Into<String>) -> Failure {
     Failure::Tool(AdkError::new(
         ErrorComponent::Tool,
         ErrorCategory::InvalidInput,
@@ -76,7 +76,9 @@ pub(in crate::toolkits) struct Place {
 impl Place {
     /// The readable path of something in this drive.
     pub(super) fn path(&self, relative: &str) -> String {
-        if self.label.is_empty() || relative.is_empty() {
+        if self.label.is_empty() && relative.is_empty() {
+            "/".to_owned()
+        } else if self.label.is_empty() || relative.is_empty() {
             format!("{}{relative}", self.label)
         } else {
             format!("{}/{relative}", self.label)
@@ -94,6 +96,22 @@ pub(in crate::toolkits) trait DriveSpace: Send + Sync {
     fn address_prefix(&self) -> &str;
 
     async fn places(&self) -> Result<Vec<Place>, DriveError>;
+
+    /// Whether a reading tool also opens a file of another drive, by the
+    /// [`shared_path`] that a search gave. Nothing is changed there.
+    fn opens_shared(&self) -> bool {
+        false
+    }
+}
+
+/// What the path of a file in another drive starts with. No name can have a
+/// colon, so no path in the toolkit's own drives looks like it.
+pub(in crate::toolkits::families) const SHARED_PREFIX: &str = "shared:/";
+
+/// The path of a file that is kept in another drive: Graph gives no readable
+/// one that leads back to it.
+pub(super) fn shared_path(drive_id: &str, item_id: &str) -> String {
+    format!("{SHARED_PREFIX}{drive_id}/{item_id}")
 }
 
 /// A path, resolved to a drive of the space. The item may not exist.
@@ -110,6 +128,15 @@ impl Located {
     }
 
     /// The path of an entry of this folder.
+    /// What the top of this drive is to a person.
+    pub(super) fn top(&self) -> &'static str {
+        if self.place.label.is_empty() {
+            "the top of the OneDrive"
+        } else {
+            "a whole document library"
+        }
+    }
+
     pub(super) fn child(&self, name: &str) -> Self {
         Self {
             place: self.place.clone(),
@@ -184,7 +211,7 @@ fn literal_parts(path: &str) -> Result<Vec<&str>, Failure> {
     }
     if path.contains("://") {
         return Err(refusal(
-            "the path is a link; give the path of the file or folder instead, starting with the library",
+            "the path is a link; give the path of the file or folder instead",
         ));
     }
     if path.chars().any(|c| {
@@ -242,10 +269,15 @@ pub(super) async fn locate(
     path: &str,
     spelling: Spelling,
 ) -> Result<Located, Failure> {
+    if path.starts_with(SHARED_PREFIX) {
+        return Err(refusal(
+            "the path is a file that is shared from another drive; it can be read and saved, not changed or used as a folder",
+        ));
+    }
     if let Some((drive_id, relative)) = graph_drive_path(path)? {
         if spelling == Spelling::Readable {
             return Err(refusal(
-                "a person must be able to read the path; give it with the name of the library, as get_file_info returns it",
+                "a person must be able to read the path; give it as get_file_info returns it",
             ));
         }
         let relative = literal_parts(&relative)?.join("/");
@@ -254,7 +286,7 @@ pub(super) async fn locate(
             .await?
             .into_iter()
             .find(|place| place.drive_id == drive_id)
-            .ok_or_else(|| refusal("the path names a library that this toolkit does not use"))?;
+            .ok_or_else(|| refusal("the path names a drive that this toolkit does not use"))?;
         return Ok(Located { place, relative });
     }
     let parts = literal_parts(path)?;
@@ -330,6 +362,26 @@ pub(super) struct Item {
 }
 
 impl Item {
+    pub(super) fn of(facts: Map<String, Value>) -> Result<Self, DriveError> {
+        let has = |facet: &str| facts.get(facet).is_some_and(|value| !value.is_null());
+        let kind = if has("package") {
+            Kind::Other
+        } else if has("folder") {
+            Kind::Folder
+        } else if has("file") {
+            Kind::File
+        } else {
+            Kind::Other
+        };
+        Ok(Self {
+            id: required_json_text(&facts, "id", MAX_ID_BYTES)?.to_owned(),
+            name: optional_json_text(&facts, "name", MAX_NAME_BYTES)?.to_owned(),
+            kind,
+            is_root: has("root"),
+            facts,
+        })
+    }
+
     pub(super) fn text(&self, name: &str) -> Option<&str> {
         self.facts.get(name).and_then(Value::as_str)
     }
@@ -374,23 +426,7 @@ pub(super) async fn look(
     if home != drive_id {
         return Ok(Look::Elsewhere);
     }
-    let has = |facet: &str| facts.get(facet).is_some_and(|value| !value.is_null());
-    let kind = if has("package") {
-        Kind::Other
-    } else if has("folder") {
-        Kind::Folder
-    } else if has("file") {
-        Kind::File
-    } else {
-        Kind::Other
-    };
-    Ok(Look::Item(Item {
-        id: required_json_text(&facts, "id", MAX_ID_BYTES)?.to_owned(),
-        name: optional_json_text(&facts, "name", MAX_NAME_BYTES)?.to_owned(),
-        kind,
-        is_root: has("root"),
-        facts,
-    }))
+    Ok(Look::Item(Item::of(facts)?))
 }
 
 /// The item a path names, `None` when nothing is there.
@@ -428,4 +464,65 @@ pub(super) async fn existing_folder(space: &dyn DriveSpace, at: &Located) -> Res
         return Err(refusal(format!("'{}' is not a folder", at.path())));
     }
     Ok(item)
+}
+
+/// What a reading tool was asked for.
+pub(super) struct Opened {
+    /// As the caller knows it, with the item's own spelling of its name.
+    pub(super) path: String,
+    pub(super) drive_id: String,
+    /// `None` for an item of another drive.
+    pub(super) at: Option<Located>,
+    pub(super) item: Item,
+}
+
+/// The item a reading tool names: in the toolkit's own drives, or shared from
+/// another one.
+pub(super) async fn open(space: &dyn DriveSpace, path: &str) -> Result<Opened, Failure> {
+    if let Some(reference) = path
+        .strip_prefix(SHARED_PREFIX)
+        .filter(|_| space.opens_shared())
+    {
+        return open_shared(space, path, reference).await;
+    }
+    let at = locate(space, path, Spelling::Any).await?;
+    let item = existing(space, &at).await?;
+    let path = match at.split() {
+        Some((parent, _)) if !item.name.is_empty() => parent.child(&item.name).path(),
+        _ => at.path(),
+    };
+    Ok(Opened {
+        path,
+        drive_id: at.place.drive_id.clone(),
+        at: Some(at),
+        item,
+    })
+}
+
+async fn open_shared(
+    space: &dyn DriveSpace,
+    path: &str,
+    reference: &str,
+) -> Result<Opened, Failure> {
+    let (drive_id, id) = reference
+        .split_once('/')
+        .filter(|(drive_id, id)| !drive_id.is_empty() && !id.is_empty() && !id.contains('/'))
+        .ok_or_else(|| {
+            refusal("the path of a shared file must be the one that search_shared_files returned")
+        })?;
+    // The own drive tells which organization the toolkit works in; a file of
+    // another one is not fetched.
+    space.places().await?;
+    let url = graph_url(&["drives", drive_id, "items", id])?;
+    match look(space, drive_id, url).await? {
+        Look::Item(item) => Ok(Opened {
+            path: path.to_owned(),
+            drive_id: drive_id.to_owned(),
+            at: None,
+            item,
+        }),
+        Look::Missing | Look::Elsewhere => Err(missing(
+            "the shared file does not exist, or the signed-in person may not open it; search again",
+        )),
+    }
 }

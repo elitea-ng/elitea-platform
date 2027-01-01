@@ -115,6 +115,8 @@ func TestWhatNoValueMeansIsTheTypesOwn(t *testing.T) {
 	}{
 		{"outlook", "send_mail", nil, ReadOnly},
 		{"outlook_calendar", "create_event", nil, ReadOnly},
+		{"onedrive", "delete_file", nil, ReadOnly},
+		{"onedrive", "upload_file", "READ_WRITE", ReadOnly},
 		{"sharepoint", "upload_file", nil, ReadWrite},
 		{"outlook", "send_mail", "READ_WRITE", ReadOnly},
 		{"sharepoint", "upload_file", "READ_WRITE", ReadOnly},

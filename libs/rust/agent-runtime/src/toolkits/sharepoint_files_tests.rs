@@ -440,7 +440,7 @@ async fn a_folder_is_created_once_and_never_replaces_one() {
     );
     for (path, cause) in [
         ("Documents/Reports", "exists already"),
-        ("Documents", "names a document library"),
+        ("Documents", "names a whole document library"),
         ("Documents/None/x", "create it with create_folder first"),
         ("Documents/a.txt/x", "is not a folder"),
         ("Documents/Reports/x.", "not a name"),

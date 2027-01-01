@@ -43,7 +43,7 @@ const CONTRACT_NAME: &str = "elitea.toolkit-access.v1";
 
 /// The toolkit types that must have the setting. Main's `toolkitaccess` test
 /// reads this list.
-const ACCESS_TYPES: &[&str] = &["outlook", "outlook_calendar", "sharepoint"];
+const ACCESS_TYPES: &[&str] = &["onedrive", "outlook", "outlook_calendar", "sharepoint"];
 
 /// The settings key that holds the choice.
 const ACCESS_SETTING: &str = "access";

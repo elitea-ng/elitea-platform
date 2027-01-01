@@ -22,8 +22,8 @@ func TestFixedListKeepsWhatItOffersInItsOrderAndCasing(t *testing.T) {
 		{"graph prefix stripped", Outlook, []string{"https://graph.microsoft.com/Mail.Send"}, []string{"Mail.Send"}, nil},
 		{"graph prefix in any case", Outlook, "HTTPS://GRAPH.MICROSOFT.COM/mail.read", []string{"Mail.Read"}, nil},
 		{"comma and space separated string", Teams, "Chat.Read, ChatMessage.Send  Team.ReadBasic.All", []string{"Chat.Read", "ChatMessage.Send", "Team.ReadBasic.All"}, nil},
-		{"unknown values are dropped and named", Outlook, []string{"Mail.Read", "Files.ReadWrite"}, []string{"Mail.Read"}, []string{"Files.ReadWrite"}},
-		{"nothing left is the default", Outlook, []string{"Files.ReadWrite"}, []string{"Mail.Read"}, []string{"Files.ReadWrite"}},
+		{"unknown values are dropped and named", Outlook, []string{"Mail.Read", "Sites.Read.All"}, []string{"Mail.Read"}, []string{"Sites.Read.All"}},
+		{"nothing left is the default", Outlook, []string{"Sites.Read.All"}, []string{"Mail.Read"}, []string{"Sites.Read.All"}},
 		{"nil is the default", Teams, nil, Teams.Defaults(), nil},
 		{"empty is the default", Outlook, []string{}, []string{"Mail.Read"}, nil},
 		{"duplicates collapse", Outlook, []string{"Mail.Read", "mail.read"}, []string{"Mail.Read"}, nil},
@@ -40,12 +40,13 @@ func TestFixedListKeepsWhatItOffersInItsOrderAndCasing(t *testing.T) {
 	}
 }
 
-// The calendar permissions are the platform's own; none is a default, so a
+// The calendar and file permissions are the platform's own; none is a default, so a
 // credential that exists asks for what it asked for before.
 func TestTheListsAreTheSDKsAndTheDefaultsAreOffered(t *testing.T) {
 	if got := strings.Join(Outlook.Names(), ","); got !=
 		"Mail.Read,Mail.ReadWrite,Mail.Send,Mail.Read.Shared,Mail.ReadWrite.Shared,Mail.Send.Shared,"+
-			"Calendars.Read,Calendars.ReadWrite,Calendars.Read.Shared,Calendars.ReadWrite.Shared" {
+			"Calendars.Read,Calendars.ReadWrite,Calendars.Read.Shared,Calendars.ReadWrite.Shared,"+
+			"Files.Read,Files.ReadWrite,Files.Read.All" {
 		t.Errorf("Outlook = %s", got)
 	}
 	if got := strings.Join(Teams.Names(), ","); got !=

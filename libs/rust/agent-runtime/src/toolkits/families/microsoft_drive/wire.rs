@@ -102,6 +102,15 @@ impl DriveError {
         })
     }
 
+    /// The same failure for a toolkit on the drive of a person: the sentences
+    /// name `OneDrive`, and the category says the rest.
+    pub(crate) fn into_onedrive_adk(self) -> AdkError {
+        let mut error = self.into_adk();
+        error.code = "onedrive.request.failed";
+        error.message = error.message.replace("SharePoint", "OneDrive");
+        error
+    }
+
     const fn parts(&self) -> (ErrorCategory, &'static str, &'static str) {
         match self.code {
             DriveErrorCode::InvalidConfiguration => (
@@ -900,6 +909,16 @@ pub(in crate::toolkits::families) const fn not_found() -> DriveError {
     DriveError {
         code: DriveErrorCode::NotFound,
         detail: None,
+    }
+}
+
+/// The person has no drive of their own.
+pub(in crate::toolkits::families) const fn no_own_drive() -> DriveError {
+    DriveError {
+        code: DriveErrorCode::NotFound,
+        detail: Some(
+            "Microsoft has no OneDrive for the signed-in person; the person must open OneDrive once in the browser, or an administrator must give a licence that has it",
+        ),
     }
 }
 

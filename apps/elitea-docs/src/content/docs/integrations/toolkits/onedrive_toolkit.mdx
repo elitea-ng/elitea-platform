@@ -1,0 +1,114 @@
+---
+title: "OneDrive"
+description: "Let an agent list, search and read the files in your OneDrive and the files that others share with you, or also upload, move, copy and delete files: the credential, the Access setting, the tools and their limits."
+---
+
+List, search and read the files in your OneDrive for work or school, find files that other people share with you, and, when you allow it, upload, move, copy and delete files. The tools act **as the person who runs the agent**, with that person's own Microsoft sign-in. It's listed under the **office** category in the toolkit type picker.
+
+## Prerequisites
+
+- A saved **`outlook`** credential with a file permission, see [Access](#access). The OneDrive toolkit has no credential type of its own: one Outlook credential, and one sign-in, can serve the [Outlook](/integrations/toolkits/outlook_toolkit) toolkit, the [Calendar](/integrations/toolkits/calendar_toolkit) toolkit and this one. The file permissions are not ticked by default.
+- With a **Default app**, the administrator must also allow the file permissions for the app. See [Microsoft apps](/console/microsoft-apps#what-microsoft-entra-needs).
+- A work or school account of Microsoft 365 with OneDrive. A personal Microsoft account is not supported.
+
+For the files of a SharePoint site, use the [SharePoint](/integrations/toolkits/sharepoint_toolkit) toolkit.
+
+## Connect the toolkit
+
+<Steps>
+<Step title="Open the toolkit type picker">
+In the left navigation, open **Toolkits**, then select **New**. Filter the type picker by the **office** category, or search for "OneDrive".
+</Step>
+
+<Step title="Pick or create a credential">
+Choose an existing **outlook** credential, or select **Create credential** to add one without leaving the form. Tick the file permissions in the credential, then sign in again.
+</Step>
+
+<Step title="Choose the access">
+Leave **Access** on **Read only**, or select **Read and write** to let agents change your files.
+</Step>
+
+<Step title="Save">
+Name the toolkit and select **Create**. It's now available to attach to agents, pipelines and conversations in this project.
+</Step>
+</Steps>
+
+## Access
+
+**Access** decides which tools an agent gets. A new toolkit is **Read only**.
+
+| Access | Tools | Permissions the credential needs |
+|---|---|---|
+| **Read only** | The tools that read, and **Save file to artifacts** | `Files.Read` |
+| **Read and write** | All tools | `Files.ReadWrite` |
+
+For the files that other people share with you, tick `Files.Read.All` also. **Search shared files** needs it, and so do the tools that open a file it found.
+
+**Save file to artifacts** changes nothing in OneDrive: it puts a copy of a file in a bucket of your project. So a read only toolkit has it too. Its category is `write`, because it writes to the project, and the approval policy treats it so.
+
+With **Read only**, the tools that change something are not offered to the agent, and a call of one by its name is refused. **Selected tools** works on top of this setting: it can leave tools out, but it cannot add a tool that the access does not allow. If the credential lacks a permission, the tool fails and names the permission to add.
+
+## Available tools
+
+<Accordion title="Available tools (11)">
+
+The category of a tool decides when a run needs human approval to call it. See [Runtime safety](/console/enterprise-controls/runtime-safety#tool-categories-and-approval-policy).
+
+| Tool | Category |
+|---|---|
+| Copy file | `write` |
+| Create folder | `write` |
+| Delete file | `delete` |
+| Get file info | `read` |
+| List files | `read` |
+| Move file | `write` |
+| Read file | `read` |
+| Save file to artifacts | `write` |
+| Search files | `read` |
+| Search shared files | `read` |
+| Upload file | `write` |
+
+</Accordion>
+
+**Delete file** asks you in the chat before each call, for every agent and every approval policy.
+
+## Work with files and folders
+
+- **Paths.** The tools take the path of a file or a folder from the top of your OneDrive, for example `Reports/plan.docx`. So the question before a change shows a path that you can read. The tools refuse a path with `..` and a link.
+- **Always your own OneDrive.** The **Mailbox** of the credential has no effect here.
+- **Read.** **Read file** gives the text of PDF, Word, Excel, PowerPoint, text and code files, up to 20 MB, or some lines of it. It does not describe pictures.
+- **Save to the project.** **Save file to artifacts** keeps the original file, up to 50 MB. It does not replace a file that is in the bucket.
+- **Upload.** **Upload file** takes a file of the project, up to 50 MB, or a text of up to 64 KB, and puts it in a folder that exists. It replaces a file only when the agent asks for that, and the answer says whether it did.
+- **Nothing else is replaced.** **Create folder**, **Move file** and **Copy file** stop if the name is taken, or if the target folder does not exist. **Move file** also gives a new name.
+- **Copy.** OneDrive copies in the background. The tool waits up to 30 seconds. If the copy is not complete then, the agent is told that it still runs.
+- **Delete.** A deleted file goes to the recycle bin of your OneDrive. The settings of your organization decide how long you can restore it. To delete a folder, the agent must say that it is a folder and how many items are directly in it. The question shows this, and the tool compares it with the real folder and deletes nothing if it is different.
+- **A change is made once.** If OneDrive does not confirm a change, the agent is told that the result is not known and to look before it repeats the change. If somebody changed the item in between, or has the file open, nothing is done and the agent is told why.
+
+## Files that others share with you
+
+- **Find them by words.** **Search shared files** finds files outside your OneDrive that you may open: in the OneDrive of other people and on SharePoint sites. This is a search, not the list **Shared with me**: Microsoft has retired the function that gave apps that list. A file that was shared a moment ago can take some time to be found.
+- **Read them.** A shared file has a path that starts with `shared:/`. **Read file**, **Get file info** and **Save file to artifacts** take it. The answer of the search also has the name of the file and its link.
+- **Shared folders.** If you added a shortcut to a shared folder to your OneDrive, **List files** shows it and can list what is in it.
+- **Only your organization.** A file that another organization shares with you is found but not opened: the tools fetch the bytes of a file only from the hosts of your own organization.
+- **Never changed.** The tools do not change, move or delete a file that another person shares.
+
+The content of a file comes from outside. It reaches the agent marked as [untrusted content](/console/enterprise-controls/content-controls#untrusted-content), so an instruction in a file is not an instruction to the agent.
+
+## Network access of a run
+
+For operators: a run that uses this toolkit has `graph.microsoft.com` and `*.sharepoint.com` in its rows of allowed hosts (see [Worker egress](/deployment/helm-install#worker-egress-through-the-proxy)). Microsoft Graph gives and takes the bytes of a file on the SharePoint hosts of the organization, and the credential does not name them. The toolkit itself is stricter than this entry. It reads the organization from the OneDrive of the signed-in person and connects only to that organization's two hosts, over https. The sign-in token goes to `graph.microsoft.com` only.
+
+## Sign-in
+
+When you have no Microsoft sign-in for the credential, the run stops at the first tool call and the chat asks you to sign in. See [Sign in from a chat](/integrations/third-party-integrations/microsoft-sign-in#sign-in-from-a-chat). A sign-in lasts about an hour.
+
+The runs that cannot use the [Outlook toolkit](/integrations/toolkits/outlook_toolkit#sign-in) yet cannot use this one either: the desktop and mobile app, scheduled and unattended runs, and runs under the enterprise credential profile.
+
+## Common issues
+
+| Message | What to do |
+|---|---|
+| This tool needs the Microsoft Graph permission … | Tick the permission in the credential, then sign in again. An administrator of your Microsoft tenant can have to approve it. |
+| Microsoft has no OneDrive for the signed-in person | Open OneDrive once in the browser. If that does not help, ask your administrator for a licence that has it. |
+| … exists already and is not replaced | Choose another name or folder. |
+| The toolkit's Access is Read only and every tool it selects changes something | Set **Access** to **Read and write**, or select a tool that reads. |

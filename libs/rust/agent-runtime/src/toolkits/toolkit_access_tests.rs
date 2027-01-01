@@ -216,6 +216,7 @@ fn what_no_value_means_is_the_types_own_and_an_unknown_value_is_read_only() {
     for (tool_type, change, absent_changes) in [
         ("outlook", SEND, false),
         ("outlook_calendar", "create_event", false),
+        ("onedrive", "upload_file", false),
         ("sharepoint", "upload_file", true),
     ] {
         for (settings, changes) in [

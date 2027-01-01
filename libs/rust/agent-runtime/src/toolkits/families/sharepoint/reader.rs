@@ -16,13 +16,14 @@ use serde_json::{Value, json};
 use super::client::{MAX_READ_BYTES, SharePointApi, SharePointClientError};
 use super::html::{self, AttachmentRef, Chunk};
 pub(super) use crate::toolkits::families::microsoft_drive::files::Failure;
-use crate::toolkits::families::office_host::{
-    OfficeToolHost, SharedOfficeToolHost, TextExtractionFailure,
+use crate::toolkits::families::microsoft_drive::text::refusal;
+pub(super) use crate::toolkits::families::microsoft_drive::text::{
+    UNSUPPORTED_BLOCKED, bound_text, check_readable, extract, file_name_of, is_blocked_binary,
+    reader_host, unreadable_reason,
 };
+use crate::toolkits::families::office_host::SharedOfficeToolHost;
 use crate::toolkits::families::python_repr::repr_str_list;
-use crate::toolkits::families::vcs_text::{
-    MAX_OUTPUT_CHARS, guard_text_read, python_line_ranges, requested_label, slice_lines,
-};
+use crate::toolkits::families::vcs_text::{MAX_OUTPUT_CHARS, python_line_ranges};
 
 /// The most attachments one page read opens.
 const MAX_ATTACHMENTS_READ: usize = 20;
@@ -33,148 +34,6 @@ const MAX_ATTACHMENT_CHARS: usize = 50_000;
 // The refusal sentences below spell these numbers; the asserts keep them true.
 const _: () = assert!(MAX_ATTACHMENTS_READ == 20);
 const _: () = assert!(MAX_OUTPUT_CHARS == 200_000);
-
-pub(super) const UNSUPPORTED_BLOCKED: &str = "Not supported type of files entered. Supported types are TXT, DOCX, PDF, PPTX, XLSX and XLS only.";
-
-/// The extensions `read_document` refuses before it downloads anything (the
-/// SDK's deny list of executables and compiled binaries).
-const BLOCKED_EXTENSIONS: &[&str] = &[
-    "exe", "dll", "com", "scr", "cpl", "sys", "drv", "msi", "msix", "bin", "so", "dylib", "o", "a",
-    "lib", "obj", "elf", "out", "app", "dmg", "pkg", "deb", "rpm", "apk", "run", "class", "pyc",
-    "pyo",
-];
-
-pub(super) fn is_blocked_binary(path: &str) -> bool {
-    let name = path.rsplit('/').next().unwrap_or(path);
-    name.rsplit_once('.')
-        .filter(|(stem, _)| !stem.is_empty())
-        .is_some_and(|(_, extension)| {
-            let extension = extension.to_ascii_lowercase();
-            BLOCKED_EXTENSIONS.contains(&extension.as_str())
-        })
-}
-
-fn refusal(code: &'static str, message: &'static str) -> AdkError {
-    AdkError::new(
-        ErrorComponent::Tool,
-        ErrorCategory::InvalidInput,
-        code,
-        message,
-    )
-}
-
-/// Why a document could not be turned into text, one sentence per cause.
-const fn failure_parts(
-    failure: TextExtractionFailure,
-) -> (ErrorCategory, &'static str, &'static str) {
-    match failure {
-        TextExtractionFailure::NoExtractor => (
-            ErrorCategory::Unsupported,
-            "sharepoint.file.no_reader",
-            "this runtime lends no document reader for this kind of file, so its text cannot be read",
-        ),
-        TextExtractionFailure::Unsupported => (
-            ErrorCategory::InvalidInput,
-            "sharepoint.file.unsupported",
-            "the file type is not supported: documents (PDF, DOCX, XLSX, PPTX, DOC, XLS, PPT), text files (TXT, MD, CSV, JSON, HTML, XML) and common code files are read; images, archives (ZIP, RAR), media (MP4, MP3) and executables are not",
-        ),
-        TextExtractionFailure::Unreadable => (
-            ErrorCategory::InvalidInput,
-            "sharepoint.file.unreadable",
-            "the file could not be read: it is encrypted, damaged, or holds no text",
-        ),
-        TextExtractionFailure::TooLarge => (
-            ErrorCategory::InvalidInput,
-            "sharepoint.file.reader_limit",
-            "the file is over a limit of the document reader (its size, page count or text)",
-        ),
-        TextExtractionFailure::TimedOut => (
-            ErrorCategory::Timeout,
-            "sharepoint.file.reader_timeout",
-            "reading the file took longer than the document reader allows",
-        ),
-        TextExtractionFailure::Unreachable => (
-            ErrorCategory::Unavailable,
-            "sharepoint.file.reader_unreachable",
-            "the document reader could not be reached",
-        ),
-    }
-}
-
-pub(super) fn text_failure(failure: TextExtractionFailure) -> AdkError {
-    let (category, code, message) = failure_parts(failure);
-    AdkError::new(ErrorComponent::Tool, category, code, message)
-}
-
-/// The host a text read needs, and a file it can read, BEFORE any byte is
-/// downloaded: the reader exists, and the file's kind (by its name) is one it
-/// reads.
-pub(super) fn check_readable(host: &SharedOfficeToolHost, name: &str) -> Result<(), AdkError> {
-    OfficeToolHost::can_read_text(host.as_ref(), name).map_err(text_failure)
-}
-
-/// [`check_readable`] as the sentence of a refusal, for a caller that checks
-/// from inside the client; `None` when the file can be read.
-pub(super) fn unreadable_reason(
-    host: Option<&SharedOfficeToolHost>,
-    name: &str,
-) -> Option<&'static str> {
-    let failure = match host {
-        None => TextExtractionFailure::NoExtractor,
-        Some(host) => OfficeToolHost::can_read_text(host.as_ref(), name).err()?,
-    };
-    Some(failure_parts(failure).2)
-}
-
-/// The file name at the end of a path (an address of a file, whatever its
-/// form).
-pub(super) fn file_name_of(path: &str) -> &str {
-    path.rsplit('/').next().unwrap_or(path)
-}
-
-pub(super) fn reader_host(
-    host: Option<&SharedOfficeToolHost>,
-) -> Result<&SharedOfficeToolHost, AdkError> {
-    host.ok_or_else(|| text_failure(TextExtractionFailure::NoExtractor))
-}
-
-pub(super) async fn extract(
-    host: &SharedOfficeToolHost,
-    name: &str,
-    bytes: Vec<u8>,
-) -> Result<String, AdkError> {
-    OfficeToolHost::extract_text(host.as_ref(), name, bytes)
-        .await
-        .map_err(text_failure)
-}
-
-/// A line slice and the read limit, as the SDK's `bound_read_result`: the
-/// text, or the guidance object when it is over the limit. An empty range is
-/// an error that names the file's line count, never an empty answer.
-pub(super) fn bound_text(
-    full: &str,
-    path: &str,
-    start_line: Option<usize>,
-    end_line: Option<usize>,
-) -> Result<Value, AdkError> {
-    if let (Some(start), Some(end)) = (start_line, end_line)
-        && end < start
-    {
-        return Err(refusal(
-            "sharepoint.read.range_inverted",
-            "the line range is inverted: end_line is before start_line",
-        ));
-    }
-    let content = slice_lines(full, start_line, end_line);
-    if content.is_empty() && !full.is_empty() && (start_line.is_some() || end_line.is_some()) {
-        return Err(refusal(
-            "sharepoint.read.range_empty",
-            "the requested line range is empty: start_line is past the end of the file",
-        ));
-    }
-    let requested = requested_label(start_line, end_line);
-    Ok(guard_text_read(content, path, &requested, full))
-}
 
 /// The options of the SDK read tools that this runtime reads past, said
 /// before the content so a whole document is not taken for the slice that

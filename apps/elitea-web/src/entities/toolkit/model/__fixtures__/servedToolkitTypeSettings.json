@@ -2907,6 +2907,81 @@
     "title": "memory",
     "type": "object"
   },
+  "onedrive": {
+    "metadata": {
+      "categories": [
+        "office"
+      ],
+      "check_connection_supported": false,
+      "extra_categories": [
+        "microsoft",
+        "cloud storage",
+        "files",
+        "documents"
+      ],
+      "has_function_validators": false,
+      "icon_url": "onedrive.svg",
+      "label": "OneDrive"
+    },
+    "name_required": true,
+    "properties": {
+      "access": {
+        "enum": [
+          "read_only",
+          "read_write"
+        ],
+        "title": "Access",
+        "type": "string",
+        "ui_component": "toolkit_access"
+      },
+      "outlook_configuration": {
+        "$ref": "#/$defs/outlook",
+        "configuration_types": [
+          "outlook"
+        ]
+      },
+      "selected_tools": {
+        "args_schemas": {
+          "copy_file": {
+            "type": "object"
+          },
+          "create_folder": {
+            "type": "object"
+          },
+          "delete_file": {
+            "type": "object"
+          },
+          "get_file_info": {
+            "type": "object"
+          },
+          "list_files": {
+            "type": "object"
+          },
+          "move_file": {
+            "type": "object"
+          }
+        },
+        "items": {
+          "enum": [
+            "list_files",
+            "search_files",
+            "search_shared_files",
+            "read_file",
+            "get_file_info",
+            "save_file_to_artifacts"
+          ],
+          "type": "string"
+        },
+        "title": "Selected Tools",
+        "type": "array"
+      }
+    },
+    "required": [
+      "outlook_configuration"
+    ],
+    "title": "onedrive",
+    "type": "object"
+  },
   "openapi": {
     "metadata": {
       "categories": [
