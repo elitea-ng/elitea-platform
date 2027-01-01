@@ -41,6 +41,7 @@ import { ArtifactsIcon } from '../icons/artifacts-icon';
 import { AzureIcon } from '../icons/azure-icon';
 import { BitbucketIcon } from '../icons/bitbucket-icon';
 import { BrowserUseIcon } from '../icons/browser-use-icon';
+import { CalendarIcon } from '../icons/calendar-icon';
 import { ChromaIcon } from '../icons/chroma-icon';
 import { CodeIcon } from '../icons/code-icon';
 import { ConfluenceIcon } from '../icons/confluence-icon';
@@ -56,6 +57,7 @@ import { GplacesIcon } from '../icons/gplaces-icon';
 import { JiraIcon } from '../icons/jira-icon';
 import { JsonIcon } from '../icons/json-icon';
 import { LlmIcon } from '../icons/llm-icon';
+import { MailIcon } from '../icons/mail-icon';
 import { McpIcon } from '../icons/mcp-icon';
 import { MemoryIcon } from '../icons/memory-icon';
 import { OllamaIcon } from '../icons/ollama-icon';
@@ -107,6 +109,8 @@ const TOOLKIT_TYPE_ICONS: Readonly<Record<string, SvgIconComponent>> = {
   ollama: OllamaIcon,
   open_api: CodeIcon,
   openapi: CodeIcon,
+  outlook: MailIcon,
+  outlook_calendar: CalendarIcon,
   pipeline: FlowIcon,
   postman: PostmanIcon,
   pptx: PptxIcon,

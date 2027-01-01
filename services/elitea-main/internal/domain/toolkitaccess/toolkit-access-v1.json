@@ -1,0 +1,58 @@
+{
+  "contract": "elitea.toolkit-access.v1",
+  "description": "The Access setting of a toolkit (settings.access: read_only or read_write; absent or any other value means read_only). For each toolkit type that has the setting: the tools that read, the tools that change something, the tools that always ask a person first, and the permissions the credential needs for each choice. The Rust worker compiles this file in; elitea-main embeds an equal copy. Add a toolkit type here and both sides apply the setting to it.",
+  "toolkits": {
+    "outlook": {
+      "read": [
+        "list_messages",
+        "get_message",
+        "list_folders",
+        "search_messages",
+        "check_new_messages",
+        "find_new_messages",
+        "get_thread_messages"
+      ],
+      "change": [
+        "send_mail",
+        "reply_to_message",
+        "mark_as_read",
+        "move_message",
+        "delete_message"
+      ],
+      "always_ask": [
+        "send_mail",
+        "reply_to_message",
+        "delete_message"
+      ],
+      "permissions": {
+        "read_only": ["Mail.Read"],
+        "read_write": ["Mail.ReadWrite", "Mail.Send"]
+      }
+    },
+    "outlook_calendar": {
+      "read": [
+        "list_calendars",
+        "list_events",
+        "get_event",
+        "search_events",
+        "find_free_time"
+      ],
+      "change": [
+        "create_event",
+        "update_event",
+        "respond_to_event",
+        "cancel_event"
+      ],
+      "always_ask": [
+        "create_event",
+        "update_event",
+        "respond_to_event",
+        "cancel_event"
+      ],
+      "permissions": {
+        "read_only": ["Calendars.Read"],
+        "read_write": ["Calendars.ReadWrite"]
+      }
+    }
+  }
+}

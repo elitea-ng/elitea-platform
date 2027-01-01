@@ -366,6 +366,33 @@ describe('ToolBase', () => {
     expect(editField).toHaveBeenCalledWith('settings.selected_tools', ['read_issue']);
   });
 
+  it('offers the tools that change something only with read and write access', async () => {
+    mockPlatformSettings(true);
+    const schema: ToolSchema = {
+      ...SCHEMA,
+      properties: {
+        ...SCHEMA.properties,
+        access: { type: 'string', enum: ['read_only', 'read_write'], ui_component: 'toolkit_access', change_tools: ['send_mail'] },
+        selected_tools: { items: { enum: ['read_issue', 'send_mail'] } },
+      },
+    };
+    const props = (access: string): Parameters<typeof renderToolBase>[0] => ({
+      editToolDetail: { ...detail(), settings: { ...detail().settings, access } },
+      setEditToolDetail: vi.fn(),
+      editField: vi.fn(),
+      toolErrors: {},
+      showValidation: false,
+      setToolErrors: vi.fn(),
+      schema,
+    });
+    const readOnly = renderToolBase(props('read_only'));
+    await waitFor(() => expect(readOnly.getByText('Read issue')).toBeInTheDocument());
+    expect(readOnly.queryByText('Send mail')).not.toBeInTheDocument();
+    readOnly.unmount();
+    const readWrite = renderToolBase(props('read_write'));
+    await waitFor(() => expect(readWrite.getByText('Send mail')).toBeInTheDocument());
+  });
+
   // R1 regression guard. The live composition root
   // (`ToolkitForm/ToolkitForm.hooks.ts`'s `toolComponentProps`, not owned by
   // this cluster) spreads a FLAT prop bag — no `toolDetail`/`formState`
