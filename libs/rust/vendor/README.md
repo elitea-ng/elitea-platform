@@ -524,7 +524,7 @@ synthetic events and a few small read-only accessors that upstream does not have
 | | |
 | --- | --- |
 | Source | `https://github.com/vercel-labs/agent-desktop`, commit `b43ac4f6e892ef608f8851428613c4009f0e84c7`, crates `crates/core`, `crates/macos`, `crates/windows` and `crates/linux` |
-| Tree digest | `9584f18cfe5ccb2617e72e0993aef32c548e7708fc030d588b04338977033a09` (1429 files, 9.1 MB, after the patches; command below) |
+| Tree digest | `2c815f9b44a6a8b9e03eebe00ddc5d9149eaa0d3b917d069da4c6eebb4538252` (1429 files, 9.1 MB, after the patches; command below) |
 | Licence | `Apache-2.0`; the repository's `LICENSE` is at `agent-desktop/LICENSE`. Upstream has no `NOTICE` file. The root `NOTICE` names the copy. |
 | Copied | `LICENSE`, `core/src/**`, `macos/src/**` (Rust and the 8 Objective-C `.m` bridges), `macos/build.rs`, `windows/src/**`, `linux/src/**`; the upstream manifests as `<crate>/Cargo.toml.orig` |
 | Not copied | the unit tests (`*_tests.rs`, `tests.rs`), `src/bin` (the repository's `.gitignore` ignores `bin/`), examples, integration tests, `testdata/` and the `.py` helper scripts of the Windows and Linux crates, the CLI crate (`src/` at the root), `skills/`, `npm/`, `apps/`, benchmarks, probes |
@@ -611,8 +611,9 @@ The four `Cargo.toml` files are rewritten as standalone manifests:
   `rustix = "1.1.5"`, so the lock keeps the 0.3.34 and 1.1.6 every other
   crate here already uses; its other pins (`zbus`, `x11rb`, `async-io`,
   `futures-lite`, `png`) stay exact;
-- linux pins `zbus` at 5.19.2, not upstream's 5.19.0, for the fixes of
-  RUSTSEC-2026-0740 and RUSTSEC-2026-0741. `desktop-control` has the same pin.
+- linux pins `zbus` at 5.19.3, not upstream's 5.19.0, for the fixes of
+  RUSTSEC-2026-0724, RUSTSEC-2026-0740, RUSTSEC-2026-0741 and
+  RUSTSEC-2026-0752. `desktop-control` has the same pin.
 
 Every other file matches upstream byte for byte.
 
