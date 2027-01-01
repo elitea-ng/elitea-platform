@@ -1,0 +1,10 @@
+{
+  "features.itemDiscoverySwitch.description.toolkit": "عند التشغيل، يمكن للمنسق في المحادثة أن يجد مجموعة الأدوات هذه ويستخدم أدواتها. عند الإيقاف، لا تجدها أي محادثة، لكنها تعمل عند إرفاقها يدويًا.",
+  "features.itemDiscoverySwitch.description.version": "عند التشغيل، يمكن للمنسق في المحادثة أن يجد هذا الإصدار ويبدأه. عند الإيقاف، لا تجده أي محادثة، لكنه يعمل عند إرفاقه يدويًا.",
+  "features.itemDiscoverySwitch.error.forbidden": "ليست لديك صلاحية تغيير هذا الإعداد.",
+  "features.itemDiscoverySwitch.error.generic": "تعذر حفظ إعداد الاكتشاف التلقائي.",
+  "features.itemDiscoverySwitch.error.notFound": "لم يعد هذا العنصر موجودًا.",
+  "features.itemDiscoverySwitch.label": "الاكتشاف التلقائي",
+  "features.itemDiscoverySwitch.readOnly": "لا يمكن تغيير إصدار منشور. ألغِ نشره أولاً.",
+  "features.itemDiscoverySwitch.weakDescription": "يظهر في البحث فقط: الوصف قصير جدًا."
+}

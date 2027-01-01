@@ -140,7 +140,8 @@ func microsoftNativeTypes() []NativeConfigurationType {
 	outlook := microsoftGraphProperties(scopesField(scopes.Outlook.Options(), scopes.Outlook.Defaults(), graphScopesNote))
 	outlook["mailbox"] = optionalString("Mailbox",
 		"Leave empty to use your own mailbox. Set only to open a shared mailbox you have Full Access to "+
-			"(needs the Mail.Read.Shared scope, plus Mail.ReadWrite.Shared / Mail.Send.Shared to change or send). "+
+			"(needs the Mail.Read.Shared scope, plus Mail.ReadWrite.Shared / Mail.Send.Shared to change or send, "+
+			"and Calendars.Read.Shared / Calendars.ReadWrite.Shared for its calendar). "+
 			"A distribution list is not a mailbox: its mail is already in your inbox, so leave this empty")
 	teams := microsoftGraphProperties(scopesField(scopes.Teams.Options(), scopes.Teams.Defaults(), graphScopesNote))
 	msGraph := microsoftGraphProperties(scopesField(nil, scopes.MSGraphDefault(), msGraphScopesNote))

@@ -50,6 +50,10 @@ func TestDisclosureNamesExternalSendToolsAndTheirArguments(t *testing.T) {
 	var rustOnly struct {
 		Types     map[string]map[string]argsSchema `json:"types"`
 		Overrides map[string]map[string]argsSchema `json:"overrides"`
+		// NewTypes are the toolkit types the SDK snapshot lacks as a whole.
+		NewTypes map[string]struct {
+			ArgsSchemas map[string]argsSchema `json:"args_schemas"`
+		} `json:"new_types"`
 	}
 	if err := json.Unmarshal(rustonly.JSON, &rustOnly); err != nil {
 		t.Fatal(err)
@@ -60,6 +64,11 @@ func TestDisclosureNamesExternalSendToolsAndTheirArguments(t *testing.T) {
 		for _, catalogue := range snapshot.Entries {
 			if schema, ok := catalogue.ArgsSchemas[tool]; ok && CanonicalKey(catalogue.Type) == CanonicalKey(toolkit) {
 				schemas = append(schemas, argsSchema{Properties: schema.Properties})
+			}
+		}
+		for toolkitType, entry := range rustOnly.NewTypes {
+			if schema, ok := entry.ArgsSchemas[tool]; ok && CanonicalKey(toolkitType) == CanonicalKey(toolkit) {
+				schemas = append(schemas, schema)
 			}
 		}
 		for _, section := range []map[string]map[string]argsSchema{rustOnly.Types, rustOnly.Overrides} {

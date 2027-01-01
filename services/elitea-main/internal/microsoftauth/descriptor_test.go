@@ -276,6 +276,9 @@ func TestCheckReadsPerType(t *testing.T) {
 	}{
 		{Outlook, nil, "https://graph.microsoft.com/v1.0/me/mailFolders?$top=1"},
 		{Outlook, map[string]any{FieldMailbox: "shared@contoso.com"}, "https://graph.microsoft.com/v1.0/users/shared@contoso.com/mailFolders?$top=1"},
+		{Outlook, map[string]any{FieldScopes: []any{"Mail.Read", "Calendars.Read"}}, "https://graph.microsoft.com/v1.0/me/mailFolders?$top=1"},
+		{Outlook, map[string]any{FieldScopes: []any{"Calendars.Read"}}, "https://graph.microsoft.com/v1.0/me/calendars?$top=1"},
+		{Outlook, map[string]any{FieldScopes: []any{"Calendars.Read.Shared"}, FieldMailbox: "shared@contoso.com"}, "https://graph.microsoft.com/v1.0/users/shared@contoso.com/calendars?$top=1"},
 		{Teams, nil, "https://graph.microsoft.com/v1.0/me/joinedTeams?$top=1"},
 		{MSGraph, nil, "https://graph.microsoft.com/v1.0/me?$select=id,displayName"},
 		{Dataverse, map[string]any{FieldURL: "https://o.crm4.dynamics.com"}, "https://o.crm4.dynamics.com/api/data/v9.2/WhoAmI"},
@@ -308,11 +311,28 @@ func TestForbiddenNamesTheMissingPermission(t *testing.T) {
 	if got := outlook.ForbiddenMessage(map[string]any{FieldMailbox: "s@c.d"}); !strings.Contains(got, "Mail.Read.Shared") {
 		t.Errorf("shared mailbox: %q", got)
 	}
+	calendar := map[string]any{FieldScopes: []any{"Calendars.ReadWrite"}}
+	if got := outlook.ForbiddenMessage(calendar); !strings.Contains(got, "permission Calendars.Read.") {
+		t.Errorf("a calendar credential: %q", got)
+	}
 	if got := outlook.NotFoundMessage(map[string]any{FieldMailbox: "s@c.d"}); !strings.Contains(got, "distribution list") {
 		t.Errorf("404: %q", got)
 	}
 	if outlook.NotFoundMessage(nil) != "" {
 		t.Error("a 404 on the own mailbox has no special message")
+	}
+}
+
+// The Calendar toolkit has no credential type of its own.
+func TestTheCalendarToolkitUsesTheOutlookCredential(t *testing.T) {
+	if d, known := ForToolkit(CalendarToolkit); !known || d.Type() != Outlook {
+		t.Errorf("calendar = %v, %v", d.Type(), known)
+	}
+	if d, known := ForToolkit(Teams); !known || d.Type() != Teams {
+		t.Errorf("teams = %v, %v", d.Type(), known)
+	}
+	if _, known := For(CalendarToolkit); known {
+		t.Error("the calendar toolkit is no credential type")
 	}
 }
 

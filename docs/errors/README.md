@@ -702,6 +702,7 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
 |---|---|---|---|---|---|
+| `toolkit.access_invalid` | The toolkit's Access setting must be Read only or Read and write, so the toolkit was not saved. | Select Read only or Read and write in the toolkit form, then save again. | user | no | elitea-main |
 | `toolkit.allowed_targets_invalid` | The toolkit's list of allowed targets has an entry in the wrong form, so the toolkit was not saved. | Write each entry in the form this toolkit type shows in the field, then save again. | user | no | elitea-main |
 | `toolkit.allowed_targets_required` | The platform requires a list of allowed targets for this toolkit type, and the toolkit has none, so it was not saved. | Add the repositories or projects the toolkit may reach to its list of allowed targets, then save again. | user | no | elitea-main |
 | `toolkit.always_draft_invalid` | The GitHub toolkit's Always Draft Pull Requests setting must be on or off, so the toolkit was not saved. | Turn the setting on or off in the toolkit form, then save again. | user | no | elitea-main |

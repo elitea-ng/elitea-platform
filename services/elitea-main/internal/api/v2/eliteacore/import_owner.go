@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/discoveryoff"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/ownership"
 )
 
@@ -83,5 +84,14 @@ func tenantOwnerID(projectID string) (ownership.ProjectID, error) {
 func importToolkitInsertSQL(schema string) string {
 	return fmt.Sprintf(`
 		INSERT INTO %s.elitea_tools (name, type, settings, owner_id, author_id, description, meta, created_at)
-		VALUES ($1, $2, $3::jsonb, $4, $5, $6, '{}'::jsonb, now() AT TIME ZONE 'UTC') RETURNING id`, schema)
+		VALUES ($1, $2, $3::jsonb, $4, $5, $6,
+			CASE WHEN $7 THEN '{"discovery_off":true}'::jsonb ELSE '{}'::jsonb END, now() AT TIME ZONE 'UTC') RETURNING id`, schema)
+}
+
+// importedDiscoveryOff reads the Auto-discovery switch of an exported toolkit:
+// its meta says the item is off (ADR-0080). The rest of the meta does not
+// import.
+func importedDiscoveryOff(toolkit map[string]any) bool {
+	meta, _ := toolkit["meta"].(map[string]any)
+	return discoveryoff.Off(meta)
 }

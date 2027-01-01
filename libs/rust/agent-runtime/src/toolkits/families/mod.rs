@@ -48,12 +48,13 @@ pub mod index_tools;
 pub(crate) mod index_tools;
 pub(crate) mod jira;
 pub(crate) mod keycloak;
-// The Outlook, Teams, ms_graph and Dataverse families (#2257 to #2260) are the
-// callers of its client, rules and batch; `SharePoint` already uses its token
-// lookup and requirement.
+pub(crate) mod microsoft_delegated;
+// The Outlook family (#2258) uses its client; the Teams, ms_graph and Dataverse
+// families (#2257 to #2260) are the callers of its rules and batch;
+// `SharePoint` uses its token lookup and requirement.
 #[allow(
     dead_code,
-    reason = "the client, rules and batch are used by the Microsoft families that land after it"
+    reason = "the rules and the batch are used by the Microsoft families that land after it"
 )]
 pub(crate) mod microsoft_graph_common;
 // Public only to the worker's composition suites (`test-support`).
@@ -68,6 +69,8 @@ pub(crate) mod integer_like;
 pub mod openapi;
 #[cfg(not(any(test, feature = "test-support")))]
 pub(crate) mod openapi;
+pub(crate) mod outlook;
+pub(crate) mod outlook_calendar;
 pub(crate) mod postman;
 #[cfg(feature = "toolkit-office")]
 pub(crate) mod pptx;
@@ -168,6 +171,15 @@ pub(crate) enum UnsupportedSetting {
     /// tool on the governed allowlist: the run's token reaches only the
     /// provider bridge's index reads, so the toolkit is left out.
     ProviderToolkitNotGoverned,
+    /// A Microsoft credential under a Default app that cannot be used, so the
+    /// platform added no app to it.
+    MicrosoftAppUnavailable,
+    /// A read only toolkit whose selected tools all change something
+    /// (`toolkits::toolkit_access`).
+    AccessReadOnly,
+    /// A type that must have the Access setting and has no rules for it in
+    /// this build (`toolkits::toolkit_access`): never built without a limit.
+    AccessRulesMissing,
 }
 
 impl UnsupportedSetting {
@@ -187,6 +199,8 @@ impl UnsupportedSetting {
                 | Self::CredentialMissing
                 | Self::CredentialUnavailable
                 | Self::ToolkitSettings
+                | Self::MicrosoftAppUnavailable
+                | Self::AccessReadOnly
         )
     }
 
@@ -198,7 +212,8 @@ impl UnsupportedSetting {
         self.is_invalid_configuration()
             || matches!(
                 self,
-                Self::ProviderToolkitRefused
+                Self::AccessRulesMissing
+                    | Self::ProviderToolkitRefused
                     | Self::ProviderToolkitUnavailable
                     | Self::ProviderToolkitNotLent
                     | Self::ProviderToolkitNotGoverned
@@ -254,6 +269,15 @@ impl UnsupportedSetting {
             }
             Self::ToolkitSettings => {
                 "the toolkit's settings or its credential are not usable: check the credential it uses and its settings, then save the toolkit again"
+            }
+            Self::MicrosoftAppUnavailable => {
+                "the Default app of the toolkit's Microsoft credential cannot be used: it was turned off or removed, or it allows none of the permissions of the credential; choose another Default app in the credential, or ask an administrator to check the app"
+            }
+            Self::AccessRulesMissing => {
+                "this version of the platform does not say which tools of this toolkit type only read, so the toolkit was left out; tell an administrator"
+            }
+            Self::AccessReadOnly => {
+                "the toolkit's Access is Read only and every tool it selects changes something, so no tool is left: set Access to Read and write, or select a tool that reads, then save the toolkit again"
             }
             Self::ProviderToolkitRefused => {
                 "the platform refused this provider toolkit for this conversation's user: check that they can open the toolkit and use its provider's app in this project"
@@ -607,6 +631,11 @@ pub(crate) fn rust_only_catalogue_document() -> serde_json::Value {
             // The Jira analysis toolkit (#2263), authored here: its upstream
             // wrapper is not public (see `analyse_jira::catalogue`).
             "analyse_jira": analyse_jira::catalogue::analyse_jira_type_entry(),
+            // The mail of the signed-in Microsoft person (#2258), an SDK type
+            // newer than the pinned snapshot.
+            "outlook": outlook::catalogue::outlook_type_entry(),
+            // The calendar of the same person (#5058), a type of this platform.
+            "outlook_calendar": outlook_calendar::catalogue::outlook_calendar_type_entry(),
         },
     })
 }

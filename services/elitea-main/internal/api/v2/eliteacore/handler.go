@@ -4134,7 +4134,7 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 		}
 		_ = settingsJSON // encodable; the insert seals an MCP toolkit's header values first (#4088)
 		toolID, err := h.insertImportedToolkit(ctx, q, s, projectID, tkName, tkType, settings,
-			toolkitOwnerID.ID(), userID.ID(), tkDesc)
+			toolkitOwnerID.ID(), userID.ID(), tkDesc, importedDiscoveryOff(tk.raw))
 		if err == nil {
 			if tk.importUUID != "" {
 				importUUIDToToolID[tk.importUUID] = toolID
@@ -4646,7 +4646,7 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 		toolkitName, toolkitDesc = entitylimits.Truncate(toolkitName, entitylimits.MaxNameLength), entitylimits.Truncate(toolkitDesc, entitylimits.MaxDescriptionLength)
 		_ = settingsJSON // encodable; the insert seals an MCP toolkit's header values first (#4088)
 		toolID, err := h.insertImportedToolkit(ctx, h.pool, s, projectID, toolkitName, toolkitType, settings,
-			destinationOwnerID.ID(), userID.ID(), toolkitDesc)
+			destinationOwnerID.ID(), userID.ID(), toolkitDesc, importedDiscoveryOff(toolkit))
 		if err != nil {
 			slog.ErrorContext(ctx, "fork: toolkit insert failed",
 				"schema", s, "name", toolkitName, "error", err)

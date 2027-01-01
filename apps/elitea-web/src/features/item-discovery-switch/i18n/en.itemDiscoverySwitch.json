@@ -1,0 +1,10 @@
+{
+  "features.itemDiscoverySwitch.description.toolkit": "When on, the Orchestrator in a chat can find this toolkit and use its tools. When off, no chat finds it, but it still works when you attach it by hand.",
+  "features.itemDiscoverySwitch.description.version": "When on, the Orchestrator in a chat can find this version and start it. When off, no chat finds it, but it still works when you attach it by hand.",
+  "features.itemDiscoverySwitch.error.forbidden": "You do not have permission to change this setting.",
+  "features.itemDiscoverySwitch.error.generic": "Could not save the Auto-discovery setting.",
+  "features.itemDiscoverySwitch.error.notFound": "This item no longer exists.",
+  "features.itemDiscoverySwitch.label": "Auto-discovery",
+  "features.itemDiscoverySwitch.readOnly": "A published version cannot be changed. Unpublish it first.",
+  "features.itemDiscoverySwitch.weakDescription": "Listed only by search: the description is too short."
+}
