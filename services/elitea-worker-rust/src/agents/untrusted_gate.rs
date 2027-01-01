@@ -42,7 +42,8 @@ impl ActCandidate {
     pub(crate) fn of(policy: &SensitiveToolPolicy) -> Self {
         let category = match policy.rule() {
             ApprovalRule::UntrustedReadThenAct { category }
-            | ApprovalRule::Policy { category, .. } => category,
+            | ApprovalRule::Policy { category, .. }
+            | ApprovalRule::DiscoveryFloor { category } => category,
             ApprovalRule::Platform | ApprovalRule::Builtin => ToolCategory::DEFAULT,
         };
         Self {

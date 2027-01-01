@@ -93,6 +93,8 @@ In **Advanced**, **Require citations** tells the agent to cite the tool results 
 
 The **Auto-discovery** switch under the description decides whether the [Orchestrator](/menus/chat#modules) in a chat can find this version and start it. It is on for a new agent, and the switch shows on a saved version, not on the create form. Switch it off for an agent that people should attach by hand only: it still works when attached. The switch saves at once and does not need **Save**; a published version shows it read-only, and a new version starts with the value of the version it is made from. It travels with an export, an import, a fork, a publish and the [agent file](/reference/agent-file-format). An agent hired from the Marketplace starts with it off. A project administrator can also end Auto-discovery for the whole project in [Settings › General](/menus/settings/project-settings#auto-discovery-in-chats).
 
+Where the deployment's release guard is past Legacy, the Orchestrator uses the **default version** of an agent or a pipeline, or the version named `base` when no default version is set. It does not find an agent that has neither, a retired or a stopped one, or one that another project shared. The switch of the default version is the one that counts. If the default version changes while an answer is running, the Orchestrator has to find the agent again before it can start it.
+
 ## Persona
 
 The **Persona** tab holds the version's persona: how the agent speaks and behaves. Fill in what you need:

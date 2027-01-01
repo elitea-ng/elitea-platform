@@ -25,8 +25,10 @@ import (
 var reviewedApplicationQuerySites = map[string]int{
 	// The console assistant's own agent, in the hidden project nobody lists: both
 	// statements name it by its marker, and no person's query reaches them.
-	"internal/api/v2/adminassistant/agent.go":              2,
-	"internal/api/v2/applications/handler.go":              1,
+	"internal/api/v2/adminassistant/agent.go": 2,
+	"internal/api/v2/applications/handler.go": 1,
+	// The description behind a version that the same request has just read.
+	"internal/api/v2/applications/discovery_inherit.go":    1,
 	"internal/api/v2/eliteacore/admin_published_agents.go": 2,
 	// The agent file routes (ADR-0070). Every read names NotSystemApplicationSQL;
 	// the three writes take the id of an agent that read returned, or make a new row.
@@ -65,8 +67,8 @@ var reviewedApplicationQuerySites = map[string]int{
 	// The test seed inserts the agent a test names. It reads and updates no
 	// other row, so no system agent can reach it.
 	"internal/infra/db/dbtest/seed.go": 1,
-	// Whether a project has anything for Auto-discovery to find: the statement names NotSystemApplicationSQL.
-	"internal/infra/db/repos/chat_discovery_switch.go":   1,
+	// What Auto-discovery can find past legacy: the statement names NotSystemApplicationSQL.
+	"internal/infra/db/repos/findable_items.go":          1,
 	"internal/infra/db/repos/agent_breaker.go":           1,
 	"internal/infra/db/repos/agent_heartbeats.go":        1,
 	"internal/infra/db/repos/agent_lifecycle.go":         2,

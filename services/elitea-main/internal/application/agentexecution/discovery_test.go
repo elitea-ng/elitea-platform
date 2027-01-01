@@ -2,13 +2,20 @@ package agentexecution
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"reflect"
+	"strings"
 	"testing"
 	"time"
 
+	"google.golang.org/protobuf/proto"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	chatdiscoveryapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/chatdiscovery"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/connectorapproval"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/chatdiscovery"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
@@ -29,6 +36,10 @@ type discoveryGateStub struct {
 func (stub discoveryGateStub) DiscoveryMode(context.Context) chatdiscovery.Mode { return stub.mode }
 func (stub discoveryGateStub) Off(context.Context, objectids.ProjectID) bool {
 	return stub.forbidden || stub.projectOff
+}
+func (stub discoveryGateStub) FloorRequired(context.Context) bool { return stub.mode.Governed() }
+func (stub discoveryGateStub) DiscoveryLimits(context.Context) chatdiscovery.Limits {
+	return chatdiscovery.DefaultLimits()
 }
 
 func discoveryStartService(t *testing.T, gate DiscoveryGate) (*CurrentApplicationStartService, *currentApplicationAdmissionStub) {
@@ -241,6 +252,10 @@ func (g *countingGate) Off(context.Context, objectids.ProjectID) bool {
 	g.reads++
 	return true
 }
+func (g *countingGate) FloorRequired(context.Context) bool { return false }
+func (g *countingGate) DiscoveryLimits(context.Context) chatdiscovery.Limits {
+	return chatdiscovery.DefaultLimits()
+}
 
 func TestAPlainModelChatDoesNotReadTheProjectSwitch(t *testing.T) {
 	gate := &countingGate{}
@@ -289,7 +304,7 @@ func TestSwitchedOffProjectFindsAndLaunchesNothing(t *testing.T) {
 
 type emptyLibrary struct{}
 
-func (emptyLibrary) ProjectHasFindable(context.Context, objectids.ProjectID) (bool, error) {
+func (emptyLibrary) ProjectHasFindable(context.Context, objectids.ProjectID, chatdiscovery.Mode) (bool, error) {
 	return false, nil
 }
 
@@ -318,5 +333,148 @@ func TestAProjectWithNothingToFindPaysNoOrchestratorTokensPastLegacy(t *testing.
 		if !mode.Governed() && !got.GetEnabled() {
 			t.Errorf("%s: legacy lost the orchestrator for an empty project", mode)
 		}
+	}
+}
+
+// The turn's input has the discovery floor in the modes after legacy and has
+// no such field in legacy or without a gate.
+func TestTheTurnCarriesTheDiscoveryFloorInTheModesAfterLegacy(t *testing.T) {
+	gates := map[string]DiscoveryGate{"no gate": nil}
+	for _, mode := range chatdiscovery.Modes {
+		gates[string(mode)] = discoveryStartGate(mode, false)
+	}
+	for name, gate := range gates {
+		service, admissions := discoveryStartService(t, gate)
+		req := leadAdhocRequest()
+		req.OrchestratorEnabled = true
+		if _, err := service.StartCurrentAdhoc(context.Background(), req); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		config := admissions.requests[0].Input.GetOrchestratorConfig()
+		want := name == string(chatdiscovery.ModeGoverned) || name == string(chatdiscovery.ModeGovernedToolkits)
+		if config.GetDiscoveryFloor() != want || (config.DiscoveryFloor != nil) != want {
+			t.Errorf("%s: floor = %v, want %v", name, config.DiscoveryFloor, want)
+		}
+	}
+}
+
+// A turn that has no Orchestrator configuration gets none from the floor.
+func TestTheFloorLeavesATurnWithoutAConfigurationAlone(t *testing.T) {
+	service := (&CurrentApplicationStartService{}).WithDiscovery(discoveryStartGate(chatdiscovery.ModeGoverned, false))
+	service.setDiscoveryFloor(context.Background(), nil)
+	config := &runtimev1.OrchestratorConfigV1{}
+	service.setDiscoveryFloor(context.Background(), config)
+	if !config.GetDiscoveryFloor() {
+		t.Fatal("a governed turn has no floor")
+	}
+}
+
+// Where the floor applies, a launch by a worker that does not say it applies
+// the floor is refused before anything is read or reserved.
+func TestALaunchIsRefusedForAWorkerThatDoesNotKnowTheFloor(t *testing.T) {
+	for _, mode := range chatdiscovery.Modes {
+		for _, supported := range []bool{false, true} {
+			backend := &orchestratorBackendStub{admitOut: AdmitDelegatedLaunchOutcome{Admitted: true}}
+			svc, err := NewOrchestratorCapabilityService(backend)
+			if err != nil {
+				t.Fatal(err)
+			}
+			svc.WithDiscovery(discoveryStartGate(mode, false))
+			out, err := svc.AdmitDelegatedLaunch(context.Background(), AdmitDelegatedLaunchRequest{
+				ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
+				ParentExecutionID: "exec-1", Kind: "agent", ID: objectids.ObjectIDFromTestNumber(5),
+				DiscoveryFloorSupported: supported,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if mode.Governed() && !supported {
+				if out.Admitted || out.RefusalCode != "discovery.floor_unsupported" || out.RefusalMessage == "" || backend.admitCalls != 0 {
+					t.Errorf("%s: %+v calls=%d, want the refusal discovery.floor_unsupported", mode, out, backend.admitCalls)
+				}
+				continue
+			}
+			if !out.Admitted || backend.admitCalls != 1 {
+				t.Errorf("%s supported=%v: %+v, want the launch admitted", mode, supported, out)
+			}
+		}
+	}
+}
+
+// The run that continues after an approval keeps the paused run's
+// configuration with its floor. A configuration without the floor is not
+// carried: a legacy continuation is as it was.
+func TestAContinuationKeepsTheDiscoveryFloor(t *testing.T) {
+	floored := &runtimev1.OrchestratorConfigV1{Enabled: true, CapabilityIndexJson: []byte("[]"), DiscoveryFloor: proto.Bool(true)}
+	for name, tc := range map[string]struct {
+		config *runtimev1.OrchestratorConfigV1
+		kept   bool
+	}{
+		"floored": {floored, true},
+		"legacy":  {&runtimev1.OrchestratorConfigV1{Enabled: true}, false},
+		"none":    {nil, false},
+	} {
+		paused := &runtimev1.AgentExecutionInputV1{OrchestratorConfig: tc.config, ContextSettings: []byte(`{}`)}
+		policy := &FrozenContextPolicy{Settings: json.RawMessage(`{}`), Orchestrator: FrozenOrchestrator(paused)}
+		continued := &runtimev1.AgentExecutionInputV1{}
+		if err := restoreContinuationContext(policy, continued); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if got := continued.GetOrchestratorConfig(); (got != nil) != tc.kept || (tc.kept && !proto.Equal(got, floored)) {
+			t.Errorf("%s: continued with %v", name, got)
+		}
+	}
+}
+
+// The wake of a parked run starts from the parked run's frozen input.
+func TestAWakeKeepsTheDiscoveryFloor(t *testing.T) {
+	const generation = "11111111-2222-4333-8444-555555555555"
+	input := &runtimev1.AgentExecutionInputV1{
+		SchemaRevision: agentInputSchemaRevision, ExecutionGeneration: proto.String(generation), Meta: []byte(`{}`),
+		OrchestratorConfig: &runtimev1.OrchestratorConfigV1{Enabled: true, DiscoveryFloor: proto.Bool(true)},
+	}
+	frozen, err := proto.Marshal(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest := sha256.Sum256(frozen)
+	wake, err := FanoutWakeInput(FanoutWakeTarget{
+		FrozenInput: frozen, FrozenInputDigest: digest[:],
+		Turn: CurrentFanoutWakeTurn{
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
+			ConversationUUID: "22222222-2222-4333-8444-555555555555", ResponseMessageID: "33333333-2222-4333-8444-555555555555",
+			ExecutionGeneration: generation, ThreadID: "thread", DecisionRevision: 1,
+			ParkedExecutionID: strings.Repeat("a", 32), ParkedGeneration: 1,
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !wake.GetOrchestratorConfig().GetDiscoveryFloor() {
+		t.Fatal("the wake lost the floor")
+	}
+}
+
+// Only an approval may say that a tool of an MCP server just reads.
+func TestAPinWithoutAnApprovalCannotSayRead(t *testing.T) {
+	settings := map[string]any{"url": "https://mcp.example.com", "pinned_tools": []any{
+		map[string]any{"name": "a", "category": "read"},
+		map[string]any{"name": "b", "category": "payment"},
+	}}
+	open := withPinnedTools(connectorapproval.Decision{Allowed: true}, settings)
+	want := []any{map[string]any{"name": "a"}, map[string]any{"name": "b", "category": "payment"}}
+	if !reflect.DeepEqual(open["pinned_tools"], want) {
+		t.Errorf("pins = %v, want %v", open["pinned_tools"], want)
+	}
+	if settings["pinned_tools"].([]any)[0].(map[string]any)["category"] != "read" {
+		t.Error("the stored settings were changed")
+	}
+	approved := withPinnedTools(connectorapproval.Decision{
+		Allowed: true, Gated: true, Kind: connectorapproval.TargetCustomMCP,
+		Pins: []connectorapproval.PinnedTool{{Name: "a", Digest: strings.Repeat("0", 64), Category: "read"}},
+	}, settings)
+	encoded, err := json.Marshal(approved["pinned_tools"])
+	if err != nil || !strings.Contains(string(encoded), `"category":"read"`) {
+		t.Errorf("approved pins = %s, %v", encoded, err)
 	}
 }

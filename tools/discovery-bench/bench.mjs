@@ -23,15 +23,17 @@ import { KINDS } from './lib/catalogue.mjs';
 import { CASES } from './lib/cases.mjs';
 import { createDeployClient, createLedger, removeLedger } from './lib/deploy.mjs';
 import { indexCases, searchCases } from './lib/golden.mjs';
+import { governedCases } from './lib/governed-golden.mjs';
 import { MARKS, MODEL_CLASSES } from './lib/marks.mjs';
 import { createChat, probe } from './lib/model.mjs';
 import { DEFAULT_REPEATS, DEFAULT_SIZES, buildJobs, costOf } from './lib/plan.mjs';
 import { measureRecall } from './lib/recall.mjs';
+import { launchableIn } from './lib/governed.mjs';
 import { GOLDEN_DIR, toolkitsLaunchable } from './lib/render.mjs';
 import { buildResult, gate, renderReport } from './lib/report.mjs';
 import { fileLedger, parallelism, pairedMeasures, pending, runLive, runOffline } from './lib/run.mjs';
 import { openRun, readJobs, readMeta, writeText } from './lib/store.mjs';
-import { measureTokens, tokenMeasures, TOKEN_SIZES } from './lib/tokens.mjs';
+import { measureTokens, tokenMeasures, tokenSizes } from './lib/tokens.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -80,7 +82,8 @@ options of plan, offline and run
   --kinds agent,pipeline[,toolkit]   what the catalogue holds (default agent,pipeline)
   --sizes 50[,5,500,5000]            catalogue sizes of the pick and "nothing fits" cases (50 is always run)
   --repeats 3  --parallel 4  --seed N  --cases id,id
-  --discovery-mode legacy|governed|governed_toolkits   what the product was set to; named in the report
+  --discovery-mode legacy|governed|governed_toolkits   legacy (default) or the governed list, search and limits; named in the report
+                                     (\`run\`: what the deployment is set to; it changes only the search recall)
   --gate                             exit ${GATE_EXIT} when a pass mark is missed (otherwise the exit code does not depend on the marks)
   --require-all                      with --gate: a measure that was not measured fails too
   --no-tokens  --no-recall           leave those measures out
@@ -126,8 +129,8 @@ function modelClassOf(values) {
 
 function plan(values) {
   const c = common(values);
-  const built = buildJobs({ kinds: c.kinds, sizes: c.sizes, repeats: c.repeats, toolkitsLaunchable: toolkitsLaunchable(), only: c.only });
-  const tokenCalls = values['no-tokens'] ? 0 : TOKEN_SIZES.length + 2; // one without the surface, one per size, one for nothing to find
+  const built = buildJobs({ kinds: c.kinds, sizes: c.sizes, repeats: c.repeats, toolkitsLaunchable: launchableIn(c.discoveryMode), only: c.only });
+  const tokenCalls = values['no-tokens'] ? 0 : tokenSizes(c.discoveryMode).length + 2; // one without the surface, one per size, one for nothing to find
   return { ...c, ...built, tokenCalls, cost: costOf({ jobs: built.jobs, tokenCalls }) };
 }
 
@@ -199,7 +202,7 @@ async function offline(values) {
     console.error('stopping; run the same command again to resume');
     abort.abort();
   });
-  await runOffline({ chat, jobs: todo, kinds: p.kinds, seed: p.seed, store, parallel: p.parallel, signal: abort.signal, log: (line) => console.error(line) });
+  await runOffline({ chat, jobs: todo, kinds: p.kinds, seed: p.seed, mode: p.discoveryMode, store, parallel: p.parallel, signal: abort.signal, log: (line) => console.error(line) });
   if (abort.signal.aborted) process.exit(130);
   const failed = readJobs(out).filter((job) => job.error !== undefined).length;
   if (failed > 0) {
@@ -209,10 +212,10 @@ async function offline(values) {
   const figures = {};
   let tokens = null;
   if (!values['no-tokens']) {
-    tokens = await measureTokens({ chat, seed: p.seed, kinds: p.kinds });
+    tokens = await measureTokens({ chat, seed: p.seed, mode: p.discoveryMode, kinds: p.kinds });
     Object.assign(figures, tokenMeasures(tokens));
   }
-  if (!values['no-recall']) Object.assign(figures, measureRecall({ seed: p.seed }));
+  if (!values['no-recall']) Object.assign(figures, measureRecall({ seed: p.seed, mode: p.discoveryMode }));
   emitResult(out, meta, readJobs(out), { figures, tokens }, p.skipped, values);
 }
 
@@ -254,7 +257,7 @@ async function live(values) {
   if (abort.signal.aborted) process.exit(130);
   const measured = pairedMeasures(ran.paired);
   const figures = { ...measured.figures };
-  if (!values['no-recall']) Object.assign(figures, measureRecall({ seed: p.seed }));
+  if (!values['no-recall']) Object.assign(figures, measureRecall({ seed: p.seed, mode: p.discoveryMode }));
   emitResult(out, meta, readJobs(out), { figures, paired: measured.summary }, p.skipped, values);
 }
 
@@ -271,8 +274,8 @@ function score(values) {
     tokens = old.tokens ?? null;
     for (const m of old.measures) if (m.measured && ['added_tokens_on', 'added_tokens_idle', 'ttft_p50', 'ttft_p95'].includes(m.id)) figures[m.id] = m.measured;
   }
-  if (!values['no-recall']) Object.assign(figures, measureRecall({ seed: meta.seed }));
-  const { skipped } = buildJobs({ kinds: meta.kinds, sizes: meta.sizes, repeats: meta.repeats, toolkitsLaunchable: toolkitsLaunchable(), only: meta.caseIds });
+  if (!values['no-recall']) Object.assign(figures, measureRecall({ seed: meta.seed, mode: meta.discoveryMode }));
+  const { skipped } = buildJobs({ kinds: meta.kinds, sizes: meta.sizes, repeats: meta.repeats, toolkitsLaunchable: launchableIn(meta.discoveryMode), only: meta.caseIds });
   emitResult(out, meta, readJobs(out), { figures, tokens }, skipped, values);
 }
 
@@ -295,8 +298,13 @@ async function cleanup(values) {
   if (result.left > 0) process.exitCode = 1;
 }
 
+function recall(values) {
+  const { seed, discoveryMode: mode } = common(values);
+  console.log(JSON.stringify(measureRecall({ seed, mode }), null, 2));
+}
+
 function golden(values) {
-  const files = { 'index-cases.json': indexCases(), 'search-cases.json': searchCases() };
+  const files = { 'index-cases.json': indexCases(), 'search-cases.json': searchCases(), 'governed-cases.json': governedCases() };
   let stale = 0;
   for (const [name, content] of Object.entries(files)) {
     const text = `${JSON.stringify(content, null, 2)}\n`;
@@ -324,6 +332,7 @@ function check() {
   if (new Set(MARKS.map((m) => m.id)).size !== MARKS.length) problems.push('a measure is listed twice');
   const surfaceFile = join(GOLDEN_DIR, 'surface.json');
   if (!existsSync(surfaceFile)) problems.push('fixtures/golden/surface.json is missing');
+  if (!existsSync(join(GOLDEN_DIR, 'governed-surface.json'))) problems.push('fixtures/golden/governed-surface.json is missing');
   if (problems.length > 0) {
     for (const p of problems) console.error(p);
     process.exit(1);
@@ -340,7 +349,7 @@ async function main() {
   }
   if (command === 'check') check();
   else if (command === 'plan') printPlan(plan(values), values['seconds-per-call'] === undefined ? 10 : Number(values['seconds-per-call']));
-  else if (command === 'recall') console.log(JSON.stringify(measureRecall({ seed: values.seed === undefined ? 20261231 : Number(values.seed) }), null, 2));
+  else if (command === 'recall') recall(values);
   else if (command === 'offline') await offline(values);
   else if (command === 'run') await live(values);
   else if (command === 'score') score(values);

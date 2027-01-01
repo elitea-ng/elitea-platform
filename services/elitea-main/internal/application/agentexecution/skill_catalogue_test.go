@@ -12,7 +12,9 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	chatdiscoveryapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/chatdiscovery"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/chatdiscovery"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime/securitycontext"
 )
 
@@ -217,6 +219,28 @@ func TestAModelChatGetsTheCatalogueUnderTheConversationSetting(t *testing.T) {
 	}
 }
 
+// A project that has only skills has nothing for Auto-discovery to find
+// (ADR-0080): the turn is a plain model chat, and that chat has the skills.
+func TestAProjectWithOnlySkillsReachesThemInAPlainChat(t *testing.T) {
+	for _, mode := range []chatdiscovery.Mode{chatdiscovery.ModeGoverned, chatdiscovery.ModeGovernedToolkits} {
+		service, admissions := adhocSkillsService(t, &projectSkillResolverStub{project: objectids.ProjectIDFromTestNumber(7)})
+		service.WithProjectSkills(catalogueStore())
+		service.WithDiscovery(chatdiscoveryapp.NewGate(modeSetting{mode: mode}).WithFindable(emptyLibrary{}))
+		request := adhocRequestWithPicks("hello")
+		request.OrchestratorEnabled = true
+		if _, err := service.StartCurrentAdhoc(context.Background(), request); err != nil {
+			t.Fatal(err)
+		}
+		input := admissions.requests[0].Input
+		if input.GetOrchestratorConfig() != nil {
+			t.Errorf("%s: a project without a findable item got the Orchestrator", mode)
+		}
+		if got := catalogueNames(t, input.GetAttachedSkills()); len(got) != 2 {
+			t.Errorf("%s: the plain chat has the skills %v, want both", mode, got)
+		}
+	}
+}
+
 // Decision 6: the Orchestrator's capability index loses its skills when the
 // conversation turns the catalogue off, and never holds an untrusted skill.
 func TestTheOrchestratorIndexObeysTheCatalogueRules(t *testing.T) {
@@ -238,10 +262,14 @@ func TestTheOrchestratorIndexObeysTheCatalogueRules(t *testing.T) {
 type searchBackendStub struct {
 	seen    SearchCapabilitiesRequest
 	entries []CapabilityEntry
+	out     *SearchCapabilitiesOutcome
 }
 
 func (s *searchBackendStub) SearchCapabilities(_ context.Context, req SearchCapabilitiesRequest) (SearchCapabilitiesOutcome, error) {
 	s.seen = req
+	if s.out != nil {
+		return *s.out, nil
+	}
 	items, total := FilterAndRankCapabilities(s.entries, req)
 	return SearchCapabilitiesOutcome{Items: items, TotalMatching: total}, nil
 }

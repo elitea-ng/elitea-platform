@@ -201,7 +201,8 @@ impl SensitiveToolEntry {
         use elitea_agent_runtime::tool_category::{ToolCategory, declared_category};
         let category = match self.policy.rule() {
             ApprovalRule::Policy { category, .. }
-            | ApprovalRule::UntrustedReadThenAct { category } => Some(category),
+            | ApprovalRule::UntrustedReadThenAct { category }
+            | ApprovalRule::DiscoveryFloor { category } => Some(category),
             ApprovalRule::Platform | ApprovalRule::Builtin => {
                 declared_category(self.policy.toolkit_type(), tool_name)
             }
@@ -226,6 +227,16 @@ impl SensitiveToolEntry {
 }
 
 impl SensitiveToolEntry {
+    /// A tool the discovery floor asks for on every call.
+    const fn floored(policy: SensitiveToolPolicy) -> Self {
+        Self {
+            policy,
+            read_only: false,
+            conditional: false,
+            granted: None,
+        }
+    }
+
     /// A cloud browser tool (ADR-0049): its effect is on a page outside the
     /// run, so an approved call that may have started is never run again (a
     /// second submit).
@@ -408,6 +419,11 @@ impl SensitiveToolCatalog {
             if grant.is_webhook() && entry.names_platform_rule() {
                 continue;
             }
+            // Under the floor only a person answers (ADR-0080), whichever
+            // rule names the tool.
+            if entry.policy.under_discovery_floor() {
+                continue;
+            }
             if !entry.conditional && grant.names_tool(&identity.toolkit_name, &identity.tool_name) {
                 entry.granted = Some(granted_approval(
                     grant,
@@ -456,6 +472,96 @@ impl SensitiveToolCatalog {
                     .contains(tool_name)
                     .then_some(true)
             })
+    }
+
+    /// Add the discovery floor's question for the platform tools of a run
+    /// under the floor (ADR-0080): every tool of `bindings` (toolset, tool,
+    /// provider name) that no toolkit and no MCP server enumerated, unless it
+    /// only reads or coordinates. `applications` is the toolset of the
+    /// nested agents and pipelines: a call of one runs under the floor
+    /// itself. Nothing changes without the floor. Call this before
+    /// `bind_provider_names`.
+    pub(crate) fn with_discovery_floor<'a>(
+        mut self,
+        policy: &ToolAdmissionPolicy,
+        bindings: impl IntoIterator<Item = (&'a str, &'a str, &'a str)>,
+        applications: Option<&str>,
+    ) -> Self {
+        for (toolset, tool, _) in bindings {
+            if applications == Some(toolset) {
+                continue;
+            }
+            let identity = SensitiveToolIdentity {
+                toolkit_name: toolset.into(),
+                tool_name: tool.into(),
+            };
+            if self.scoped_entries.contains_key(&identity)
+                || self.other_tools.contains_key(&identity)
+            {
+                continue;
+            }
+            if let Some(policy) = policy.floor_platform_tool(toolset, tool) {
+                self.scoped_entries
+                    .insert(identity, SensitiveToolEntry::floored(policy));
+            }
+        }
+        self
+    }
+
+    /// The catalog of the sub-agents `spawn_agent` starts in a run whose
+    /// started runs are under the floor: this run's catalog, and the floor's
+    /// question for every other tool of `tools` (toolset, provider name).
+    /// `started` is the catalog of the same toolkits and MCP servers under
+    /// the floor, bound to the same provider names. A tool neither catalog
+    /// knows is judged as a platform tool.
+    ///
+    /// The whole catalog is under the floor: it drops the grant of this run
+    /// and every approval the grant gave, so only a person answers.
+    pub(crate) fn for_started_subagents<'a>(
+        mut self,
+        started: &Self,
+        policy: &ToolAdmissionPolicy,
+        tools: impl IntoIterator<Item = (&'a str, &'a str)>,
+    ) -> Self {
+        for (toolset, tool) in tools {
+            if self
+                .provider_entries
+                .get(tool)
+                .is_some_and(|entry| !entry.conditional && entry.granted.is_none())
+            {
+                continue;
+            }
+            let entry = if let Some(entry) = started.provider_entries.get(tool) {
+                entry.clone()
+            } else if started.other_provider_names.contains(tool) {
+                continue;
+            } else if let Some(policy) = policy.floor_platform_tool(toolset, tool) {
+                SensitiveToolEntry::floored(policy)
+            } else {
+                continue;
+            };
+            self.read_only_provider_names.remove(tool);
+            self.other_provider_names.remove(tool);
+            self.scoped_entries.insert(
+                SensitiveToolIdentity {
+                    toolkit_name: entry.policy.toolkit_name().into(),
+                    tool_name: tool.into(),
+                },
+                entry.clone(),
+            );
+            self.provider_entries.insert(tool.into(), entry);
+        }
+        self.unattended_grant = None;
+        self.live_checker = None;
+        for entry in self
+            .scoped_entries
+            .values_mut()
+            .chain(self.provider_entries.values_mut())
+        {
+            entry.granted = None;
+            entry.policy = entry.policy.clone().with_discovery_floor();
+        }
+        self
     }
 
     /// Add the cloud workspace's conditional `run_command` (ADR-0034).
@@ -618,6 +724,7 @@ impl SensitiveToolCatalog {
                 .unattended_grant
                 .as_ref()
                 .filter(|grant| grant.names_tool(TOOLKIT, tool))
+                .filter(|_| !policy.under_discovery_floor())
                 .filter(|grant| {
                     !(grant.is_webhook()
                         && matches!(
@@ -920,6 +1027,17 @@ pub(crate) fn resolved_target_text(
     Some(format!("{}: {target}", policy.toolkit_type()))
 }
 
+/// The database a `db` node goes to, in the form of [`resolved_target_text`],
+/// for example `postgres: warehouse`. The host is not named: it is part of
+/// the credential, which no card, log or error shows.
+#[must_use]
+pub(crate) fn database_target_text(
+    rule: &elitea_agent_runtime::graph::db_action::DbActionFrozenRuleV1,
+) -> String {
+    // The snapshot admits a short name of letters, digits, `_`, `-` and `$`.
+    format!("{}: {}", rule.dialect().as_str(), rule.database_name())
+}
+
 /// Whether a target is text a person can read as it is written: no control
 /// character, no line or paragraph separator, and no format character that
 /// reorders or hides text (bidirectional marks and overrides, zero-width
@@ -1209,6 +1327,185 @@ mod tests {
         );
     }
 
+    /// Under the discovery floor (ADR-0080) every platform tool that is not a
+    /// read or a coordination tool asks, and a saved grant does not answer
+    /// for the person. Without the floor nothing is added.
+    #[test]
+    fn the_floor_asks_for_platform_tools_and_no_grant_answers_it() {
+        let bindings = [
+            ("elitea_attachments", "read_attachment", "read_attachment"),
+            ("ask_user", "ask_user", "ask_user"),
+            ("agent_memory", "remember", "remember"),
+            ("added_later", "do_it", "do_it"),
+            ("nested", "agent_61", "agent_61"),
+        ];
+        let plain = ToolAdmissionPolicy::new(&[], &std::collections::BTreeMap::new())
+            .expect("an empty policy");
+        let grant = UnattendedGrant::fixture(&[("agent_memory", "remember")], true);
+        let floored = SensitiveToolCatalog::default()
+            .with_discovery_floor(
+                &plain.clone().with_discovery_floor(),
+                bindings,
+                Some("nested"),
+            )
+            .with_nested_unattended_grant(Some(&grant));
+        let asked: Vec<&str> = floored
+            .scoped_entries
+            .iter()
+            .filter(|(_, entry)| entry.granted.is_none())
+            .map(|(identity, _)| identity.tool_name.as_ref())
+            .collect();
+        assert_eq!(asked, ["do_it", "remember"].as_slice());
+        let without =
+            SensitiveToolCatalog::default().with_discovery_floor(&plain, bindings, Some("nested"));
+        assert!(without.scoped_entries.is_empty());
+    }
+
+    /// Under the floor a grant answers for no tool, also when the policy or
+    /// the administrator's list names it: that rule only gives the text of the
+    /// card. Without the floor the same grant answers.
+    #[test]
+    fn no_grant_answers_under_the_floor_whichever_rule_names_the_tool() {
+        let grant = UnattendedGrant::fixture(&[("fixture", "create_issue")], false);
+        for (named_by, source) in [
+            (NamedBy::PolicyOnly, "policy"),
+            (NamedBy::PlatformOnly, "platform"),
+            (NamedBy::Both, "platform"),
+        ] {
+            for floor in [false, true] {
+                let catalog = || webhook_catalog_under(named_by, floor);
+                assert_eq!(
+                    catalog()
+                        .policy_for("create_issue")
+                        .expect("a named tool")
+                        .rule()
+                        .to_json()["source"],
+                    source
+                );
+                for (nested, catalog) in [
+                    (false, catalog().with_unattended_grant(Some(&grant))),
+                    (true, catalog().with_nested_unattended_grant(Some(&grant))),
+                ] {
+                    assert_eq!(
+                        catalog.tool_names().any(|name| name == "create_issue"),
+                        floor,
+                        "{source} floor: {floor} nested: {nested}"
+                    );
+                    assert_eq!(
+                        catalog.granted_for("create_issue").is_none(),
+                        floor,
+                        "{source} floor: {floor} nested: {nested}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// A webhook grant with its check attached answers nothing under the
+    /// floor either.
+    #[test]
+    fn a_webhook_grant_answers_nothing_under_the_floor() {
+        let (_, grant) = webhook_catalog();
+        for floor in [false, true] {
+            let catalog = webhook_catalog_under(NamedBy::PolicyOnly, floor)
+                .with_unattended_grant(Some(&grant))
+                .with_live_grant_checker(Arc::new(AlwaysYes));
+            assert_eq!(catalog.webhook_grant_gate(None).is_none(), floor);
+            assert_eq!(catalog.tool_names().count(), usize::from(floor));
+        }
+    }
+
+    /// The sub-agents of a run with a grant: the grant answers for the run
+    /// itself and for none of its sub-agents, for an entry the run's own
+    /// catalog holds, one it does not know, and one that is added later.
+    #[test]
+    fn the_grant_of_a_run_does_not_reach_its_floored_sub_agents() {
+        let grant = UnattendedGrant::fixture(
+            &[
+                ("fixture", "create_issue"),
+                ("workspace", "git_push"),
+                ("workspace", "open_pull_request"),
+            ],
+            false,
+        );
+        let started = ToolAdmissionPolicy::new(&[], &std::collections::BTreeMap::new())
+            .expect("an empty policy")
+            .with_discovery_floor();
+        for named_by in [NamedBy::PolicyOnly, NamedBy::PlatformOnly] {
+            let own = webhook_catalog_under(named_by, false).with_unattended_grant(Some(&grant));
+            assert!(own.granted_for("create_issue").is_some());
+            let children = own
+                .for_started_subagents(
+                    &webhook_catalog_under(named_by, true),
+                    &started,
+                    [("fixture", "create_issue")],
+                )
+                .with_workspace_pull_request()
+                .expect("the workspace tools");
+            let mut asked: Vec<&str> = children.tool_names().collect();
+            asked.sort_unstable();
+            assert_eq!(
+                asked,
+                ["create_issue", "git_push", "open_pull_request"].as_slice()
+            );
+        }
+    }
+
+    /// A pipeline node never takes a grant: neither the graph code nor the
+    /// pipeline code reads one, so the question of a node has no other answer
+    /// than a person's. Code that starts to read one there must first keep it
+    /// out of a run under the floor.
+    #[test]
+    fn the_pipeline_code_reads_no_grant() {
+        fn walk(directory: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {
+            for entry in std::fs::read_dir(directory).expect("a directory") {
+                let path = entry.expect("an entry").path();
+                if path.is_dir() {
+                    walk(&path, found);
+                } else if path.extension().is_some_and(|extension| extension == "rs") {
+                    found.push(path);
+                }
+            }
+        }
+        let agents = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/agents");
+        let mut files = vec![
+            agents.join("application_pipeline.rs"),
+            agents.join("pipeline.rs"),
+        ];
+        walk(&agents.join("graph"), &mut files);
+        walk(&agents.join("pipeline"), &mut files);
+        assert!(files.len() > 50, "{} files", files.len());
+        for path in files {
+            let text = std::fs::read_to_string(&path).expect("a source file");
+            for name in ["UnattendedGrant", "unattended_grant(", "GrantedApproval"] {
+                assert!(!text.contains(name), "{} reads {name}", path.display());
+            }
+        }
+    }
+
+    /// The sub-agents of a run whose started runs are under the floor ask for
+    /// every tool of the run that is no read, though the run itself does not.
+    #[test]
+    fn a_started_sub_agent_asks_where_the_run_itself_does_not() {
+        let started = ToolAdmissionPolicy::new(&[], &std::collections::BTreeMap::new())
+            .expect("an empty policy")
+            .with_discovery_floor();
+        let own = SensitiveToolCatalog::default();
+        assert_eq!(own.tool_names().count(), 0);
+        let child = own.for_started_subagents(
+            &SensitiveToolCatalog::default(),
+            &started,
+            [
+                ("elitea_attachments", "read_attachment"),
+                ("elitea_subagents_added_later", "do_it"),
+                ("agent_memory", "remember"),
+            ],
+        );
+        let mut asked: Vec<&str> = child.tool_names().collect();
+        asked.sort_unstable();
+        assert_eq!(asked, ["do_it", "remember"].as_slice());
+    }
+
     #[tokio::test]
     async fn provider_aliases_retain_exact_sensitive_toolkit_identity() {
         let policy = policy(json!({
@@ -1404,6 +1701,13 @@ mod tests {
     }
 
     fn webhook_catalog_by(named_by: NamedBy) -> (SensitiveToolCatalog, UnattendedGrant) {
+        (
+            webhook_catalog_under(named_by, false),
+            UnattendedGrant::fixture(&[("fixture", "create_issue")], false).into_webhook(),
+        )
+    }
+
+    fn webhook_catalog_under(named_by: NamedBy, floor: bool) -> SensitiveToolCatalog {
         use elitea_agent_runtime::approval_policy::{ApprovalPolicy, RiskTier};
         use elitea_agent_runtime::tool_category::ToolCategory;
         let runtime = match named_by {
@@ -1421,18 +1725,17 @@ mod tests {
                 [ToolCategory::Write],
             )));
         }
-        let catalog = SensitiveToolCatalog::fixture(
+        if floor {
+            policy = policy.with_discovery_floor();
+        }
+        SensitiveToolCatalog::fixture(
             "create_issue",
             policy
                 .sensitive_tool("jira", "Kit", "create_issue")
                 .expect("policy"),
             false,
         )
-        .expect("catalog");
-        (
-            catalog,
-            UnattendedGrant::fixture(&[("fixture", "create_issue")], false).into_webhook(),
-        )
+        .expect("catalog")
     }
 
     /// The tool is named by the approval policy only: the grant may lift it.
@@ -2005,3 +2308,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "discovery_floor_coverage_tests.rs"]
+mod discovery_floor_coverage_tests;

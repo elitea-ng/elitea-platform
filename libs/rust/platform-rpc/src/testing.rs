@@ -719,6 +719,7 @@ struct ToolState {
     call_frames: Vec<pb::InternalToolCallFrameV1>,
     invoke_frames: Vec<pb::InternalToolInvokeFrameV1>,
     capabilities: Vec<pb::CapabilityIndexEntryV1>,
+    search_note: String,
     describe_responses:
         std::collections::HashMap<(String, String), pb::DescribeCapabilityResponseV1>,
     admit_responses:
@@ -796,6 +797,13 @@ impl FakeInternalTools {
     #[must_use]
     pub fn with_capabilities(self, capabilities: Vec<pb::CapabilityIndexEntryV1>) -> Self {
         self.state().capabilities = capabilities;
+        self
+    }
+
+    /// The `note` of every capability search that finds nothing.
+    #[must_use]
+    pub fn with_search_note(self, note: &str) -> Self {
+        note.clone_into(&mut self.state().search_note);
         self
     }
 
@@ -1124,7 +1132,13 @@ impl InternalToolService for FakeInternalTools {
         } else {
             req.limit as usize
         };
+        let note = if matched.is_empty() {
+            state.search_note.clone()
+        } else {
+            String::new()
+        };
         Ok(Response::new(pb::SearchCapabilitiesResponseV1 {
+            note,
             items: matched.into_iter().take(limit).collect(),
             total_matching: total,
         }))

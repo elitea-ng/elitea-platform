@@ -5,6 +5,7 @@ use std::sync::Arc;
 use serde_json::{Map, Value};
 
 use crate::approval_policy::{ApprovalPolicy, ApprovalRule};
+use crate::discovery_floor::{pipeline_node_asks_as, platform_tool_asks_as, toolkit_tool_asks_as};
 use crate::egress::{PermitSet, RunEgress};
 use crate::preamble::ContentControls;
 use crate::run_caps::RunCapsMeter;
@@ -97,6 +98,10 @@ impl std::error::Error for ToolAdmissionPolicyError {}
 /// `delete`, `external_send` or `payment` tool is a conditional approval
 /// candidate under the "read untrusted, then act" rule. The worker defaults
 /// unless the host lends the run's.
+///
+/// It also carries the discovery floor ([`crate::discovery_floor`]): in a run
+/// Auto-discovery started, every tool that is not a declared `read` tool is
+/// sensitive, whatever the approval policy says. Off unless the host sets it.
 #[derive(Clone)]
 pub struct ToolAdmissionPolicy {
     blocked_toolkits: HashSet<Box<str>>,
@@ -117,6 +122,19 @@ pub struct ToolAdmissionPolicy {
     /// policy admits runs inside its scope. None when the host lent none:
     /// the run's sink in scope is used then.
     signals: Option<Arc<dyn SecuritySignalSink>>,
+    discovery_floor: DiscoveryFloorScope,
+}
+
+/// Which calls the discovery floor covers. It only ever widens.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+enum DiscoveryFloorScope {
+    #[default]
+    Off,
+    /// The runs this run starts, not the run's own tools: a person attached
+    /// those.
+    StartedRuns,
+    /// This run and everything it starts.
+    Run,
 }
 
 /// Model/UI-safe presentation for one sensitive concrete tool.
@@ -135,6 +153,10 @@ pub struct SensitiveToolPolicy {
     tool_name: Box<str>,
     policy_message: Box<str>,
     rule: ApprovalRule,
+    /// The run that asks is under the discovery floor. A property of the
+    /// question, not of its rule: the platform and the policy rule name a
+    /// tool first, and the floor holds for that tool too.
+    discovery_floor: bool,
 }
 
 impl SensitiveToolPolicy {
@@ -171,6 +193,22 @@ impl SensitiveToolPolicy {
         self.rule
     }
 
+    /// Whether only a person may answer this question, because the run is
+    /// under the discovery floor ([`crate::discovery_floor`]): no saved grant
+    /// lifts it, whichever [`Self::rule`] it names.
+    #[must_use]
+    pub const fn under_discovery_floor(&self) -> bool {
+        self.discovery_floor
+    }
+
+    /// This question asked in a run under the discovery floor. There is no
+    /// way back.
+    #[must_use]
+    pub const fn with_discovery_floor(mut self) -> Self {
+        self.discovery_floor = true;
+        self
+    }
+
     /// The cloud workspace's `run_command` when its command is destructive
     /// or escaping (ADR-0034 decision 9, ADR-0029 addendum item 3): asked
     /// as a server HITL interrupt before it runs.
@@ -183,6 +221,7 @@ impl SensitiveToolPolicy {
             tool_name: "run_command".into(),
             policy_message: "This command is destructive or reaches outside the workspace (a recursive delete, a history rewrite or push, a publish, privilege, or a write outside the workspace). Approve it to run it in the cloud workspace.".into(),
             rule: ApprovalRule::Builtin,
+            discovery_floor: false,
         }
     }
 
@@ -199,6 +238,7 @@ impl SensitiveToolPolicy {
             tool_name: "open_pull_request".into(),
             policy_message: "The agent wants to push a new branch with this thread's commits to the folder's GitHub or GitLab repository and open a pull request (a merge request on GitLab). Approve it to push and open it.".into(),
             rule: ApprovalRule::Builtin,
+            discovery_floor: false,
         }
     }
 
@@ -213,6 +253,7 @@ impl SensitiveToolPolicy {
             tool_name: "git_push".into(),
             policy_message: "The agent wants to push this thread's commits to the folder's GitHub or GitLab repository as a new branch. Nothing existing is overwritten. Approve it to push.".into(),
             rule: ApprovalRule::Builtin,
+            discovery_floor: false,
         }
     }
 }
@@ -231,6 +272,7 @@ impl SensitiveToolPolicy {
             tool_name: tool_name.into(),
             policy_message: "The agent wants the cloud browser to submit a form, upload a file, or use a control that sends, deletes, signs, buys or pays on the page it shows. Approve it to let the browser do it.".into(),
             rule: ApprovalRule::Builtin,
+            discovery_floor: false,
         }
     }
 
@@ -245,6 +287,7 @@ impl SensitiveToolPolicy {
             tool_name: "run_skill_script".into(),
             policy_message: "The agent wants to execute a Python script from an untrusted cross-project skill in an air-gapped sandbox. Review the skill publisher, script path, SHA-256 digest, and input artifacts before approving.".into(),
             rule: ApprovalRule::Builtin,
+            discovery_floor: false,
         }
     }
 }
@@ -373,6 +416,7 @@ impl ToolAdmissionPolicy {
             run_caps: RunCapsMeter::unlimited(),
             content: ContentControls::worker_default(),
             signals: None,
+            discovery_floor: DiscoveryFloorScope::Off,
         })
     }
 
@@ -448,6 +492,87 @@ impl ToolAdmissionPolicy {
     #[must_use]
     pub const fn content_controls(&self) -> &Arc<ContentControls> {
         &self.content
+    }
+
+    /// This generation under the discovery floor ([`crate::discovery_floor`]).
+    /// There is no way back: nothing takes the floor off a policy.
+    #[must_use]
+    pub const fn with_discovery_floor(mut self) -> Self {
+        self.discovery_floor = DiscoveryFloorScope::Run;
+        self
+    }
+
+    /// This generation for a run whose Auto-discovery is governed: the tools
+    /// a person attached to it are judged as before, and everything it starts
+    /// is under the floor ([`Self::for_started_run`]).
+    #[must_use]
+    pub const fn with_discovery_floor_for_started_runs(mut self) -> Self {
+        if matches!(self.discovery_floor, DiscoveryFloorScope::Off) {
+            self.discovery_floor = DiscoveryFloorScope::StartedRuns;
+        }
+        self
+    }
+
+    /// The policy of a run that a run under `policy` starts: under the floor
+    /// when `policy` carries it in either form.
+    #[must_use]
+    pub fn for_started_run(policy: &Arc<Self>) -> Arc<Self> {
+        match policy.discovery_floor {
+            DiscoveryFloorScope::StartedRuns => {
+                Arc::new(policy.as_ref().clone().with_discovery_floor())
+            }
+            DiscoveryFloorScope::Off | DiscoveryFloorScope::Run => Arc::clone(policy),
+        }
+    }
+
+    /// Whether the tools admitted under this policy are under the floor.
+    #[must_use]
+    pub const fn discovery_floor(&self) -> bool {
+        matches!(self.discovery_floor, DiscoveryFloorScope::Run)
+    }
+
+    /// The floor's question for a call of a platform tool, a tool that no
+    /// toolkit and no MCP server binds. `None` without the floor and for a
+    /// tool that runs without a question.
+    #[must_use]
+    pub fn floor_platform_tool(
+        &self,
+        toolset: &str,
+        tool_name: &str,
+    ) -> Option<SensitiveToolPolicy> {
+        self.discovery_floor()
+            .then(|| platform_tool_asks_as(toolset, tool_name))
+            .flatten()
+            .map(|category| {
+                self.sensitive_presentation(
+                    toolset,
+                    toolset,
+                    tool_name,
+                    ApprovalRule::DiscoveryFloor { category },
+                )
+            })
+    }
+
+    /// The floor's question before a pipeline node of `node_type` runs.
+    /// `None` without the floor and for a node type that does not ask by
+    /// itself.
+    #[must_use]
+    pub fn floor_pipeline_node(
+        &self,
+        node_type: &str,
+        node_id: &str,
+    ) -> Option<SensitiveToolPolicy> {
+        self.discovery_floor()
+            .then(|| pipeline_node_asks_as(node_type))
+            .flatten()
+            .map(|category| {
+                self.sensitive_presentation(
+                    node_type,
+                    "pipeline",
+                    node_id,
+                    ApprovalRule::DiscoveryFloor { category },
+                )
+            })
     }
 
     /// This generation bound to one run's security signal sink (ADR-0058
@@ -562,7 +687,8 @@ impl ToolAdmissionPolicy {
 
     /// Resolve a configured sensitive-tool rule against toolkit type, toolkit
     /// display/name identity, wildcard, and the SDK's prefixed tool aliases,
-    /// then the approval policy against the tool's declared category.
+    /// then the approval policy against the tool's declared category, then
+    /// the discovery floor of the run.
     #[must_use]
     pub fn sensitive_tool(
         &self,
@@ -579,7 +705,9 @@ impl ToolAdmissionPolicy {
     /// The platform rule wins when both rules name the tool. A tool neither
     /// names still asks when its toolkit type lists it as one that always
     /// does (`toolkit_access::always_asks`): a send or a delete on
-    /// the person's own account, at every risk tier. No rule
+    /// the person's own account, at every risk tier. Each of these wins over
+    /// the discovery floor, which asks for every other tool that is not a
+    /// declared `read` tool. No rule
     /// reads anything an agent author sets, except the pins' category for a
     /// tool the contract does not declare; the administrator who approved
     /// the server set those.
@@ -612,7 +740,11 @@ impl ToolAdmissionPolicy {
         {
             ApprovalRule::Builtin
         } else {
-            return None;
+            let category = self
+                .discovery_floor()
+                .then(|| toolkit_tool_asks_as(toolkit_type, settings, tool_name))
+                .flatten()?;
+            ApprovalRule::DiscoveryFloor { category }
         };
         Some(self.sensitive_presentation(toolkit_type, toolkit_name, tool_name, rule))
     }
@@ -644,6 +776,7 @@ impl ToolAdmissionPolicy {
             tool_name: tool_name.into(),
             policy_message: policy_message.into(),
             rule,
+            discovery_floor: self.discovery_floor(),
         }
     }
 }

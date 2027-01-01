@@ -445,10 +445,21 @@ impl ApplicationRuntimeProjection {
     }
 }
 
+/// The toolkits of a run judged for what the run starts, when that is under
+/// the discovery floor (ADR-0080) and the run itself is not.
+pub(crate) struct StartedRunTools {
+    pub(crate) catalog: SensitiveToolCatalog,
+    pub(crate) policy: Arc<crate::toolkits::ToolAdmissionPolicy>,
+    /// The catalog of the sub-agents, once every toolset is bound. A run
+    /// without this type has sub-agents that use the run's own catalog.
+    pub(crate) subagents: Option<SensitiveToolCatalog>,
+}
+
 /// Invocation-owned toolsets and the runtime catalogs that describe them.
 pub(crate) struct OrdinaryRuntimeBindings {
     toolsets: Vec<Arc<dyn Toolset>>,
     sensitive_tools: SensitiveToolCatalog,
+    started_tools: Option<Box<StartedRunTools>>,
     delegated_authorization: DelegatedAuthorizationCatalog,
     internal_tools: InternalToolCatalog,
     /// Attached application children this worker cannot build (#973). They
@@ -512,6 +523,7 @@ impl OrdinaryRuntimeBindings {
         Self {
             toolsets,
             sensitive_tools,
+            started_tools: None,
             delegated_authorization,
             instruction_plan: super::instruction_authority::InstructionPlan::default(),
             internal_tools: InternalToolCatalog::empty(),
@@ -533,6 +545,59 @@ impl OrdinaryRuntimeBindings {
             root_tool_pipelines: None,
             fanout_stop: None,
         }
+    }
+
+    #[must_use]
+    pub(crate) fn with_started_tools(mut self, tools: Option<StartedRunTools>) -> Self {
+        self.started_tools = tools.map(Box::new);
+        self
+    }
+
+    /// Put the sub-agents `spawn_agent` starts under the discovery floor when
+    /// the run's started runs are: every tool a child can be offered is
+    /// judged. Call it after the last toolset is bound.
+    ///
+    /// # Errors
+    ///
+    /// A toolset does not list its tools in time.
+    pub(crate) async fn with_started_subagent_floor(
+        mut self,
+    ) -> Result<Self, NativeAgentAssemblyError> {
+        let Some(started) = self.started_tools.as_mut() else {
+            return Ok(self);
+        };
+        let offered = super::subagents::WorkerSubAgents::child_toolsets(&self.toolsets);
+        let frozen = crate::toolkits::freeze_toolsets(offered, "elitea_subagent_floor")
+            .await
+            .map_err(|_| dependency_unavailable())?;
+        let tools: Vec<(&str, &str)> = frozen
+            .iter()
+            .flat_map(|toolset| {
+                let name = toolset.name();
+                let name = name.strip_suffix("-blocked").unwrap_or(name);
+                toolset.tools().iter().map(move |tool| (name, tool.name()))
+            })
+            .collect();
+        let floored = self.sensitive_tools.clone().for_started_subagents(
+            &started.catalog,
+            started.policy.as_ref(),
+            tools,
+        );
+        started.subagents = Some(floored);
+        Ok(self)
+    }
+
+    /// The catalog of the sub-agents when they are under the discovery floor
+    /// and the run itself is not.
+    fn subagent_floor(&self) -> Option<&SensitiveToolCatalog> {
+        self.started_tools.as_ref()?.subagents.as_ref()
+    }
+
+    /// The catalog the bound sub-agent host judges its children by.
+    fn subagent_host_tools(&self) -> Option<SensitiveToolCatalog> {
+        self.subagent_host
+            .as_ref()
+            .map(|host| host.sensitive_tools.clone())
     }
 
     #[must_use]
@@ -915,6 +980,11 @@ impl OrdinaryRuntimeBindings {
             .collect();
         if !interactive {
             excluded.push(ASK_USER_TOOL_NAME.to_owned());
+            // Nobody answers this run's questions, so a tool the floor asks
+            // for is not offered.
+            if let Some(floored) = self.subagent_floor() {
+                excluded.extend(floored.tool_names().map(ToOwned::to_owned));
+            }
         }
         let (pause_tx, pause_rx) = if interactive {
             let (tx, rx) = super::subagents::subagent_pause_channel();
@@ -926,7 +996,9 @@ impl OrdinaryRuntimeBindings {
             &self.toolsets,
             excluded,
             Some(self.subagent_instruction_plan()),
-            self.sensitive_tools.clone(),
+            self.subagent_floor()
+                .unwrap_or(&self.sensitive_tools)
+                .clone(),
             self.tool_call_confirmation.clone(),
             pause_tx,
         );
@@ -1744,6 +1816,16 @@ impl AuthorizedNativeCommandBinding {
             pipeline_trace_v1: true,
             pipeline_state_writers_v1: true,
         }
+    }
+
+    /// The fixture under the approval policy Main would send with the command.
+    /// The assemblers read it here and not from the policy they were built with.
+    #[cfg(test)]
+    pub(super) fn with_approval_policy(
+        self,
+        approval: Arc<elitea_agent_runtime::approval_policy::ApprovalPolicy>,
+    ) -> Self {
+        Self { approval, ..self }
     }
 
     #[cfg(test)]
@@ -5591,6 +5673,7 @@ fn build_runtime_agent(
     // recovery and a human-in-the-loop or authorization RESUME) builds its
     // agent, so a resumed turn's final message carries the list too.
     let projection = with_skipped_capabilities(projection, &runtime);
+    let subagent_tools = runtime.subagent_host_tools();
     let OrdinaryRuntimeBindings {
         toolsets,
         sensitive_tools,
@@ -5618,6 +5701,8 @@ fn build_runtime_agent(
         tool_surface,
         root_tool_pipelines: _,
         fanout_stop: _,
+        // The sub-agent host has them.
+        started_tools: _,
     } = runtime;
     let (model, toolsets) = crate::toolkits::bind_authorization_model_tools(
         model,
@@ -5678,7 +5763,7 @@ fn build_runtime_agent(
     build_runtime_projector(
         agent,
         projection,
-        sensitive_tools,
+        (sensitive_tools, subagent_tools),
         delegated_authorization,
         application_tools,
         toolkit_attribution,
@@ -5689,7 +5774,7 @@ fn build_runtime_agent(
 fn build_runtime_projector(
     agent: Arc<dyn Agent>,
     projection: AgentEventProjectionContext,
-    sensitive_tools: SensitiveToolCatalog,
+    (sensitive_tools, subagent_tools): (SensitiveToolCatalog, Option<SensitiveToolCatalog>),
     delegated_authorization: DelegatedAuthorizationCatalog,
     application_tools: ApplicationToolPresentationCatalog,
     toolkit_attribution: ToolkitAttributionCatalog,
@@ -5702,6 +5787,7 @@ fn build_runtime_projector(
         application_tools,
     )
     .map_err(projection_configuration)?
+    .with_subagent_tools(subagent_tools)
     .with_toolkit_attribution(toolkit_attribution)
     .with_tool_notices(tool_notices);
     Ok((agent, projector))
@@ -5888,6 +5974,8 @@ async fn prepare_direct_resume(
         tool_surface: _,
         root_tool_pipelines,
         fanout_stop,
+        // Used up when the sub-agent host was built.
+        started_tools: _,
     } = runtime;
     let events = stored.events().all();
     let ApplicationRuntimeProjection {
@@ -6119,7 +6207,7 @@ async fn prepare_direct_resume(
                     let child_replay = if sub.decision.is_clarifying_question() {
                         sub.decision.into_clarifying_question_replay()
                     } else {
-                        sub.decision.into_direct_replay(&sensitive_tools)
+                        sub.decision.into_direct_replay(&host.sensitive_tools)
                     }
                     .map_err(|error| direct_hitl_error(&error))?;
                     let child_surface =
@@ -6140,7 +6228,7 @@ async fn prepare_direct_resume(
                                 toolsets.clone(),
                                 None,
                                 super::dispatch_journal::JournalOutcomes::ByRunner,
-                                &sensitive_tools,
+                                &host.sensitive_tools,
                             )
                             .map_err(|error| direct_hitl_error(&error))?;
                     // The child has its own `read_tools` and `call_tool`, not the

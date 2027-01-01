@@ -973,10 +973,19 @@ impl DirectHitlDecision {
         index: usize,
         pause: PipelinePauseIdentity,
     ) -> Result<ResolvedDirectHitlDecision, DirectHitlError> {
-        if self.tool_call_id.is_some()
+        let tool_call = pause.tool_call_id();
+        let expected_guardrail = if tool_call.is_some() {
+            DirectGuardrailType::SensitiveTool
+        } else {
+            DirectGuardrailType::PipelineHitl
+        };
+        if self
+            .tool_call_id
+            .as_deref()
+            .is_some_and(|submitted| Some(submitted) != tool_call)
             || self
                 .guardrail_type
-                .is_some_and(|guardrail| guardrail != DirectGuardrailType::PipelineHitl)
+                .is_some_and(|guardrail| guardrail != expected_guardrail)
         {
             return Err(DirectHitlError::new(DirectHitlErrorCode::StaleDecision));
         }
@@ -993,9 +1002,15 @@ impl DirectHitlDecision {
         // call id, so a second gate of the SAME call still supersedes the
         // first, which is the staleness this rule exists to catch.
         validate_unadvanced_nested_confirmation(&events[index + 1..], event)?;
-        let graph_action = pipeline_hitl_graph_action(self.action.as_str())
-            .ok_or_else(|| DirectHitlError::new(DirectHitlErrorCode::StaleDecision))?;
-        let decision = if graph_action == "reject" {
+        // A tool approval keeps the action as it was sent: its comment goes to
+        // the blocked call.
+        let graph_action = if tool_call.is_some() {
+            self.action.as_str()
+        } else {
+            pipeline_hitl_graph_action(self.action.as_str())
+                .ok_or_else(|| DirectHitlError::new(DirectHitlErrorCode::StaleDecision))?
+        };
+        let decision = if matches!(graph_action, "reject" | "block_with_comment") {
             ToolConfirmationDecision::Deny
         } else {
             ToolConfirmationDecision::Approve

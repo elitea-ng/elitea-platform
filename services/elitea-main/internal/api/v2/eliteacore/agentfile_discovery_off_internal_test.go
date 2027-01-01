@@ -3,6 +3,8 @@ package eliteacore
 import (
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/discoveryoff"
 )
 
 // ADR-0080, story 5028: the Auto-discovery switch of an agent travels in an
@@ -82,5 +84,9 @@ func TestAToolkitImportReadsTheSwitchOfTheExportedToolkit(t *testing.T) {
 		if got := importedDiscoveryOff(tc.toolkit); got != tc.want {
 			t.Errorf("%s: %v, want %v", name, got, tc.want)
 		}
+	}
+	// The import never writes "on", so an MCP toolkit that was on starts off.
+	if statement := importToolkitInsertSQL("p_x"); strings.Contains(statement, `"discovery_off":false`) || !discoveryoff.ToolkitOff("mcp", map[string]any{}) {
+		t.Errorf("an imported MCP toolkit can start on: %s", statement)
 	}
 }

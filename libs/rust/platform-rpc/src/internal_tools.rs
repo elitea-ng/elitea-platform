@@ -470,6 +470,7 @@ impl InternalToolClient {
                 })
                 .collect(),
             total_matching: resp.total_matching,
+            note: resp.note,
         })
     }
 
@@ -538,6 +539,9 @@ impl InternalToolClient {
             batch_event_id: req.batch_event_id,
             ordinal: req.ordinal,
             arguments_sha256: req.arguments_sha256,
+            // Absent without the floor, so a turn without it sends what it
+            // always sent.
+            discovery_floor_supported: req.discovery_floor.then_some(true),
         });
         let resp = self
             .inner
@@ -695,6 +699,8 @@ pub struct SearchCapabilitiesRequest {
 pub struct SearchCapabilitiesResponse {
     pub items: Vec<CapabilityEntry>,
     pub total_matching: u32,
+    /// A sentence for the model, or empty. It can hold names of items.
+    pub note: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -744,6 +750,9 @@ pub struct AdmitDelegatedLaunchRequest {
     pub ordinal: u32,
     /// Canonical lowercase SHA-256 hex digest of the `launch_capability` arguments.
     pub arguments_sha256: String,
+    /// The turn has the discovery floor (ADR-0080), and the launch runs
+    /// under it.
+    pub discovery_floor: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

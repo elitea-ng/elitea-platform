@@ -20,6 +20,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
+	chatdiscoveryapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/chatdiscovery"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/foldervisibility"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -97,6 +98,16 @@ type OrchestratorCapabilitiesRepository struct {
 	accessResolver  func(context.Context, string, objectids.UserID) (foldervisibility.Access, error)
 	clock           func() time.Time
 	suspensions     SuspensionChecker
+	toolkits        *chatdiscoveryapp.ToolkitRules
+}
+
+// WithToolkitRules makes toolkits findable in the mode that has them. Without
+// it none is.
+func (r *OrchestratorCapabilitiesRepository) WithToolkitRules(rules *chatdiscoveryapp.ToolkitRules) *OrchestratorCapabilitiesRepository {
+	if r != nil {
+		r.toolkits = rules
+	}
+	return r
 }
 
 // WithAllowedPurposes configures the operator policy ceiling recorded in
@@ -260,6 +271,9 @@ func (r *OrchestratorCapabilitiesRepository) SearchCapabilities(
 	ctx context.Context,
 	req agentexecutionapp.SearchCapabilitiesRequest,
 ) (agentexecutionapp.SearchCapabilitiesOutcome, error) {
+	if req.Mode.Governed() {
+		return r.searchCapabilitiesByWords(ctx, req)
+	}
 	entries, err := r.ListActorVisibleCapabilities(ctx, req.ProjectID, req.ActorUserID)
 	if err != nil {
 		return agentexecutionapp.SearchCapabilitiesOutcome{}, err
@@ -288,12 +302,38 @@ func (r *OrchestratorCapabilitiesRepository) DescribeCapability(
 	if err != nil {
 		return agentexecutionapp.DescribeCapabilityOutcome{}, err
 	}
+	var rule findableApplications
+	var toolkits findableToolkits
+	if req.Mode.Governed() {
+		if rule, err = r.findable(ctx, schema, req.ProjectID, access); err != nil {
+			return agentexecutionapp.DescribeCapabilityOutcome{}, err
+		}
+		toolkits = findToolkits(ctx, r.toolkits, schema, req.ProjectID, access, req.Mode)
+	}
 	var outcome agentexecutionapp.DescribeCapabilityOutcome
 	err = r.projects.WithinProjectTx(
 		ctx,
 		req.ProjectID,
 		pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadOnly},
 		func(tx sqlExecutor) error {
+			if req.Mode.Governed() {
+				if req.Kind == "toolkit" {
+					var err error
+					outcome, err = toolkits.describe(ctx, tx, req)
+					return err
+				}
+				if req.Kind != "agent" && req.Kind != "pipeline" {
+					return agentexecutionapp.ErrCapabilityNotFound
+				}
+				version, err := rule.version(ctx, tx, req.Kind, req.ID, req.VersionID)
+				if err != nil {
+					return err
+				}
+				picked := req
+				picked.VersionID = objectids.ObjectID(version)
+				outcome, err = describeApplicationCapability(ctx, tx, schema, picked, access)
+				return err
+			}
 			switch req.Kind {
 			case "agent", "pipeline":
 				var err error
@@ -380,6 +420,13 @@ func (r *OrchestratorCapabilitiesRepository) AdmitDelegatedLaunch(
 	if err != nil {
 		return agentexecutionapp.AdmitDelegatedLaunchOutcome{}, err
 	}
+	var rule findableApplications
+	if req.Mode.Governed() {
+		if rule, err = r.findable(ctx, schema, req.ProjectID, access); err != nil {
+			return agentexecutionapp.AdmitDelegatedLaunchOutcome{}, err
+		}
+	}
+	asked := req
 	var outcome agentexecutionapp.AdmitDelegatedLaunchOutcome
 	err = r.projects.WithinProjectTx(
 		ctx,
@@ -531,6 +578,22 @@ func (r *OrchestratorCapabilitiesRepository) AdmitDelegatedLaunch(
 				derivedAncestors = append(derivedAncestors, directParent.AncestorIDs...)
 				derivedAncestors = append(derivedAncestors, directParent.ApplicationID)
 			}
+			replayed := false
+			if asked.Mode.Governed() {
+				launchID := ""
+				if hasReceiptRequest {
+					launchID = delegatedLaunchID(
+						claim.ExecutionID, claim.Generation, rootInputSHA,
+						req.ParentLaunchID, req.CallID, req.BatchEventID, req.Ordinal,
+					)
+				}
+				version, repeated, err := launchVersion(ctx, tx, rule, asked, claim.ExecutionID, launchID)
+				if err != nil {
+					return err
+				}
+				// The query below reads exactly this version.
+				req.VersionID, replayed = objectids.ObjectID(version), repeated
+			}
 			var (
 				appID     objectids.ApplicationID
 				versionID objectids.ApplicationVersionID
@@ -678,6 +741,12 @@ WHERE a.id = $1
 				return nil
 			}
 			if !hasReceiptRequest {
+				if refusal, err := conversationLaunchRefusal(ctx, tx, req); err != nil || refusal != nil {
+					if refusal != nil {
+						outcome = *refusal
+					}
+					return err
+				}
 				var newUsedSpawns int32
 				var newEpoch int64
 				err = tx.QueryRow(ctx, `
@@ -968,6 +1037,18 @@ FOR SHARE`, rootExecID, req.ProjectID, r.nowUTC()).Scan(&budgetEpoch); err != ni
 				return nil
 			}
 
+			if replayed {
+				// The version came from a receipt that the checks above did not
+				// find again: it is not the version of a new launch.
+				return agentexecutionapp.ErrCapabilityNotFound
+			}
+			// A replay above is no new launch, so only a new one is counted.
+			if refusal, err := conversationLaunchRefusal(ctx, tx, req); err != nil || refusal != nil {
+				if refusal != nil {
+					outcome = *refusal
+				}
+				return err
+			}
 			// Compute allowed purposes strictly as operator policy ∩ parent receipt.
 			allowedPurposes := make([]string, 0, len(r.allowedPurposes))
 			for _, p := range r.allowedPurposes {
@@ -1291,6 +1372,41 @@ func replayOutcomeFromStoredDef(
 	}, true
 }
 
+// conversationLaunchRefusal refuses a launch when the conversation of the run
+// has started MaxConversationLaunches agents and pipelines, counted from the
+// receipts. One call counts once, and never against itself: a run that is
+// delivered again or continued writes the receipt of the same call again.
+func conversationLaunchRefusal(
+	ctx context.Context, tx sqlExecutor, req agentexecutionapp.AdmitDelegatedLaunchRequest,
+) (*agentexecutionapp.AdmitDelegatedLaunchOutcome, error) {
+	if req.MaxConversationLaunches <= 0 {
+		return nil, nil
+	}
+	var launches int
+	if err := tx.QueryRow(ctx, `
+SELECT count(DISTINCT (launch.call_id, launch.batch_event_id, launch.ordinal))
+FROM elitea_runtime.agent_execution_jobs AS current_run
+JOIN elitea_runtime.agent_execution_jobs AS run ON run.client_stream_id = current_run.client_stream_id
+JOIN elitea_runtime.execution_delegated_launches AS launch
+  ON launch.execution_id = run.execution_id AND launch.generation = run.generation
+WHERE current_run.execution_id = $1
+  AND current_run.generation = $2
+  AND launch.resource_project_id = $3
+  AND NOT (launch.call_id = $4 AND launch.batch_event_id = $5 AND launch.ordinal = $6)`,
+		strings.TrimSpace(req.ParentExecutionID), int64(req.ParentGeneration), req.ProjectID,
+		req.CallID, req.BatchEventID, int32(req.Ordinal)).Scan(&launches); err != nil {
+		return nil, fmt.Errorf("count the launches of the conversation: %w", err)
+	}
+	if launches < req.MaxConversationLaunches {
+		return nil, nil
+	}
+	return &agentexecutionapp.AdmitDelegatedLaunchOutcome{
+		RefusalCode: agentexecutionapp.LaunchRefusalBudgetExceeded,
+		RefusalMessage: agentexecutionapp.LimitReached + "this conversation can start no more agents or pipelines. " +
+			"Answer with what you have, or tell the person to start a new conversation.",
+	}, nil
+}
+
 func insertDelegatedLaunchReceiptTx(ctx context.Context, tx sqlExecutor, receipt delegatedLaunchReceipt) error {
 	var parentPtr *string
 	if receipt.ParentLaunchID != "" {
@@ -1566,13 +1682,11 @@ LIMIT 65`, schema), projectID, calleeID)
 	return encoded, digest, nil, nil
 }
 
-func listVisibleApplicationCapabilities(
-	ctx context.Context,
-	tx sqlExecutor,
-	schema string,
-	projectID objectids.ProjectID,
-	access foldervisibility.Access,
-) ([]agentexecutionapp.CapabilityEntry, error) {
+// visibleApplicationsSQL selects the agents and pipelines of a project that the
+// actor can see, one row each: id, version, kind, name, description, tags and
+// whether it comes from another project. The listing and the search by words
+// share it, so a search never ranks or counts what a listing leaves out.
+func visibleApplicationsSQL(schema string, projectID objectids.ProjectID, access foldervisibility.Access) (string, []any) {
 	query := fmt.Sprintf(`
 SELECT DISTINCT ON (a.id)
        a.id,
@@ -1604,6 +1718,17 @@ LEFT JOIN %[1]s.tags AS t ON t.id = avta.tag_id`, schema)
 	query += where + `
 GROUP BY a.id, av.id, av.agent_type, a.name, a.description, a.shared_owner_id, av.name, av.created_at
 ORDER BY a.id, (CASE WHEN av.name = 'latest' THEN 0 ELSE 1 END), av.created_at DESC, av.id DESC`
+	return query, args
+}
+
+func listVisibleApplicationCapabilities(
+	ctx context.Context,
+	tx sqlExecutor,
+	schema string,
+	projectID objectids.ProjectID,
+	access foldervisibility.Access,
+) ([]agentexecutionapp.CapabilityEntry, error) {
+	query, args := visibleApplicationsSQL(schema, projectID, access)
 	rows, err := tx.Query(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list visible application capabilities: %w", err)

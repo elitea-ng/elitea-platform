@@ -316,6 +316,7 @@ func (s *Server) ClaimCommand(ctx context.Context, request *runtimev1.ClaimComma
 		FanoutDelegatedCredentials:   effective.fanoutDelegatedCredentials,
 		IdleCompaction:               effective.idleCompaction,
 		ConditionResume:              effective.has(runtimedomain.CapabilityConditionResume),
+		OrchestratorGoverned:         effective.has(runtimedomain.CapabilityOrchestratorGoverned),
 		WorkerCapabilities:           workerCaps.Strings(),
 	})
 	if err != nil {

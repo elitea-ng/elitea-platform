@@ -73,12 +73,14 @@ use super::application_tools::{
 use super::application_tools::{ApplicationResumeCoordinator, PIPELINE_APPLICATION_AGENT_TYPE};
 use super::events::{
     DESCENDANT_CHECKPOINT_THREAD_KEY, DESCENDANT_CONTAINER_INVOCATION_KEY,
-    DESCENDANT_PARENT_CALL_KEY, PIPELINE_TOOL_BOUNDARY_METADATA_KEY,
-    PIPELINE_TOOL_PENDING_METADATA_KEY, pipeline_hitl_event_binding,
-    strip_descendant_private_metadata,
+    DESCENDANT_PARENT_CALL_KEY, NestedPipelineCheckpoint, PIPELINE_TOOL_BOUNDARY_METADATA_KEY,
+    PIPELINE_TOOL_PENDING_METADATA_KEY, PipelineHitlEventBinding, PipelineToolHitlEventBinding,
+    pipeline_hitl_event_binding, pipeline_tool_event_binding, strip_descendant_private_metadata,
 };
 use super::graph::compiler::{PipelineDefinition, PipelineNodeRuntimes};
-use super::graph::resume::{PipelineResume, pipeline_hitl_resume_state};
+use super::graph::resume::{
+    PipelineResume, pipeline_hitl_resume_state, pipeline_tool_resume_state,
+};
 use super::graph::{PIPELINE_COMPLETED_METADATA_KEY, PipelineNodeEventReceiver};
 use super::runtime::{NativeAgentAssemblyError, NativeAgentAssemblyErrorCode};
 
@@ -1030,6 +1032,15 @@ impl PipelineToolResume {
     }
 }
 
+/// What a person decides on a child-pipeline pause.
+enum PipelinePauseDecision {
+    /// The route of the child's own `hitl` node.
+    Gate { definition_digest: String },
+    /// One call: of a tool node, of a tool of an LLM node, or of a node the
+    /// discovery floor asked about.
+    Tool(Box<PipelineToolHitlEventBinding>),
+}
+
 /// What one persisted child-pipeline pause says about itself.
 pub(crate) struct PipelinePauseIdentity {
     pub(crate) interrupt_id: String,
@@ -1038,7 +1049,7 @@ pub(crate) struct PipelinePauseIdentity {
     pub(crate) parent_call_id: String,
     pub(crate) checkpoint_thread_id: String,
     pub(crate) node_name: String,
-    pub(crate) definition_digest: String,
+    decision: PipelinePauseDecision,
     available_actions: Vec<String>,
     pending: PipelinePendingEnvelope,
     nested_checkpoints: Vec<(String, String, String)>,
@@ -1050,6 +1061,15 @@ impl PipelinePauseIdentity {
         self.available_actions
             .iter()
             .any(|candidate| candidate == graph_action)
+    }
+
+    /// The call a tool approval pause names; `None` for a `hitl` node.
+    #[must_use]
+    pub(crate) fn tool_call_id(&self) -> Option<&str> {
+        match &self.decision {
+            PipelinePauseDecision::Gate { .. } => None,
+            PipelinePauseDecision::Tool(binding) => Some(binding.tool_call_id()),
+        }
     }
 
     /// Bind one browser decision to this pause's own checkpoint.
@@ -1092,6 +1112,22 @@ impl PipelinePauseIdentity {
                 return Err(PipelinePauseError::Corrupt);
             }
         }
+        let resume_state = match &self.decision {
+            PipelinePauseDecision::Gate { definition_digest } => {
+                pipeline_hitl_resume_state(&self.node_name, definition_digest, graph_action, value)
+            }
+            PipelinePauseDecision::Tool(binding) => {
+                let leaf = match self.nested_checkpoints.last() {
+                    Some((_, thread, _)) => self
+                        .pending
+                        .checkpoint(thread)
+                        .ok_or(PipelinePauseError::Corrupt)?,
+                    None => self.pending.root(),
+                };
+                pipeline_tool_resume_state(binding, &leaf.state, graph_action, value)
+                    .map_err(|_| PipelinePauseError::Stale)?
+            }
+        };
         let (checkpoint, descendant_checkpoints, catalog) = match self.pending {
             PipelinePendingEnvelope::Legacy(value) => (value.checkpoint, Vec::new(), None),
             PipelinePendingEnvelope::Family(value) => (
@@ -1106,12 +1142,7 @@ impl PipelinePauseIdentity {
             checkpoint,
             descendant_checkpoints,
             catalog,
-            resume_state: pipeline_hitl_resume_state(
-                &self.node_name,
-                &self.definition_digest,
-                graph_action,
-                value,
-            ),
+            resume_state,
         })
     }
 }
@@ -1178,8 +1209,8 @@ pub(crate) fn pipeline_pause_identity(
     // sees a graph interrupt; the binding below applies the same rule, so the
     // event this reads is byte-for-byte the one the browser was shown.
     projected.branch.clear();
-    let binding = pipeline_hitl_event_binding(&projected, &event.author, &checkpoint_thread_id)
-        .map_err(|_| PipelinePauseError::Corrupt)?;
+    let binding = ChildPauseBinding::of(&projected, &event.author, &checkpoint_thread_id)
+        .ok_or(PipelinePauseError::Corrupt)?;
     Ok(Some(PipelinePauseIdentity {
         interrupt_id: binding.interrupt_id().to_owned(),
         tool_name: event.author.clone(),
@@ -1187,12 +1218,7 @@ pub(crate) fn pipeline_pause_identity(
         parent_call_id,
         checkpoint_thread_id,
         node_name: binding.node_name().to_owned(),
-        definition_digest: binding.definition_digest().to_owned(),
-        available_actions: ["approve", "reject", "edit"]
-            .into_iter()
-            .filter(|action| binding.allows(action))
-            .map(ToOwned::to_owned)
-            .collect(),
+        available_actions: binding.available_actions(),
         nested_checkpoints: binding
             .nested_checkpoints()
             .iter()
@@ -1204,8 +1230,71 @@ pub(crate) fn pipeline_pause_identity(
                 )
             })
             .collect(),
+        decision: binding.into_decision(),
         pending,
     }))
+}
+
+/// The pause a child pipeline's graph raised for a person: its own `hitl`
+/// node, or the approval of one call.
+enum ChildPauseBinding {
+    Gate(Box<PipelineHitlEventBinding>),
+    Tool(Box<PipelineToolHitlEventBinding>),
+}
+
+impl ChildPauseBinding {
+    fn of(event: &Event, name: &str, thread_id: &str) -> Option<Self> {
+        pipeline_hitl_event_binding(event, name, thread_id)
+            .map(|binding| Self::Gate(Box::new(binding)))
+            .or_else(|_| {
+                pipeline_tool_event_binding(event, name, thread_id)
+                    .map(|binding| Self::Tool(Box::new(binding)))
+            })
+            .ok()
+    }
+
+    fn interrupt_id(&self) -> &str {
+        match self {
+            Self::Gate(binding) => binding.interrupt_id(),
+            Self::Tool(binding) => binding.interrupt_id(),
+        }
+    }
+
+    fn node_name(&self) -> &str {
+        match self {
+            Self::Gate(binding) => binding.node_name(),
+            Self::Tool(binding) => binding.node_name(),
+        }
+    }
+
+    fn nested_checkpoints(&self) -> &[NestedPipelineCheckpoint] {
+        match self {
+            Self::Gate(binding) => binding.nested_checkpoints(),
+            Self::Tool(binding) => binding.nested_checkpoints(),
+        }
+    }
+
+    fn available_actions(&self) -> Vec<String> {
+        match self {
+            Self::Gate(binding) => ["approve", "reject", "edit"]
+                .into_iter()
+                .filter(|action| binding.allows(action))
+                .map(ToOwned::to_owned)
+                .collect(),
+            Self::Tool(_) => ["approve", "reject", "block_with_comment"]
+                .map(ToOwned::to_owned)
+                .to_vec(),
+        }
+    }
+
+    fn into_decision(self) -> PipelinePauseDecision {
+        match self {
+            Self::Gate(binding) => PipelinePauseDecision::Gate {
+                definition_digest: binding.definition_digest().to_owned(),
+            },
+            Self::Tool(binding) => PipelinePauseDecision::Tool(binding),
+        }
+    }
 }
 
 enum DrainChildOutcome {
@@ -3205,10 +3294,11 @@ impl ApplicationPipelineTool {
         } else {
             None
         };
-        // #990 review 3: the ONLY pause kind this parent resumes is the child's
-        // own `hitl` node. Admission refuses a child that could raise any
-        // other kind (sensitive-tool approval, a clarifying question, an MCP
-        // authorization challenge), so reaching this arm with one means the
+        // #990 review 3: this parent resumes the child's own `hitl` node and,
+        // under the discovery floor, the approval of one call. Admission
+        // refuses a child that could raise any other kind (a clarifying
+        // question, an MCP authorization challenge, and a sensitive-tool
+        // approval without the floor), so reaching this arm with one means the
         // admission and the runtime disagree — fail closed and say which kind
         // arrived rather than show an unanswerable card.
         // Bound against the event AS THE BROWSER WILL SEE IT: the projector
@@ -3233,7 +3323,7 @@ impl ApplicationPipelineTool {
         let binding = if application_pause || static_pause {
             None
         } else {
-            let Ok(binding) = pipeline_hitl_event_binding(&projected, &self.name, thread_id) else {
+            let Some(binding) = ChildPauseBinding::of(&projected, &self.name, thread_id) else {
                 let kind = terminal
                     .and_then(|data| data.get("guardrail_type"))
                     .and_then(Value::as_str)

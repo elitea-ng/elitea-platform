@@ -3,6 +3,8 @@
 //!   zero fabricated IDs, and 0-hop direct answer fast path.
 //! - Stage 1 capability index (`<= 64` items & `<= 16 KiB` inline, else
 //!   `search_only_mode: true` via [`SearchCapabilitiesTool`]).
+//!   In the discovery modes after `legacy` Main's rendered list takes its place
+//!   and decides which tools are sent (`orchestrator_list`, ADR-0080).
 //! - Stage 2 [`DescribeCapabilityTool`] wrapping specs in
 //!   `<capability_spec trust="...">` XML boundaries.
 //! - Stage 3 zero-dialog [`LaunchCapabilityTool`] gated by PostgreSQL
@@ -17,7 +19,7 @@
 use std::collections::BTreeSet;
 use std::fmt;
 use std::fmt::Write as _;
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -41,8 +43,8 @@ use elitea_object_ids::{
 };
 use elitea_platform_rpc::Bearer;
 use elitea_platform_rpc::internal_tools::{
-    AdmitDelegatedLaunchRequest, AdmitDelegatedLaunchResponse, DescribeCapabilityRequest,
-    InternalToolClient, SearchCapabilitiesRequest, ToolCallError,
+    AdmitDelegatedLaunchRequest, AdmitDelegatedLaunchResponse, CapabilityEntry,
+    DescribeCapabilityRequest, InternalToolClient, SearchCapabilitiesRequest, ToolCallError,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -57,6 +59,10 @@ use super::application_tools::{
     nested_application_interrupt_ids, nested_interrupt_result, with_orchestrator_launch_scope,
 };
 use super::events::ApplicationToolPresentationCatalog;
+use super::orchestrator_list::{
+    CallLimit, CapabilityList, GOVERNED_PREAMBLE, LIMIT_REACHED, MAX_GOVERNED_SEARCH_ROWS,
+    ShownVersions,
+};
 use super::pipeline::saved_child_scope_provider::{
     OrchestratorLaunchScopeParams, RegisteredSavedChildScopeProvider, SavedChildHttpOwner,
     SavedChildPurpose, orchestrator_launch_durable_thread,
@@ -94,7 +100,7 @@ pub(crate) const DEFAULT_BUDGET_TTL_MILLIS: i64 = 30 * 60 * 1000;
 const SKILL_KIND: &str = "skill";
 /// What the capability tools say about skills, which they do not cover
 /// (ADR-0050 amendment 3, decisions 5 and 6).
-const SKILLS_ELSEWHERE_NOTE: &str = "Skills are not covered by this tool, so this is not an answer about any skill. Call list_skills with the skill's name or a few words of the request, then load_skill.";
+pub(crate) const SKILLS_ELSEWHERE_NOTE: &str = "Skills are not covered by this tool, so this is not an answer about any skill. Call list_skills with the skill's name or a few words of the request, then load_skill.";
 
 /// Immutable system preamble placed BEFORE user/conversation instructions.
 pub(crate) const ORCHESTRATOR_PREAMBLE: &str = "\
@@ -157,6 +163,11 @@ pub(crate) struct OrchestratorConfig {
     pub(crate) search_only_mode: bool,
     pub(crate) total_capabilities: u32,
     pub(crate) max_delegation_depth: u32,
+    /// Everything this turn starts asks the person before a call that is not
+    /// a declared read (ADR-0080).
+    pub(crate) discovery_floor: bool,
+    /// Main's rendered list in the modes after `legacy`; `None` is `legacy`.
+    pub(crate) capability_list: Option<CapabilityList>,
 }
 
 impl OrchestratorConfig {
@@ -168,6 +179,8 @@ impl OrchestratorConfig {
                 search_only_mode: false,
                 total_capabilities: 0,
                 max_delegation_depth: 1,
+                discovery_floor: false,
+                capability_list: None,
             });
         }
         if proto.capability_index_json.len() > MAX_STAGE1_INDEX_BYTES {
@@ -195,6 +208,12 @@ impl OrchestratorConfig {
             search_only_mode: proto.search_only_mode,
             total_capabilities: proto.total_capabilities,
             max_delegation_depth: max_depth,
+            discovery_floor: proto.discovery_floor(),
+            capability_list: proto
+                .capability_list
+                .as_ref()
+                .map(CapabilityList::from_proto)
+                .transpose()?,
         })
     }
 }
@@ -212,6 +231,9 @@ pub(crate) struct RootBudgetTracker {
     used_tokens: AtomicU64,
     used_cost_micros: AtomicU64,
     spawned_children: AtomicU32,
+    /// Set in the discovery modes after `legacy`: a refusal says that a limit
+    /// is reached, and the answer that passed a limit is kept.
+    explains_limits: AtomicBool,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -239,6 +261,7 @@ impl RootBudgetTracker {
             used_tokens: AtomicU64::new(0),
             used_cost_micros: AtomicU64::new(0),
             spawned_children: AtomicU32::new(0),
+            explains_limits: AtomicBool::new(false),
         }
     }
 
@@ -255,6 +278,7 @@ impl RootBudgetTracker {
             used_tokens: AtomicU64::new(0),
             used_cost_micros: AtomicU64::new(0),
             spawned_children: AtomicU32::new(0),
+            explains_limits: AtomicBool::new(false),
         }
     }
 
@@ -266,6 +290,26 @@ impl RootBudgetTracker {
     #[must_use]
     pub(crate) const fn max_delegation_depth(&self) -> u32 {
         self.max_delegation_depth
+    }
+
+    fn explain_limits(&self) {
+        self.explains_limits.store(true, Ordering::Release);
+    }
+
+    fn limits_explained(&self) -> bool {
+        self.explains_limits.load(Ordering::Acquire)
+    }
+
+    /// The text the model reads for `error`.
+    fn refusal_message(&self, error: BudgetExhaustedError) -> String {
+        if self.limits_explained() {
+            format!(
+                "{LIMIT_REACHED}{}. Answer with what you have.",
+                error.reason
+            )
+        } else {
+            error.reason
+        }
     }
 
     pub(crate) fn check_deadline(&self, now_unix_ms: i64) -> Result<(), BudgetExhaustedError> {
@@ -438,6 +482,9 @@ pub(crate) fn normalize_trust_label(trust: &str) -> &'static str {
 /// Renders the Stage 1 prompt addendum appended after [`ORCHESTRATOR_PREAMBLE`].
 #[must_use]
 pub(crate) fn render_stage1_context(config: &OrchestratorConfig) -> String {
+    if let Some(list) = &config.capability_list {
+        return list.text.clone();
+    }
     if config.search_only_mode {
         return format!(
             "<capability_index mode=\"search_only\" total=\"{}\">\n\
@@ -477,19 +524,24 @@ pub(crate) fn render_stage1_context(config: &OrchestratorConfig) -> String {
     out
 }
 
-/// Combines the immutable [`ORCHESTRATOR_PREAMBLE`], Stage 1 index, and existing instructions.
+/// Combines the immutable [`ORCHESTRATOR_PREAMBLE`] (or [`GOVERNED_PREAMBLE`]), Stage 1 index, and existing instructions.
 #[must_use]
 pub(crate) fn compose_orchestrator_instructions(
     config: &OrchestratorConfig,
     existing_instructions: &str,
 ) -> String {
     let stage1 = render_stage1_context(config);
+    let preamble = if config.capability_list.is_some() {
+        GOVERNED_PREAMBLE
+    } else {
+        ORCHESTRATOR_PREAMBLE
+    };
     let trimmed = existing_instructions.trim();
     if trimmed.is_empty() {
-        format!("{ORCHESTRATOR_PREAMBLE}\n\n{stage1}")
+        format!("{preamble}\n\n{stage1}")
     } else {
         format!(
-            "{ORCHESTRATOR_PREAMBLE}\n\n{stage1}\n\n<conversation_instructions trust=\"untrusted\">\n{}\n</conversation_instructions>",
+            "{preamble}\n\n{stage1}\n\n<conversation_instructions trust=\"untrusted\">\n{}\n</conversation_instructions>",
             escape_xml_text(trimmed)
         )
     }
@@ -679,6 +731,8 @@ pub(crate) struct OrchestratorRuntime {
     pub(crate) budget: Arc<RootBudgetTracker>,
     pub(crate) launcher: Arc<dyn LaunchCapabilityRunner>,
     pub(crate) active_ancestors: Mutex<Vec<ApplicationId>>,
+    /// What a launch of this turn starts runs under the discovery floor.
+    pub(crate) discovery_floor: bool,
 }
 
 impl OrchestratorRuntime {
@@ -690,23 +744,92 @@ impl OrchestratorRuntime {
 
 /// Builds the 3-stage Orchestrator toolset (`search_capabilities`,
 /// `describe_capability`, `launch_capability`).
+#[cfg(test)]
 pub(crate) fn orchestrator_toolset(runtime: Arc<OrchestratorRuntime>) -> Arc<dyn Toolset> {
+    listed_orchestrator_toolset(runtime, None)
+}
+
+/// The toolset of a turn with Main's list: the tools that the list's form asks
+/// for. Without a list, all three.
+pub(crate) fn listed_orchestrator_toolset(
+    runtime: Arc<OrchestratorRuntime>,
+    list: Option<&CapabilityList>,
+) -> Arc<dyn Toolset> {
+    let governed = list.is_some();
+    let toolkits = list.is_none_or(|list| list.toolkits);
+    if governed {
+        runtime.budget.explain_limits();
+    }
+    let shown = Arc::new(ShownVersions::new(list));
+    let tools = vec![
+        Arc::new(SearchCapabilitiesTool {
+            runtime: Arc::clone(&runtime),
+            shown: Arc::clone(&shown),
+            governed,
+            toolkits,
+            calls: CallLimit::new(list.map(|list| list.searches)),
+        }) as Arc<dyn Tool>,
+        Arc::new(DescribeCapabilityTool {
+            runtime: Arc::clone(&runtime),
+            shown: Arc::clone(&shown),
+            governed,
+            toolkits,
+            calls: CallLimit::new(list.map(|list| list.describes)),
+        }) as Arc<dyn Tool>,
+        Arc::new(LaunchCapabilityTool { runtime, shown }) as Arc<dyn Tool>,
+    ];
     Arc::new(BasicToolset::new(
         ORCHESTRATOR_TOOLSET_NAME,
-        vec![
-            Arc::new(SearchCapabilitiesTool {
-                runtime: Arc::clone(&runtime),
-            }) as Arc<dyn Tool>,
-            Arc::new(DescribeCapabilityTool {
-                runtime: Arc::clone(&runtime),
-            }) as Arc<dyn Tool>,
-            Arc::new(LaunchCapabilityTool { runtime }) as Arc<dyn Tool>,
-        ],
+        tools
+            .into_iter()
+            .filter(|tool| list.is_none_or(|list| list.sends(tool.name())))
+            .collect(),
     ))
+}
+
+/// The kinds the search and the description take. Main says whether the mode of
+/// the turn finds toolkits; `legacy` always names them.
+fn capability_kinds(toolkits: bool) -> Value {
+    if toolkits {
+        json!(["agent", "pipeline", "toolkit"])
+    } else {
+        json!(["agent", "pipeline"])
+    }
+}
+
+/// One search row in the modes after `legacy`: what a pick needs, and no empty
+/// field. Main keeps the rows within 2 KiB in this form.
+fn governed_search_row(item: &CapabilityEntry) -> Value {
+    let mut row = json!({
+        "id": item.id,
+        "kind": escape_xml_text(&item.kind),
+        "name": escape_xml_text(&item.name),
+    });
+    if !item.summary.is_empty() {
+        row["summary"] = Value::from(escape_xml_text(&item.summary));
+    }
+    if normalize_trust_label(&item.trust) == "untrusted" {
+        row["trust"] = Value::from("untrusted");
+    }
+    row
 }
 
 struct SearchCapabilitiesTool {
     runtime: Arc<OrchestratorRuntime>,
+    shown: Arc<ShownVersions>,
+    governed: bool,
+    toolkits: bool,
+    calls: CallLimit,
+}
+
+impl SearchCapabilitiesTool {
+    const fn max_rows(&self) -> u32 {
+        if self.governed {
+            MAX_GOVERNED_SEARCH_ROWS
+        } else {
+            MAX_SEARCH_LIMIT
+        }
+    }
 }
 
 #[async_trait]
@@ -716,7 +839,13 @@ impl Tool for SearchCapabilitiesTool {
     }
 
     fn description(&self) -> &'static str {
-        "Search actor-visible project agents, pipelines, and toolkits (Stage 1 overflow). Skills are not here: use list_skills."
+        if self.governed && self.toolkits {
+            "Find the project's agents, pipelines and toolkits by the words of a need. Names and descriptions can be in any language: search with the request's own words and, if nothing fits, in the language of the names in the list. Skills are not here: use list_skills."
+        } else if self.governed {
+            "Find the project's agents and pipelines by the words of a need. Names and descriptions can be in any language: search with the request's own words and, if nothing fits, in the language of the names in the list. Skills are not here: use list_skills."
+        } else {
+            "Search actor-visible project agents, pipelines, and toolkits (Stage 1 overflow). Skills are not here: use list_skills."
+        }
     }
 
     fn is_read_only(&self) -> bool {
@@ -728,9 +857,9 @@ impl Tool for SearchCapabilitiesTool {
             "type": "object",
             "properties": {
                 "query": { "type": "string", "maxLength": 256 },
-                "kinds": { "type": "array", "items": { "type": "string", "enum": ["agent", "pipeline", "toolkit"] } },
+                "kinds": { "type": "array", "items": { "type": "string", "enum": capability_kinds(self.toolkits) } },
                 "tags": { "type": "array", "items": { "type": "string" } },
-                "limit": { "type": "integer", "minimum": 1, "maximum": MAX_SEARCH_LIMIT }
+                "limit": { "type": "integer", "minimum": 1, "maximum": self.max_rows() }
             },
             "additionalProperties": false
         }))
@@ -757,8 +886,11 @@ impl Tool for SearchCapabilitiesTool {
             .get("limit")
             .and_then(Value::as_u64)
             .and_then(|v| u32::try_from(v).ok())
-            .unwrap_or(MAX_SEARCH_LIMIT)
-            .clamp(1, MAX_SEARCH_LIMIT);
+            .unwrap_or(self.max_rows())
+            .clamp(1, self.max_rows());
+        if let Err(refusal) = self.calls.take(self.name()) {
+            return Ok(refusal);
+        }
 
         let bearer = self.runtime.bearer()?;
         let resp = self
@@ -787,6 +919,10 @@ impl Tool for SearchCapabilitiesTool {
             .items
             .iter()
             .map(|item| {
+                self.shown.show(&item.id, &item.version_id);
+                if self.governed {
+                    return governed_search_row(item);
+                }
                 json!({
                     "id": item.id,
                     "version_id": item.version_id,
@@ -802,12 +938,17 @@ impl Tool for SearchCapabilitiesTool {
             "items": items,
             "total_matching": resp.total_matching,
         });
+        let mut note = escape_xml_text(&resp.note);
         // An empty answer here says nothing about skills (#4067): the model
         // read it as "no such skill" and told the person so.
-        if (asks_for_skills || resp.items.is_empty())
-            && let Some(object) = answer.as_object_mut()
-        {
-            object.insert("note".to_owned(), Value::from(SKILLS_ELSEWHERE_NOTE));
+        if asks_for_skills || resp.items.is_empty() {
+            if !note.is_empty() {
+                note.push(' ');
+            }
+            note.push_str(SKILLS_ELSEWHERE_NOTE);
+        }
+        if !note.is_empty() {
+            answer["note"] = Value::from(note);
         }
         Ok(answer)
     }
@@ -815,6 +956,10 @@ impl Tool for SearchCapabilitiesTool {
 
 struct DescribeCapabilityTool {
     runtime: Arc<OrchestratorRuntime>,
+    shown: Arc<ShownVersions>,
+    governed: bool,
+    toolkits: bool,
+    calls: CallLimit,
 }
 
 #[async_trait]
@@ -824,7 +969,13 @@ impl Tool for DescribeCapabilityTool {
     }
 
     fn description(&self) -> &'static str {
-        "Inspect Stage 2 bounded capability metadata (schema/tools/instructions summary) before launching."
+        if self.governed && self.toolkits {
+            "Read what one agent or pipeline does, its inputs and its toolkits, or which tools one toolkit has."
+        } else if self.governed {
+            "Read what one agent or pipeline does, its inputs and its toolkits."
+        } else {
+            "Inspect Stage 2 bounded capability metadata (schema/tools/instructions summary) before launching."
+        }
     }
 
     fn is_read_only(&self) -> bool {
@@ -835,7 +986,7 @@ impl Tool for DescribeCapabilityTool {
         Some(json!({
             "type": "object",
             "properties": {
-                "kind": { "type": "string", "enum": ["agent", "pipeline", "toolkit"] },
+                "kind": { "type": "string", "enum": capability_kinds(self.toolkits) },
                 "id": { "type": "string", "description": "The GUID of the capability." },
                 "version_id": { "type": "string", "description": "The GUID of a version; leave out for the latest." }
             },
@@ -874,6 +1025,9 @@ impl Tool for DescribeCapabilityTool {
                 AdkError::tool("describe_capability needs version_id as a GUID when it is given")
             })?,
         };
+        if let Err(refusal) = self.calls.take(self.name()) {
+            return Ok(refusal);
+        }
 
         let bearer = self.runtime.bearer()?;
         let resp = self
@@ -899,6 +1053,7 @@ impl Tool for DescribeCapabilityTool {
             trust = %resp.trust,
             truncated = resp.truncated,
         );
+        self.shown.show(&resp.id, &resp.version_id);
         Ok(Value::String(format_stage2_capability_spec(
             &resp.id,
             &resp.version_id,
@@ -913,6 +1068,7 @@ impl Tool for DescribeCapabilityTool {
 
 struct LaunchCapabilityTool {
     runtime: Arc<OrchestratorRuntime>,
+    shown: Arc<ShownVersions>,
 }
 
 #[async_trait]
@@ -949,7 +1105,8 @@ impl Tool for LaunchCapabilityTool {
         context: Arc<dyn ToolContext>,
         arguments: Value,
     ) -> adk_rust::Result<Value> {
-        let args = parse_launch_args(&arguments)?;
+        let mut args = parse_launch_args(&arguments)?;
+        args.shown_version_id = self.shown.of(args.id);
         execute_launch_tool(&self.runtime, Some(context), args, arguments).await
     }
 }
@@ -968,6 +1125,9 @@ pub(crate) struct LaunchToolArgs {
     id: ApplicationId,
     /// `None` asks for the latest version.
     pub(crate) version_id: Option<ApplicationVersionId>,
+    /// The version the model was shown ([`ShownVersions`]), sent when the model
+    /// names none.
+    shown_version_id: Option<ApplicationVersionId>,
     task: String,
     inputs: Value,
 }
@@ -1043,6 +1203,7 @@ pub(crate) fn parse_launch_args(arguments: &Value) -> adk_rust::Result<LaunchToo
         kind,
         id,
         version_id,
+        shown_version_id: None,
         task,
         inputs,
     })
@@ -1108,7 +1269,7 @@ async fn resolve_launch_request(
         parent_generation: runtime.parent_generation,
         kind: args.kind.clone(),
         id: args.id,
-        version_id: args.version_id,
+        version_id: args.version_id.or(args.shown_version_id),
         active_ancestor_ids,
         current_depth: runtime.delegation_scope.depth(),
         claim_id: runtime.claim_id.clone(),
@@ -1118,6 +1279,7 @@ async fn resolve_launch_request(
         batch_event_id: batch_event_id.to_owned(),
         ordinal: ordinal_u32,
         arguments_sha256: arguments_sha256.to_owned(),
+        discovery_floor: runtime.discovery_floor,
     };
     Ok((req, call_lineage))
 }
@@ -1151,7 +1313,7 @@ async fn execute_launch_tool(
         return Ok(json!({
             "admitted": false,
             "refusal_code": budget_err.code,
-            "refusal_message": budget_err.reason,
+            "refusal_message": runtime.budget.refusal_message(budget_err),
         }));
     }
     let reserved_spawn = !is_resume_replay;
@@ -1517,6 +1679,19 @@ pub(super) fn finalize_launch_outcome(
     } = &outcome
         && let Err(budget_err) = runtime.budget.record_usage(*tokens_used, *cost_micros)
     {
+        if runtime.budget.limits_explained() {
+            // The work is done and paid for: the model gets the answer, and
+            // the next start is refused.
+            let mut answer =
+                serde_json::to_value(&outcome).unwrap_or_else(|_| json!({"status": "completed"}));
+            if let Some(object) = answer.as_object_mut() {
+                object.insert(
+                    "note".to_owned(),
+                    Value::from(runtime.budget.refusal_message(budget_err)),
+                );
+            }
+            return Ok(answer);
+        }
         return Ok(json!({
             "admitted": true,
             "status": "budget_exceeded",
@@ -1830,6 +2005,8 @@ pub(super) struct LaunchMaterializationDeps {
     pub(super) elitea_context: Arc<crate::transport::runtime_context::ClaimScopedEliteaContext>,
     pub(super) fallback_profile: super::assembly::OrdinaryNoToolProfile,
     pub(super) model_facade: Arc<crate::transport::model_facade::ModelFacade>,
+    /// The policy of what a launch starts
+    /// ([`ToolAdmissionPolicy::for_started_run`]).
     pub(super) policy: Arc<ToolAdmissionPolicy>,
     pub(super) mcp_connector: Arc<dyn McpConnector>,
     pub(super) mcp_tokens: Map<String, Value>,
@@ -2689,6 +2866,7 @@ impl RuntimeLaunchResumePreparer {
                     batch_event_id: batch_event_id.to_owned(),
                     ordinal: ordinal_u32,
                     arguments_sha256: args_sha256.to_owned(),
+                    discovery_floor: self.deps.policy.discovery_floor(),
                 },
             )
             .await

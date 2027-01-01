@@ -233,6 +233,10 @@ message CapabilityIndexEntryV1 {
 message SearchCapabilitiesResponseV1 {
   repeated CapabilityIndexEntryV1 items = 1;
   uint32 total_matching = 2;
+  // A sentence of elitea-main for the model, for example what the project has
+  // when nothing was found (ADR-0080). It can hold names, so the worker escapes
+  // it. Empty in the mode `legacy`; a worker that does not know it leaves it out.
+  string note = 16;
   reserved 3 to 15;
 }
 
@@ -279,6 +283,11 @@ message AdmitDelegatedLaunchRequestV1 {
   string batch_event_id = 24;
   uint32 ordinal = 25;
   string arguments_sha256 = 26;
+  // The worker runs the launch under the discovery floor of its Orchestrator
+  // configuration (OrchestratorConfigV1.discovery_floor). Sent only for a turn
+  // that has the floor. Where the floor applies, Main refuses a launch without
+  // it.
+  optional bool discovery_floor_supported = 27;
   reserved 9 to 15;
   reserved 1, 5, 6, 7;
 }

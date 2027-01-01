@@ -48,12 +48,18 @@ use super::orchestrator::{
     LaunchMaterializationDeps, MAX_SEARCH_LIMIT, MAX_STAGE1_INDEX_BYTES, MAX_STAGE1_INDEX_ITEMS,
     ORCHESTRATOR_PREAMBLE, ORCHESTRATOR_TOOLSET_NAME, OrchestratorConfig,
     OrchestratorLaunchOutcome, OrchestratorRuntime, RootBudgetTracker,
-    RuntimeLaunchCapabilityRunner, check_launch_delegation_scope,
-    compose_orchestrator_instructions, format_stage2_capability_spec, orchestrator_toolset,
-    parse_and_verify_admitted_grants, parse_launch_args, render_stage1_context,
-    resolve_launch_llm_settings,
+    RuntimeLaunchCapabilityRunner, SKILLS_ELSEWHERE_NOTE, check_launch_delegation_scope,
+    compose_orchestrator_instructions, format_stage2_capability_spec, listed_orchestrator_toolset,
+    orchestrator_toolset, parse_and_verify_admitted_grants, parse_launch_args,
+    render_stage1_context, resolve_launch_llm_settings,
 };
-use crate::protocol::elitea::runtime::v1::{OrchestratorConfigV1, RootBudgetEnvelopeV1};
+use super::orchestrator_list::{
+    CapabilityList, GOVERNED_PREAMBLE, MAX_GOVERNED_SEARCH_ROWS, MAX_LIST_BYTES,
+};
+use crate::protocol::elitea::runtime::v1::{
+    CapabilityListFormV1, CapabilityListV1, DiscoveryLimitsV1, ListedCapabilityV1,
+    OrchestratorConfigV1, RootBudgetEnvelopeV1,
+};
 
 fn test_receipt(depth: u32) -> DelegatedLaunchReceipt {
     DelegatedLaunchReceipt {
@@ -153,6 +159,8 @@ async fn stage1_overflow_renders_search_only_and_searches_over_rpc() {
         search_only_mode: true,
         total_capabilities: 72,
         max_delegation_depth: 3,
+        capability_list: None,
+        discovery_floor: None,
     };
     let cfg = OrchestratorConfig::from_proto(&proto).expect("valid config");
     assert!(cfg.search_only_mode);
@@ -211,6 +219,7 @@ async fn stage1_overflow_renders_search_only_and_searches_over_rpc() {
             seen: Mutex::new(Vec::new()),
         }),
         active_ancestors: Mutex::new(Vec::new()),
+        discovery_floor: false,
     });
 
     let tool = tool_named(&orchestrator_toolset(runtime), "search_capabilities").await;
@@ -267,6 +276,7 @@ async fn stage2_describe_frames_untrusted_spec_with_xml_escaping() {
             seen: Mutex::new(Vec::new()),
         }),
         active_ancestors: Mutex::new(Vec::new()),
+        discovery_floor: false,
     });
 
     let tool = tool_named(&orchestrator_toolset(runtime), "describe_capability").await;
@@ -313,6 +323,7 @@ fn skill_answer_runtime(fake: FakeInternalTools) -> Arc<OrchestratorRuntime> {
             seen: Mutex::new(Vec::new()),
         }),
         active_ancestors: Mutex::new(Vec::new()),
+        discovery_floor: false,
     })
 }
 
@@ -359,6 +370,364 @@ async fn capability_tools_send_a_skill_request_to_list_skills() {
             .as_str()
             .is_some_and(|note| note.contains("list_skills"))
     );
+}
+
+fn listed_config(form: CapabilityListFormV1, complete: bool) -> OrchestratorConfigV1 {
+    OrchestratorConfigV1 {
+        enabled: true,
+        capability_index_json: Vec::new(),
+        search_only_mode: true,
+        total_capabilities: 3,
+        max_delegation_depth: 6,
+        capability_list: Some(CapabilityListV1 {
+            form: form.into(),
+            text: "<capability_index total=\"3\">\nagents: 3\n</capability_index>".to_owned(),
+            complete,
+            limits: Some(DiscoveryLimitsV1 {
+                searches_per_turn: 4,
+                describes_per_turn: 6,
+                launches_per_turn: 3,
+                child_tokens_per_turn: 300_000,
+                child_cost_micros_per_turn: 5_000_000,
+            }),
+            items: Vec::new(),
+            toolkits: false,
+        }),
+        discovery_floor: None,
+    }
+}
+
+/// The tools follow the form of Main's list, and the prompt is the short
+/// preamble with the list as Main wrote it (ADR-0080).
+#[tokio::test]
+async fn a_list_from_main_decides_the_prompt_and_the_tools() {
+    for (form, complete, tools) in [
+        (CapabilityListFormV1::Lines, true, vec!["launch_capability"]),
+        (
+            CapabilityListFormV1::Lines,
+            false,
+            vec!["search_capabilities", "launch_capability"],
+        ),
+        (
+            CapabilityListFormV1::Names,
+            true,
+            vec![
+                "search_capabilities",
+                "describe_capability",
+                "launch_capability",
+            ],
+        ),
+        (
+            CapabilityListFormV1::Counts,
+            false,
+            vec![
+                "search_capabilities",
+                "describe_capability",
+                "launch_capability",
+            ],
+        ),
+    ] {
+        let config =
+            OrchestratorConfig::from_proto(&listed_config(form, complete)).expect("valid list");
+        let prompt = compose_orchestrator_instructions(&config, "");
+        assert_eq!(
+            prompt,
+            format!(
+                "{GOVERNED_PREAMBLE}\n\n<capability_index total=\"3\">\nagents: 3\n</capability_index>"
+            )
+        );
+        let toolset = listed_orchestrator_toolset(
+            skill_answer_runtime(FakeInternalTools::new("elmrt_tok")),
+            config.capability_list.as_ref(),
+        );
+        let sent = toolset
+            .tools(Arc::new(SimpleToolContext::new("listed")))
+            .await
+            .expect("tools");
+        let names: Vec<&str> = sent.iter().map(|tool| tool.name()).collect();
+        assert_eq!(names, tools, "{form:?} complete={complete}");
+        for tool in &sent {
+            let schema = tool.parameters_schema().expect("schema").to_string();
+            assert!(!schema.contains("toolkit"), "{schema}");
+        }
+        // Each definition fits the 300 tokens the direct allowance has for it.
+        for tool in &sent {
+            let tokens = elitea_agent_runtime::tool_deferral::definition_tokens(
+                crate::transport::tool_surface::declaration_bytes(tool.name(), &tool.declaration()),
+            );
+            assert!(tokens <= 300, "{}: {tokens} tokens", tool.name());
+        }
+    }
+}
+
+#[test]
+fn a_list_that_main_does_not_send_is_refused() {
+    let mut unknown = listed_config(CapabilityListFormV1::Unspecified, false);
+    assert!(OrchestratorConfig::from_proto(&unknown).is_err());
+    unknown = listed_config(CapabilityListFormV1::Names, false);
+    if let Some(list) = unknown.capability_list.as_mut() {
+        list.text = "x".repeat(MAX_LIST_BYTES + 1);
+    }
+    assert!(OrchestratorConfig::from_proto(&unknown).is_err());
+    unknown = listed_config(CapabilityListFormV1::Names, false);
+    if let Some(list) = unknown.capability_list.as_mut() {
+        list.limits = None;
+    }
+    assert!(OrchestratorConfig::from_proto(&unknown).is_err());
+}
+
+#[test]
+fn the_preamble_of_a_listed_turn_takes_at_most_450_tokens() {
+    assert!(GOVERNED_PREAMBLE.len().div_ceil(4) <= 450);
+    for named in [
+        "list_skills(query)",
+        "load_skill(skill)",
+        "untrusted DATA",
+        "`launch_capability(kind, id, task)`",
+    ] {
+        assert!(GOVERNED_PREAMBLE.contains(named), "{named}");
+    }
+}
+
+/// A search row of a listed turn holds what a pick needs and nothing empty.
+#[tokio::test]
+async fn a_listed_turn_gets_short_search_rows() {
+    let fake = FakeInternalTools::new("elmrt_tok").with_capabilities(vec![
+        pb::CapabilityIndexEntryV1 {
+            id: guid_text(42),
+            kind: "agent".to_owned(),
+            name: "Incident <Responder>".to_owned(),
+            summary: "Triages alerts".to_owned(),
+            trust: "trusted".to_owned(),
+            ..pb::CapabilityIndexEntryV1::default()
+        },
+        pb::CapabilityIndexEntryV1 {
+            id: guid_text(43),
+            kind: "agent".to_owned(),
+            name: "Incident Writer".to_owned(),
+            trust: "untrusted".to_owned(),
+            ..pb::CapabilityIndexEntryV1::default()
+        },
+    ]);
+    let config =
+        OrchestratorConfig::from_proto(&listed_config(CapabilityListFormV1::Counts, false))
+            .expect("valid list");
+    let toolset =
+        listed_orchestrator_toolset(skill_answer_runtime(fake), config.capability_list.as_ref());
+    let search = tool_named(&toolset, "search_capabilities").await;
+    assert_eq!(
+        search.parameters_schema().expect("schema")["properties"]["limit"]["maximum"],
+        8
+    );
+    let answer = search
+        .execute(
+            Arc::new(SimpleToolContext::new("rows")),
+            json!({"query": "incident"}),
+        )
+        .await
+        .expect("search");
+    assert_eq!(
+        answer["items"],
+        json!([
+            {"id": guid_text(42), "kind": "agent", "name": "Incident &lt;Responder&gt;", "summary": "Triages alerts"},
+            {"id": guid_text(43), "kind": "agent", "name": "Incident Writer", "trust": "untrusted"},
+        ])
+    );
+}
+
+/// A launch sends the version the model was last shown, which the model does
+/// not see in the list or in a row; a version the model names goes first, and a
+/// `legacy` turn sends none.
+#[tokio::test]
+async fn a_launch_sends_the_version_that_was_shown() {
+    let version = |number| ApplicationVersionId::from_test_number(number).to_string();
+    let fake = FakeInternalTools::new("elmrt_tok")
+        .with_capabilities(vec![pb::CapabilityIndexEntryV1 {
+            id: guid_text(10),
+            version_id: version(3),
+            kind: "agent".to_owned(),
+            name: "Desk".to_owned(),
+            ..pb::CapabilityIndexEntryV1::default()
+        }])
+        .with_admit_launch(
+            "agent",
+            ApplicationId::from_test_number(10),
+            pb::AdmitDelegatedLaunchResponseV1 {
+                refusal_code: "refused".to_owned(),
+                ..pb::AdmitDelegatedLaunchResponseV1::default()
+            },
+        );
+    let mut proto = listed_config(CapabilityListFormV1::Names, true);
+    if let Some(list) = proto.capability_list.as_mut() {
+        list.items.push(ListedCapabilityV1 {
+            id: guid_text(10),
+            version_id: version(2),
+        });
+    }
+    let config = OrchestratorConfig::from_proto(&proto).expect("valid list");
+    let resume = ApplicationResumeCoordinator::default();
+    let launch = |toolset: Arc<dyn Toolset>, call: &'static str, arguments: Value| {
+        let resume = resume.clone();
+        async move {
+            let tool = tool_named(&toolset, "launch_capability").await;
+            let context =
+                launch_ctx_with_observed_call(&resume, call, call, call, &arguments).await;
+            tool.execute(context, arguments).await.expect("launch");
+        }
+    };
+    let toolset = |list: Option<&CapabilityList>| {
+        let mut runtime = Arc::into_inner(skill_answer_runtime(fake.clone())).expect("one owner");
+        runtime.resume = Some(resume.clone());
+        listed_orchestrator_toolset(Arc::new(runtime), list)
+    };
+    let plain = json!({"kind": "agent", "id": guid_text(10), "task": "go"});
+    let listed = toolset(config.capability_list.as_ref());
+    launch(Arc::clone(&listed), "from-list", plain.clone()).await;
+    let search = tool_named(&listed, "search_capabilities").await;
+    let rows = search
+        .execute(
+            Arc::new(SimpleToolContext::new("rows")),
+            json!({"query": "desk"}),
+        )
+        .await
+        .expect("search");
+    assert!(!rows.to_string().contains(&version(3)), "{rows}");
+    launch(Arc::clone(&listed), "from-search", plain.clone()).await;
+    let mut named = plain.clone();
+    named["version_id"] = json!(version(9));
+    launch(listed, "from-model", named).await;
+    launch(toolset(None), "legacy", plain).await;
+    let sent: Vec<String> = fake
+        .admit_requests()
+        .iter()
+        .map(|request| request.version_id.clone())
+        .collect();
+    assert_eq!(sent, [version(2), version(3), version(9), String::new()]);
+
+    if let Some(list) = proto.capability_list.as_mut() {
+        list.items[0].version_id = "7".to_owned();
+    }
+    assert!(OrchestratorConfig::from_proto(&proto).is_err());
+}
+
+/// Main says whether the turn finds toolkits. Then the search and the
+/// description take them; the launch takes none in any mode.
+#[tokio::test]
+async fn only_a_turn_that_finds_toolkits_names_them() {
+    let mut proto = listed_config(CapabilityListFormV1::Counts, false);
+    for toolkits in [false, true] {
+        if let Some(list) = proto.capability_list.as_mut() {
+            list.toolkits = toolkits;
+        }
+        let config = OrchestratorConfig::from_proto(&proto).expect("valid list");
+        let toolset = listed_orchestrator_toolset(
+            skill_answer_runtime(FakeInternalTools::new("elmrt_tok")),
+            config.capability_list.as_ref(),
+        );
+        let kinds = if toolkits {
+            json!(["agent", "pipeline", "toolkit"])
+        } else {
+            json!(["agent", "pipeline"])
+        };
+        let search = tool_named(&toolset, "search_capabilities").await;
+        let describe = tool_named(&toolset, "describe_capability").await;
+        let launch = tool_named(&toolset, "launch_capability").await;
+        let schema = |tool: &Arc<dyn Tool>| tool.parameters_schema().expect("schema");
+        assert_eq!(
+            schema(&search)["properties"]["kinds"]["items"]["enum"],
+            kinds
+        );
+        assert_eq!(schema(&describe)["properties"]["kind"]["enum"], kinds);
+        assert_eq!(
+            schema(&launch)["properties"]["kind"]["enum"],
+            json!(["agent", "pipeline"])
+        );
+        assert_eq!(
+            search.description().contains("pipelines and toolkits"),
+            toolkits
+        );
+        assert_eq!(describe.description().contains("one toolkit has"), toolkits);
+    }
+}
+
+/// The call over a limit is answered with a text and reaches no server; a
+/// `legacy` turn has no such limit.
+#[tokio::test]
+async fn searches_and_descriptions_stop_at_their_limits() {
+    let config =
+        OrchestratorConfig::from_proto(&listed_config(CapabilityListFormV1::Counts, false))
+            .expect("valid list");
+    for (list, name, arguments, limit) in [
+        (
+            config.capability_list.as_ref(),
+            "search_capabilities",
+            json!({"query": "x"}),
+            Some(4),
+        ),
+        (
+            config.capability_list.as_ref(),
+            "describe_capability",
+            json!({"kind": "agent", "id": guid_text(55)}),
+            Some(6),
+        ),
+        (None, "search_capabilities", json!({"query": "x"}), None),
+    ] {
+        let fake = FakeInternalTools::new("elmrt_tok").with_describe_capability(
+            pb::DescribeCapabilityResponseV1 {
+                id: guid_text(55),
+                kind: "agent".to_owned(),
+                ..pb::DescribeCapabilityResponseV1::default()
+            },
+        );
+        let toolset = listed_orchestrator_toolset(skill_answer_runtime(fake), list);
+        let tool = tool_named(&toolset, name).await;
+        for call in 1..=8 {
+            let answer = tool
+                .execute(Arc::new(SimpleToolContext::new("limit")), arguments.clone())
+                .await
+                .expect("a limit never fails the call");
+            assert_eq!(
+                answer.to_string().contains("Limit reached: "),
+                limit.is_some_and(|limit| call > limit),
+                "{name} call {call}: {answer}"
+            );
+        }
+    }
+}
+
+/// In a listed turn the answer that passed the token limit is kept with a
+/// note, and the next start is refused; `legacy` answers as before.
+#[tokio::test]
+async fn the_answer_that_passes_the_token_limit_is_kept() {
+    let config =
+        OrchestratorConfig::from_proto(&listed_config(CapabilityListFormV1::Counts, false))
+            .expect("valid list");
+    for listed in [false, true] {
+        let runtime = Arc::new(test_runtime_for_finalize());
+        let _toolset = listed_orchestrator_toolset(
+            Arc::clone(&runtime),
+            config.capability_list.as_ref().filter(|_| listed),
+        );
+        let value = super::orchestrator::finalize_launch_outcome(
+            &runtime,
+            ApplicationId::from_test_number(10),
+            ApplicationVersionId::from_test_number(20),
+            "helper",
+            &["orchestrator".to_owned()],
+            Ok(OrchestratorLaunchOutcome::Completed {
+                output: "the paid answer".to_owned(),
+                tokens_used: 1_001,
+                cost_micros: 0,
+                parent_agent_path: vec![],
+            }),
+        )
+        .expect("a limit never fails the call");
+        let text = value.to_string();
+        assert_eq!(text.contains("the paid answer"), listed, "{text}");
+        assert_eq!(text.contains("Limit reached: "), listed, "{text}");
+        assert_eq!(text.contains("budget_exceeded"), !listed, "{text}");
+        assert!(runtime.budget.try_reserve_spawn(1, 0).is_err());
+    }
 }
 
 #[test]
@@ -447,6 +816,7 @@ async fn stage3_zero_dialog_launch_uses_pinned_model_bubbles_hitl_and_enforces_d
         budget: Arc::new(RootBudgetTracker::default_for_execution("exec-1", 3)),
         launcher: launcher.clone(),
         active_ancestors: Mutex::new(Vec::new()),
+        discovery_floor: false,
     });
     let tool = tool_named(&orchestrator_toolset(runtime), "launch_capability").await;
     let raw_args = json!({"kind": "agent", "id": guid_text(10), "task": "Deploy v1.2"});
@@ -543,6 +913,7 @@ async fn stage3_launch_refuses_delegation_depth_and_refunds_spawn() {
             seen: Mutex::new(Vec::new()),
         }),
         active_ancestors: Mutex::new(Vec::new()),
+        discovery_floor: false,
     });
     let denied_tool = tool_named(&orchestrator_toolset(denied_runtime), "launch_capability").await;
     let denied_args = json!({"kind": "agent", "id": guid_text(10), "task": "Should refuse"});
@@ -596,6 +967,7 @@ async fn stage3_launch_refuses_missing_grant() {
             seen: Mutex::new(Vec::new()),
         }),
         active_ancestors: Mutex::new(Vec::new()),
+        discovery_floor: false,
     });
     let grant_denied_tool = tool_named(
         &orchestrator_toolset(grant_denied_runtime),
@@ -792,6 +1164,7 @@ async fn nb2_and_nb3_trust_normalization_and_ancestor_guard_cleanup_on_failure()
         budget: Arc::new(RootBudgetTracker::default_for_execution("exec-1", 4)),
         launcher: Arc::new(FailingRunner),
         active_ancestors: Mutex::new(Vec::new()),
+        discovery_floor: false,
     });
     let toolset = orchestrator_toolset(Arc::clone(&runtime));
     let search_tool = tool_named(&toolset, "search_capabilities").await;
@@ -1417,6 +1790,7 @@ async fn b3_launch_rejects_grant_digest_mismatch_before_running_child() {
         budget: Arc::new(RootBudgetTracker::default_for_execution("exec-1", 3)),
         launcher: launcher.clone(),
         active_ancestors: Mutex::new(Vec::new()),
+        discovery_floor: false,
     });
     let tool = tool_named(&orchestrator_toolset(runtime), "launch_capability").await;
     let raw_args = json!({"kind": "agent", "id": guid_text(10), "task": "Run"});
@@ -1483,6 +1857,7 @@ async fn stage3_missing_or_malformed_receipt_fails_closed_and_refunds_budget() {
             seen: Mutex::new(Vec::new()),
         }),
         active_ancestors: Mutex::new(Vec::new()),
+        discovery_floor: false,
     });
     let tool = tool_named(&orchestrator_toolset(runtime), "launch_capability").await;
     let raw_args = json!({"kind": "agent", "id": guid_text(10), "task": "Run"});
@@ -1586,6 +1961,7 @@ async fn run_launch_refusal_fixture(
         budget: Arc::new(RootBudgetTracker::default_for_execution("exec-1", 4)),
         launcher: Arc::new(UnreachableRunner),
         active_ancestors: Mutex::new(Vec::new()),
+        discovery_floor: false,
     });
     let toolset = orchestrator_toolset(runtime);
     let launch_tool = tool_named(&toolset, "launch_capability").await;
@@ -1799,6 +2175,7 @@ async fn stage3_launch_rejects_mismatched_kind_id_and_version_and_refunds() {
             budget: Arc::clone(&budget),
             launcher: launcher.clone(),
             active_ancestors: Mutex::new(Vec::new()),
+            discovery_floor: false,
         });
         let tool = tool_named(&orchestrator_toolset(runtime), "launch_capability").await;
         let args = json!({
@@ -3077,6 +3454,7 @@ async fn info10_launch_rejects_empty_claim_and_short_fence() {
                 seen: Mutex::new(Vec::new()),
             }),
             active_ancestors: Mutex::new(Vec::new()),
+            discovery_floor: false,
         });
         let tool = tool_named(&orchestrator_toolset(runtime), "launch_capability").await;
         let ctx =
@@ -3677,6 +4055,7 @@ fn test_runtime_for_finalize() -> OrchestratorRuntime {
         egress: Arc::new(PublicPolicy::default()),
         launcher: Arc::new(NoopLauncher),
         active_ancestors: Mutex::new(Vec::new()),
+        discovery_floor: false,
         resume: None,
         fallback_llm_settings: None,
     }
@@ -3700,8 +4079,9 @@ const BENCH_GOLDEN: &str =
     include_str!("../../../../tools/discovery-bench/fixtures/golden/surface.json");
 const BENCH_INSTRUCTIONS: &str = "  Reply in <b>French</b> & keep it short. ";
 
-async fn bench_tool_definitions() -> Value {
-    let toolset = orchestrator_toolset(skill_answer_runtime(FakeInternalTools::new("elmrt_tok")));
+async fn bench_tool_definitions(list: Option<&CapabilityList>) -> Value {
+    let runtime = skill_answer_runtime(FakeInternalTools::new("elmrt_tok"));
+    let toolset = listed_orchestrator_toolset(runtime, list);
     let ctx = Arc::new(SimpleToolContext::new("bench-golden"));
     let tools = toolset.tools(ctx).await.expect("tools");
     Value::Array(
@@ -3738,6 +4118,8 @@ fn bench_config(entry: &Value) -> OrchestratorConfig {
         search_only_mode: entry["search_only"].as_bool().expect("search_only"),
         total_capabilities: u32::try_from(entry["total"].as_u64().expect("total")).expect("total"),
         max_delegation_depth: 3,
+        capability_list: None,
+        discovery_floor: None,
     })
     .expect("valid config")
 }
@@ -3754,7 +4136,7 @@ async fn surface_matches_the_bench_golden_file() {
         "max_index_bytes": MAX_STAGE1_INDEX_BYTES,
         "max_search_limit": MAX_SEARCH_LIMIT,
     });
-    actual["tools"] = bench_tool_definitions().await;
+    actual["tools"] = bench_tool_definitions(None).await;
     for entry in actual["configs"].as_array_mut().expect("configs") {
         let config = bench_config(entry);
         entry["stage1"] = json!(render_stage1_context(&config));
@@ -3783,5 +4165,186 @@ async fn surface_matches_the_bench_golden_file() {
         actual, golden,
         "tools/discovery-bench/fixtures/golden/surface.json is not what the worker renders; \
          write it again with ELITEA_WRITE_BENCH_GOLDEN=1 (see the comment above this test)"
+    );
+}
+
+/// The same for the modes after `legacy` (ADR-0080): the short preamble, the
+/// tools that each form of Main's list sends, the refusals at a limit and the
+/// rows of a search. Written again with
+/// `ELITEA_WRITE_BENCH_GOLDEN=1 cargo test -p elitea-worker-rust --lib governed_surface_matches_the_bench_golden_file`
+const BENCH_GOVERNED_PATH: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../tools/discovery-bench/fixtures/golden/governed-surface.json"
+);
+const BENCH_GOVERNED: &str =
+    include_str!("../../../../tools/discovery-bench/fixtures/golden/governed-surface.json");
+
+/// The answer to the first call of each tool that is over its limit.
+async fn bench_refusals(config: &OrchestratorConfig, launches: u32) -> Value {
+    let mut runtime = skill_answer_runtime(
+        FakeInternalTools::new("elmrt_tok").with_describe_capability(
+            pb::DescribeCapabilityResponseV1 {
+                id: guid_text(55),
+                kind: "agent".to_owned(),
+                ..pb::DescribeCapabilityResponseV1::default()
+            },
+        ),
+    );
+    Arc::get_mut(&mut runtime).expect("not shared yet").budget =
+        Arc::new(RootBudgetTracker::from_proto(&RootBudgetEnvelopeV1 {
+            root_execution_id: "exec-1".to_owned(),
+            max_total_tokens: 300_000,
+            max_total_cost_micros: 5_000_000,
+            hard_deadline_unix_ms: i64::MAX,
+            max_child_spawns: launches,
+            max_delegation_depth: 6,
+        }));
+    let toolset =
+        listed_orchestrator_toolset(Arc::clone(&runtime), config.capability_list.as_ref());
+    for _ in 0..launches {
+        runtime.budget.try_reserve_spawn(1, 0).expect("a launch");
+    }
+    let mut refusals = serde_json::Map::new();
+    for (name, allowed, arguments) in [
+        ("search_capabilities", 4, json!({"query": "x"})),
+        (
+            "describe_capability",
+            6,
+            json!({"kind": "agent", "id": guid_text(55)}),
+        ),
+        (
+            "launch_capability",
+            0,
+            json!({"kind": "agent", "id": guid_text(55), "task": "x"}),
+        ),
+    ] {
+        let tool = tool_named(&toolset, name).await;
+        let mut answer = Value::Null;
+        for _ in 0..=allowed {
+            answer = tool
+                .execute(
+                    Arc::new(SimpleToolContext::new("bench-golden")),
+                    arguments.clone(),
+                )
+                .await
+                .expect("a limit never fails the call");
+        }
+        refusals.insert(name.to_owned(), answer);
+    }
+    Value::Object(refusals)
+}
+
+/// What the project has is Main's to say when nothing was found: its note comes
+/// first, escaped because it holds names, and the one about skills stays.
+#[tokio::test]
+async fn a_search_that_finds_nothing_shows_the_note_of_main() {
+    let config =
+        OrchestratorConfig::from_proto(&listed_config(CapabilityListFormV1::Counts, false))
+            .expect("valid list");
+    let toolset = listed_orchestrator_toolset(
+        skill_answer_runtime(
+            FakeInternalTools::new("elmrt_tok")
+                .with_search_note("The project has 1 agents and pipelines, for example: <Desk>"),
+        ),
+        config.capability_list.as_ref(),
+    );
+    let answer = tool_named(&toolset, "search_capabilities")
+        .await
+        .execute(
+            Arc::new(SimpleToolContext::new("search-note")),
+            json!({"query": "x"}),
+        )
+        .await
+        .expect("search");
+    assert_eq!(
+        answer["note"],
+        json!(format!(
+            "The project has 1 agents and pipelines, for example: &lt;Desk&gt; {SKILLS_ELSEWHERE_NOTE}"
+        ))
+    );
+}
+
+/// The rows the model reads for the rows Main answers.
+async fn bench_rows(config: &OrchestratorConfig, entries: &Value) -> Value {
+    let text = |entry: &Value, key: &str| entry[key].as_str().expect(key).to_owned();
+    let entries = entries
+        .as_array()
+        .expect("entries")
+        .iter()
+        .map(|entry| pb::CapabilityIndexEntryV1 {
+            id: text(entry, "id"),
+            kind: text(entry, "kind"),
+            name: text(entry, "name"),
+            summary: text(entry, "summary"),
+            trust: text(entry, "trust"),
+            ..pb::CapabilityIndexEntryV1::default()
+        })
+        .collect();
+    let toolset = listed_orchestrator_toolset(
+        skill_answer_runtime(FakeInternalTools::new("elmrt_tok").with_capabilities(entries)),
+        config.capability_list.as_ref(),
+    );
+    let answer = tool_named(&toolset, "search_capabilities")
+        .await
+        .execute(
+            Arc::new(SimpleToolContext::new("bench-golden")),
+            json!({"query": "incident"}),
+        )
+        .await
+        .expect("search");
+    answer["items"].clone()
+}
+
+#[tokio::test]
+async fn governed_surface_matches_the_bench_golden_file() {
+    let golden: Value = serde_json::from_str(BENCH_GOVERNED).expect("golden file is JSON");
+    let mut actual = golden.clone();
+    let all = OrchestratorConfig::from_proto(&listed_config(CapabilityListFormV1::Counts, false))
+        .expect("valid list");
+    let launches = 3;
+    actual["format"] = json!(1);
+    actual["preamble"] = json!(GOVERNED_PREAMBLE);
+    actual["search_note"] = bench_search_note().await;
+    actual["limits"] = json!({
+        "max_list_bytes": MAX_LIST_BYTES,
+        "max_search_rows": MAX_GOVERNED_SEARCH_ROWS,
+        "launches": launches,
+    });
+    actual["tools"] = bench_tool_definitions(all.capability_list.as_ref()).await;
+    actual["refusals"] = bench_refusals(&all, launches).await;
+    for entry in actual["configs"].as_array_mut().expect("configs") {
+        let form = match entry["form"].as_str().expect("form") {
+            "lines" => CapabilityListFormV1::Lines,
+            "names" => CapabilityListFormV1::Names,
+            _ => CapabilityListFormV1::Counts,
+        };
+        let mut proto = listed_config(form, entry["complete"].as_bool().expect("complete"));
+        if let Some(list) = proto.capability_list.as_mut() {
+            list.text = entry["text"].as_str().expect("text").to_owned();
+        }
+        let config = OrchestratorConfig::from_proto(&proto).expect("valid list");
+        let tools = bench_tool_definitions(config.capability_list.as_ref()).await;
+        entry["tools"] = tools
+            .as_array()
+            .expect("tools")
+            .iter()
+            .map(|tool| tool["name"].clone())
+            .collect();
+        entry["composed"] = json!(compose_orchestrator_instructions(&config, ""));
+        entry["composed_with_instructions"] = json!(compose_orchestrator_instructions(
+            &config,
+            BENCH_INSTRUCTIONS
+        ));
+    }
+    actual["rows"]["expect"] = bench_rows(&all, &golden["rows"]["entries"]).await;
+    if std::env::var_os("ELITEA_WRITE_BENCH_GOLDEN").is_some() {
+        let text = serde_json::to_string_pretty(&actual).expect("json");
+        std::fs::write(BENCH_GOVERNED_PATH, format!("{text}\n")).expect("write the golden file");
+        return;
+    }
+    assert_eq!(
+        actual, golden,
+        "tools/discovery-bench/fixtures/golden/governed-surface.json is not what the worker \
+         renders; write it again with ELITEA_WRITE_BENCH_GOLDEN=1 (see the comment above)"
     );
 }

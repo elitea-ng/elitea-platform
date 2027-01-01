@@ -76,6 +76,7 @@ pub mod context_status;
 pub mod context_summary;
 pub mod delegation;
 pub mod disclosure;
+pub mod discovery_floor;
 pub mod edit_profile;
 pub mod egress;
 pub mod egress_proxy;

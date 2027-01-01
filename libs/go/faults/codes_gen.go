@@ -330,6 +330,8 @@ const (
 	DependencyDatabaseUnavailable Code = "dependency.database_unavailable"
 	// Main lost NATS; admitted runs wait in the outbox and claimed runs continue.
 	DependencyNatsUnavailable Code = "dependency.nats_unavailable"
+	// The worker of this run cannot ask before the calls of an agent or pipeline that Auto-discovery starts, so nothing was started.
+	DiscoveryFloorUnsupported Code = "discovery.floor_unsupported"
 	// The evaluation run names an agent that is not in this project.
 	EvaluationAgentNotInProject Code = "evaluation.agent_not_in_project"
 	// The case's input, output and expected output are too large to hand to validation code.

@@ -1081,6 +1081,12 @@ func validateSectionSave(section configSection, values map[string]any, stored fu
 		}
 	}
 
+	if section.id == platformconfig.SectionChatDiscovery {
+		if reason := validateChatDiscoveryValues(values); reason != "" {
+			return http.StatusBadRequest, reason
+		}
+	}
+
 	// The native client policy's ranges and version grammar (ADR-0025 WP4).
 	if section.id == platformconfig.SectionNativeClientPolicy {
 		if reason := validateNativeClientPolicyValues(values); reason != "" {

@@ -76,6 +76,23 @@ func TestGateFailsClosedWhenTheSettingCannotBeRead(t *testing.T) {
 	}
 }
 
+func TestTheFloorIsRequiredPastLegacyAndWhenTheSettingCannotBeRead(t *testing.T) {
+	for mode, want := range map[chatdiscovery.Mode]bool{
+		chatdiscovery.ModeLegacy: false, chatdiscovery.ModeGoverned: true, chatdiscovery.ModeGovernedToolkits: true,
+	} {
+		gate := NewGate(settingsStub{settings: platformconfig.ChatDiscoverySettings{Mode: mode}})
+		if got := gate.FloorRequired(context.Background()); got != want {
+			t.Errorf("%s: floor required = %v, want %v", mode, got, want)
+		}
+	}
+	if NewGate(nil).FloorRequired(context.Background()) {
+		t.Error("an installation that never saved the setting has the floor")
+	}
+	if !NewGate(settingsStub{err: errors.New("database down")}).FloorRequired(context.Background()) {
+		t.Error("an unreadable setting took the floor away")
+	}
+}
+
 func TestAProjectWithNoSwitchIsOn(t *testing.T) {
 	project := objectids.ProjectIDFromTestNumber(7)
 	for name, gate := range map[string]*Gate{
@@ -136,7 +153,7 @@ type findableStub struct {
 	reads    int
 }
 
-func (s *findableStub) ProjectHasFindable(context.Context, objectids.ProjectID) (bool, error) {
+func (s *findableStub) ProjectHasFindable(context.Context, objectids.ProjectID, chatdiscovery.Mode) (bool, error) {
 	s.reads++
 	return s.findable, s.err
 }

@@ -111,6 +111,7 @@ mod fanout_code_child;
 #[cfg(test)]
 mod fanout_families_parity_tests;
 mod fanout_source;
+mod floor_gate;
 #[cfg(test)]
 pub(crate) use fanout_source::{FanoutSource, MapSource};
 mod parallel;

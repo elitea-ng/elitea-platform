@@ -47,6 +47,20 @@ type FrozenContextPolicy struct {
 	// RunClock is the date the paused run started with (issue 4932); nil for a
 	// run admitted before runs had one.
 	RunClock json.RawMessage
+	// Orchestrator is the paused run's Orchestrator configuration when it
+	// carries the discovery floor, else nil: the continued run starts its work
+	// under the floor the paused one had (ADR-0080).
+	Orchestrator *runtimev1.OrchestratorConfigV1
+}
+
+// FrozenOrchestrator is what FrozenContextPolicy.Orchestrator holds for a
+// stored input.
+func FrozenOrchestrator(input *runtimev1.AgentExecutionInputV1) *runtimev1.OrchestratorConfigV1 {
+	config := input.GetOrchestratorConfig()
+	if !config.GetEnabled() || !config.GetDiscoveryFloor() {
+		return nil
+	}
+	return proto.Clone(config).(*runtimev1.OrchestratorConfigV1)
 }
 
 // WithContextPolicy wires settings delivery before the service accepts requests.
@@ -120,6 +134,9 @@ func restoreContinuationContext(policy *FrozenContextPolicy, input *runtimev1.Ag
 	input.SummaryModel = nil
 	if policy.SummaryModel != nil {
 		input.SummaryModel = proto.Clone(policy.SummaryModel).(*runtimev1.SummaryModelSnapshotV1)
+	}
+	if policy.Orchestrator != nil {
+		input.OrchestratorConfig = proto.Clone(policy.Orchestrator).(*runtimev1.OrchestratorConfigV1)
 	}
 	return restoreRunClock(input, policy.RunClock)
 }

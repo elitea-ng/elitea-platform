@@ -3,12 +3,12 @@
 // harness answers a question of the model with the case's reply, and never
 // answers an approval: a run that stops at one has asked a question.
 import { randomUUID } from 'node:crypto';
-import { GENERIC_REPLY } from './cases.mjs';
-import { MAX_REPLIES, asksQuestion } from './sim.mjs';
+import { GENERIC_REPLY, MAX_REPLIES } from './cases.mjs';
+import { asksQuestion } from './sim.mjs';
 import { runTurn } from './deploy.mjs';
 
 /** One job (a request in a created catalogue). `ctx` holds the client, the project, the model, the id map, the ledger and the options. */
-export async function runLiveJob(ctx, { context = [], request, reply = GENERIC_REPLY, label }) {
+export async function runLiveJob(ctx, { context = [], request, reply = GENERIC_REPLY, answers = Array(MAX_REPLIES).fill(reply), label }) {
   const { client, projectId, ledger, idMap, options } = ctx;
   const conversationId = await client.createConversation(projectId, { name: `discovery-bench ${label}`, requestId: randomUUID().toLowerCase(), signal: ctx.signal });
   ledger.add({ id: conversationId, kind: 'conversation' });
@@ -44,9 +44,9 @@ export async function runLiveJob(ctx, { context = [], request, reply = GENERIC_R
         break;
       }
       const said = turn.answer.text.trim();
-      if (said !== '' && asksQuestion(said) && replies < MAX_REPLIES && !launches.some((l) => l.refused === undefined)) {
-        events.push({ type: 'question', text: said.slice(0, 600), afterLaunch: launches.length > 0 });
-        text = reply;
+      if (said !== '' && asksQuestion(said) && replies < answers.length && !launches.some((l) => l.refused === undefined)) {
+        events.push({ type: 'question', text: said.slice(0, 600), afterLaunch: launches.length > 0, reply: answers[replies] });
+        text = answers[replies];
         continue;
       }
       final = said;

@@ -249,6 +249,7 @@ impl MapFixture {
             .expect("the Map node");
         let store = Arc::new(Store::default());
         let branches = Arc::new(CompilerParallelBranches {
+            tool_policy: None,
             delegated_servers: Arc::new(servers.iter().map(|&url| url.to_owned()).collect()),
             owned: (0..map.max_items)
                 .map(|index| (index.to_string(), worker.clone()))

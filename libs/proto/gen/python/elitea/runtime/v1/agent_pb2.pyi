@@ -8,6 +8,13 @@ from typing import ClassVar as _ClassVar, Optional as _Optional, Union as _Union
 
 DESCRIPTOR: _descriptor.FileDescriptor
 
+class CapabilityListFormV1(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    CAPABILITY_LIST_FORM_V1_UNSPECIFIED: _ClassVar[CapabilityListFormV1]
+    CAPABILITY_LIST_FORM_V1_LINES: _ClassVar[CapabilityListFormV1]
+    CAPABILITY_LIST_FORM_V1_NAMES: _ClassVar[CapabilityListFormV1]
+    CAPABILITY_LIST_FORM_V1_COUNTS: _ClassVar[CapabilityListFormV1]
+
 class AgentExecutionTerminalStateV1(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
     AGENT_EXECUTION_TERMINAL_STATE_V1_UNSPECIFIED: _ClassVar[AgentExecutionTerminalStateV1]
@@ -17,6 +24,10 @@ class AgentExecutionTerminalStateV1(int, metaclass=_enum_type_wrapper.EnumTypeWr
     AGENT_EXECUTION_TERMINAL_STATE_V1_PARKED_CHILDREN: _ClassVar[AgentExecutionTerminalStateV1]
     AGENT_EXECUTION_TERMINAL_STATE_V1_PAUSED_CREDENTIAL_AUTHORIZATION: _ClassVar[AgentExecutionTerminalStateV1]
     AGENT_EXECUTION_TERMINAL_STATE_V1_STEP_LIMIT_REACHED: _ClassVar[AgentExecutionTerminalStateV1]
+CAPABILITY_LIST_FORM_V1_UNSPECIFIED: CapabilityListFormV1
+CAPABILITY_LIST_FORM_V1_LINES: CapabilityListFormV1
+CAPABILITY_LIST_FORM_V1_NAMES: CapabilityListFormV1
+CAPABILITY_LIST_FORM_V1_COUNTS: CapabilityListFormV1
 AGENT_EXECUTION_TERMINAL_STATE_V1_UNSPECIFIED: AgentExecutionTerminalStateV1
 AGENT_EXECUTION_TERMINAL_STATE_V1_COMPLETED: AgentExecutionTerminalStateV1
 AGENT_EXECUTION_TERMINAL_STATE_V1_PAUSED_HITL: AgentExecutionTerminalStateV1
@@ -230,18 +241,60 @@ class SkillExecutionItemV1(_message.Message):
     def __init__(self, skill_id: _Optional[str] = ..., skill_version_id: _Optional[str] = ..., publisher_project_id: _Optional[str] = ..., name: _Optional[str] = ..., description: _Optional[str] = ..., instructions: _Optional[str] = ..., source_scope: _Optional[str] = ..., trust_state: _Optional[str] = ..., manifest_sha256: _Optional[str] = ..., disable_model_invocation: _Optional[bool] = ..., argument_hint: _Optional[str] = ..., files_manifest: _Optional[_Iterable[_Union[SkillFileManifestEntryV1, _Mapping]]] = ..., allowed_tools: _Optional[_Iterable[str]] = ..., run_settings: _Optional[_Union[SkillRunSettingsV1, _Mapping]] = ...) -> None: ...
 
 class OrchestratorConfigV1(_message.Message):
-    __slots__ = ("enabled", "capability_index_json", "search_only_mode", "total_capabilities", "max_delegation_depth")
+    __slots__ = ("enabled", "capability_index_json", "search_only_mode", "total_capabilities", "max_delegation_depth", "discovery_floor", "capability_list")
     ENABLED_FIELD_NUMBER: _ClassVar[int]
     CAPABILITY_INDEX_JSON_FIELD_NUMBER: _ClassVar[int]
     SEARCH_ONLY_MODE_FIELD_NUMBER: _ClassVar[int]
     TOTAL_CAPABILITIES_FIELD_NUMBER: _ClassVar[int]
     MAX_DELEGATION_DEPTH_FIELD_NUMBER: _ClassVar[int]
+    DISCOVERY_FLOOR_FIELD_NUMBER: _ClassVar[int]
+    CAPABILITY_LIST_FIELD_NUMBER: _ClassVar[int]
     enabled: bool
     capability_index_json: bytes
     search_only_mode: bool
     total_capabilities: int
     max_delegation_depth: int
-    def __init__(self, enabled: _Optional[bool] = ..., capability_index_json: _Optional[bytes] = ..., search_only_mode: _Optional[bool] = ..., total_capabilities: _Optional[int] = ..., max_delegation_depth: _Optional[int] = ...) -> None: ...
+    discovery_floor: bool
+    capability_list: CapabilityListV1
+    def __init__(self, enabled: _Optional[bool] = ..., capability_index_json: _Optional[bytes] = ..., search_only_mode: _Optional[bool] = ..., total_capabilities: _Optional[int] = ..., max_delegation_depth: _Optional[int] = ..., discovery_floor: _Optional[bool] = ..., capability_list: _Optional[_Union[CapabilityListV1, _Mapping]] = ...) -> None: ...
+
+class CapabilityListV1(_message.Message):
+    __slots__ = ("form", "text", "complete", "limits", "items", "toolkits")
+    FORM_FIELD_NUMBER: _ClassVar[int]
+    TEXT_FIELD_NUMBER: _ClassVar[int]
+    COMPLETE_FIELD_NUMBER: _ClassVar[int]
+    LIMITS_FIELD_NUMBER: _ClassVar[int]
+    ITEMS_FIELD_NUMBER: _ClassVar[int]
+    TOOLKITS_FIELD_NUMBER: _ClassVar[int]
+    form: CapabilityListFormV1
+    text: str
+    complete: bool
+    limits: DiscoveryLimitsV1
+    items: _containers.RepeatedCompositeFieldContainer[ListedCapabilityV1]
+    toolkits: bool
+    def __init__(self, form: _Optional[_Union[CapabilityListFormV1, str]] = ..., text: _Optional[str] = ..., complete: _Optional[bool] = ..., limits: _Optional[_Union[DiscoveryLimitsV1, _Mapping]] = ..., items: _Optional[_Iterable[_Union[ListedCapabilityV1, _Mapping]]] = ..., toolkits: _Optional[bool] = ...) -> None: ...
+
+class ListedCapabilityV1(_message.Message):
+    __slots__ = ("id", "version_id")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    VERSION_ID_FIELD_NUMBER: _ClassVar[int]
+    id: str
+    version_id: str
+    def __init__(self, id: _Optional[str] = ..., version_id: _Optional[str] = ...) -> None: ...
+
+class DiscoveryLimitsV1(_message.Message):
+    __slots__ = ("searches_per_turn", "describes_per_turn", "launches_per_turn", "child_tokens_per_turn", "child_cost_micros_per_turn")
+    SEARCHES_PER_TURN_FIELD_NUMBER: _ClassVar[int]
+    DESCRIBES_PER_TURN_FIELD_NUMBER: _ClassVar[int]
+    LAUNCHES_PER_TURN_FIELD_NUMBER: _ClassVar[int]
+    CHILD_TOKENS_PER_TURN_FIELD_NUMBER: _ClassVar[int]
+    CHILD_COST_MICROS_PER_TURN_FIELD_NUMBER: _ClassVar[int]
+    searches_per_turn: int
+    describes_per_turn: int
+    launches_per_turn: int
+    child_tokens_per_turn: int
+    child_cost_micros_per_turn: int
+    def __init__(self, searches_per_turn: _Optional[int] = ..., describes_per_turn: _Optional[int] = ..., launches_per_turn: _Optional[int] = ..., child_tokens_per_turn: _Optional[int] = ..., child_cost_micros_per_turn: _Optional[int] = ...) -> None: ...
 
 class SubAgentPolicyV1(_message.Message):
     __slots__ = ("max_depth", "models")

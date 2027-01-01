@@ -365,6 +365,12 @@ impl<'a> AuthorizedNativeAssembly<'a> {
         self.request
     }
 
+    /// The turn's Orchestrator configuration, `None` for a run without one.
+    #[must_use]
+    pub(crate) fn orchestrator(&self) -> Option<Arc<super::orchestrator::OrchestratorConfig>> {
+        self.command.orchestrator_config()
+    }
+
     /// The execution's public egress policy and ledger (#1490).
     #[must_use]
     pub(crate) const fn egress(&self) -> &Arc<elitea_agent_runtime::egress::RunEgress> {

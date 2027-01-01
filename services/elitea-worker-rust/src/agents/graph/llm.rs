@@ -77,10 +77,11 @@ const LLM_REPLAY_STATE_DIGEST_DOMAIN: &[u8] = b"elitea.graph.llm.replay-state.v1
 pub(crate) const LLM_TOOL_RESUME_STATE_KEY: &str = "__elitea_llm_tool_resume_v1";
 
 /// A pipeline sensitive tool pause's data with the approval policy rule
-/// (ADR-0041 decision 5). Only a policy rule is written: a worker from an
-/// earlier release reads the data strictly, and a policy rule only exists
-/// once an administrator saved the section after the workers run this
-/// release. The projection reads an absent rule as the platform rule.
+/// (ADR-0041 decision 5). Only a policy rule and the discovery floor are
+/// written: a worker from an earlier release reads the data strictly, a
+/// policy rule only exists once an administrator saved the section after the
+/// workers run this release, and only a worker that knows the floor takes a
+/// run under it. The projection reads an absent rule as the platform rule.
 pub(super) fn with_policy_approval_rule(
     mut data: Value,
     rule: elitea_agent_runtime::approval_policy::ApprovalRule,
@@ -88,6 +89,7 @@ pub(super) fn with_policy_approval_rule(
     if matches!(
         rule,
         elitea_agent_runtime::approval_policy::ApprovalRule::Policy { .. }
+            | elitea_agent_runtime::approval_policy::ApprovalRule::DiscoveryFloor { .. }
     ) && let Value::Object(object) = &mut data
     {
         object.insert("approval_rule".to_owned(), rule.to_json());

@@ -246,6 +246,7 @@ fn factory() -> (CompilerParallelBranches, ParallelNodeDefinition) {
         .collect();
     (
         CompilerParallelBranches {
+            tool_policy: None,
             delegated_servers: Arc::default(),
             owned,
             state_types: pipeline.state,

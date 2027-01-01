@@ -7966,6 +7966,10 @@ export const getCreateApplicationResponseMock = (
         faker.datatype.boolean(),
         undefined,
       ]),
+      discovery_weak_description: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
     },
     undefined,
   ]),
@@ -8597,6 +8601,10 @@ export const getCreateApplicationResponseMock = (
         undefined,
       ]),
       discovery_off: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      discovery_weak_description: faker.helpers.arrayElement([
         faker.datatype.boolean(),
         undefined,
       ]),
@@ -9850,6 +9858,10 @@ export const getGetApplicationResponseMock = (
         faker.datatype.boolean(),
         undefined,
       ]),
+      discovery_weak_description: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
     },
     undefined,
   ]),
@@ -10493,6 +10505,10 @@ export const getEditApplicationResponseMock = (
         faker.datatype.boolean(),
         undefined,
       ]),
+      discovery_weak_description: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
     },
     undefined,
   ]),
@@ -11123,6 +11139,10 @@ export const getGetPublicApplicationResponseMock = (
       undefined,
     ]),
     discovery_off: faker.helpers.arrayElement([
+      faker.datatype.boolean(),
+      undefined,
+    ]),
+    discovery_weak_description: faker.helpers.arrayElement([
       faker.datatype.boolean(),
       undefined,
     ]),
@@ -11970,6 +11990,10 @@ export const getGetApplicationVersionDetailResponseMock = (
     faker.datatype.boolean(),
     undefined,
   ]),
+  discovery_weak_description: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
+    undefined,
+  ]),
   ...overrideResponse,
 });
 
@@ -12587,6 +12611,10 @@ export const getUpdateApplicationVersionResponseMock = (
   ]),
   is_forked: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]),
   discovery_off: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
+    undefined,
+  ]),
+  discovery_weak_description: faker.helpers.arrayElement([
     faker.datatype.boolean(),
     undefined,
   ]),
@@ -13219,6 +13247,10 @@ export const getGetApplicationVersionDetailExpandedResponseMock =
         undefined,
       ]),
       discovery_off: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      discovery_weak_description: faker.helpers.arrayElement([
         faker.datatype.boolean(),
         undefined,
       ]),
@@ -13858,6 +13890,10 @@ export const getSaveApplicationNewVersionResponseMock = (
   ]),
   is_forked: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]),
   discovery_off: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
+    undefined,
+  ]),
+  discovery_weak_description: faker.helpers.arrayElement([
     faker.datatype.boolean(),
     undefined,
   ]),
@@ -14711,6 +14747,10 @@ export const getImportWizardResponseMock = (
                 faker.datatype.boolean(),
                 undefined,
               ]),
+              discovery_weak_description: faker.helpers.arrayElement([
+                faker.datatype.boolean(),
+                undefined,
+              ]),
             },
             null,
           ]),
@@ -15539,6 +15579,10 @@ export const getImportWizardResponseMock = (
                 undefined,
               ]),
               discovery_off: faker.helpers.arrayElement([
+                faker.datatype.boolean(),
+                undefined,
+              ]),
+              discovery_weak_description: faker.helpers.arrayElement([
                 faker.datatype.boolean(),
                 undefined,
               ]),
@@ -16379,6 +16423,10 @@ export const getImportTeamResponseMock = (): TeamImportResponse => ({
               undefined,
             ]),
             discovery_off: faker.helpers.arrayElement([
+              faker.datatype.boolean(),
+              undefined,
+            ]),
+            discovery_weak_description: faker.helpers.arrayElement([
               faker.datatype.boolean(),
               undefined,
             ]),
@@ -17494,6 +17542,10 @@ export const getForkAgentResponseMock = (
             undefined,
           ]),
           discovery_off: faker.helpers.arrayElement([
+            faker.datatype.boolean(),
+            undefined,
+          ]),
+          discovery_weak_description: faker.helpers.arrayElement([
             faker.datatype.boolean(),
             undefined,
           ]),

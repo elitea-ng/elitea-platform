@@ -737,19 +737,13 @@ impl DirectToolNode {
                 remaining,
                 result,
                 message,
-            } => Ok(NodeOutput::new()
-                .with_update(DIRECT_TOOL_RESUME_STATE_KEY, remaining)
-                .with_update("_pipeline_blocked", Value::String(message.clone()))
-                .with_update(
-                    "messages",
-                    blocked_messages(
-                        tool_context.function_call_id(),
-                        tool.name(),
-                        &result,
-                        &message,
-                    ),
-                )
-                .with_goto([END])),
+            } => Ok(blocked_node_output(
+                tool_context.function_call_id(),
+                tool.name(),
+                remaining,
+                &result,
+                &message,
+            )),
         }
     }
 
@@ -1817,7 +1811,7 @@ impl NodeResultRecovery for DirectToolCommittedProjector {
     }
 }
 
-enum SensitiveDirectToolDecision {
+pub(super) enum SensitiveDirectToolDecision {
     Pause(Value),
     Approve(Value),
     Block {
@@ -1827,13 +1821,28 @@ enum SensitiveDirectToolDecision {
     },
 }
 
-impl DirectToolNode {
+/// One call of a pipeline node that a person decides: a direct tool call, or
+/// a whole node the discovery floor asks about (`floor_gate`).
+pub(super) struct GuardedNodeCall<'a> {
+    pub(super) node: &'a str,
+    pub(super) tool: &'a str,
+    pub(super) definition_digest: &'a str,
+    pub(super) call_id: &'a str,
+    pub(super) argument_digest: &'a str,
+    /// What the card shows, already masked.
+    pub(super) shown: &'a Value,
+    pub(super) target: Option<String>,
+    pub(super) policy: &'a SensitiveToolPolicy,
+}
+
+impl GuardedNodeCall<'_> {
     /// True when a name or the policy message of the pause is empty, too long
     /// or holds a control character: such a card is not shown.
-    fn confirmation_text_is_unbounded(&self, policy: &SensitiveToolPolicy) -> bool {
+    fn text_is_unbounded(&self) -> bool {
+        let policy = self.policy;
         [
-            self.name(),
-            self.definition.selection().tool(),
+            self.node,
+            self.tool,
             policy.toolkit_name(),
             policy.toolkit_type(),
             policy.action_name(),
@@ -1851,28 +1860,15 @@ impl DirectToolNode {
             })
     }
 
-    fn sensitive_decision(
-        &self,
+    /// The saved decision of this exact call, or the question.
+    pub(super) fn decide(
+        self,
         context: &NodeContext,
-        arguments: &Value,
-        call_id: &str,
-        policy: &SensitiveToolPolicy,
-        targets: Option<&elitea_agent_runtime::toolkits::CallTargets>,
     ) -> Result<SensitiveDirectToolDecision, DirectToolExecutionError> {
-        if self.confirmation_text_is_unbounded(policy) {
+        if self.text_is_unbounded() {
             return Err(DirectToolExecutionError::ResourceExhausted);
         }
-        // Confirmation carries arguments in a browser event; ordinary calls do not.
-        if serde_json::to_vec(arguments)
-            .map_err(|_| DirectToolExecutionError::InvalidArguments)?
-            .len()
-            > MAX_CONFIRMATION_ARGUMENT_BYTES
-        {
-            return Err(DirectToolExecutionError::ResourceExhausted);
-        }
-        let argument_digest =
-            argument_digest(call_id, self.definition.selection().tool(), arguments)?;
-        let definition_digest = self.definition.digest_label();
+        let policy = self.policy;
         let resumes = context
             .state
             .get(DIRECT_TOOL_RESUME_STATE_KEY)
@@ -1882,34 +1878,27 @@ impl DirectToolNode {
                     .ok_or(DirectToolExecutionError::InvalidArguments)
             })
             .transpose()?;
-        let raw = resumes.and_then(|resumes| resumes.get(self.name()));
+        let raw = resumes.and_then(|resumes| resumes.get(self.node));
         let Some(raw) = raw else {
-            let masked = mask_sensitive_arguments(arguments, 0)
-                .map_err(|_| DirectToolExecutionError::ResourceExhausted)?;
             let mut pause = json!({
                 "schema_revision": TOOL_CONFIRMATION_SCHEMA,
                 "type": "hitl",
                 "guardrail_type": "sensitive_tool",
-                "node_name": self.name(),
+                "node_name": self.node,
                 "message": policy.policy_message(),
                 "available_actions": ["approve", "reject", "block_with_comment"],
                 "routes": {},
-                "definition_digest": definition_digest,
-                "tool_call_id": call_id,
-                "tool_name": self.definition.selection().tool(),
+                "definition_digest": self.definition_digest,
+                "tool_call_id": self.call_id,
+                "tool_name": self.tool,
                 "toolkit_name": policy.toolkit_name(),
                 "toolkit_type": policy.toolkit_type(),
                 "action_label": policy.action_name(),
-                "tool_args": masked,
-                "argument_digest": argument_digest,
+                "tool_args": self.shown,
+                "argument_digest": self.argument_digest,
                 "policy_message": policy.policy_message(),
             });
-            // ADR-0044 amendment 2: where the call goes, as on an ordinary
-            // pause (the same function builds the text).
-            if let (Some(target), Some(object)) = (
-                crate::agents::sensitive_tools::resolved_target_text(targets, policy, arguments),
-                pause.as_object_mut(),
-            ) {
+            if let (Some(target), Some(object)) = (self.target, pause.as_object_mut()) {
                 object.insert("resolved_target".to_owned(), json!(target));
             }
             return Ok(SensitiveDirectToolDecision::Pause(
@@ -1917,10 +1906,14 @@ impl DirectToolNode {
             ));
         };
         let resumes = resumes.ok_or(DirectToolExecutionError::InvalidArguments)?;
-        let decision =
-            SensitiveResumeDecision::parse(raw, &definition_digest, call_id, &argument_digest)?;
+        let decision = SensitiveResumeDecision::parse(
+            raw,
+            self.definition_digest,
+            self.call_id,
+            self.argument_digest,
+        )?;
         let mut remaining = resumes.clone();
-        if remaining.remove(self.name()).is_none() {
+        if remaining.remove(self.node).is_none() {
             return Err(DirectToolExecutionError::InvalidArguments);
         }
         let remaining = Value::Object(remaining);
@@ -1931,13 +1924,8 @@ impl DirectToolNode {
                     .value
                     .as_deref()
                     .unwrap_or("This exact sensitive tool call was declined and was not executed.");
-                let message = blocked_pipeline_message(
-                    self.name(),
-                    self.definition.selection().tool(),
-                    policy.toolkit_type(),
-                );
-                let result =
-                    blocked_result(self.definition.selection().tool(), policy, reason, &message);
+                let message = blocked_pipeline_message(self.node, self.tool, policy.toolkit_type());
+                let result = blocked_result(self.tool, policy, reason, &message);
                 Ok(SensitiveDirectToolDecision::Block {
                     remaining,
                     result,
@@ -1945,6 +1933,62 @@ impl DirectToolNode {
                 })
             }
         }
+    }
+}
+
+/// The output of a declined call: the pipeline stops, and says why.
+pub(super) fn blocked_node_output(
+    call_id: &str,
+    tool_name: &str,
+    remaining: Value,
+    result: &Value,
+    message: &str,
+) -> NodeOutput {
+    NodeOutput::new()
+        .with_update(DIRECT_TOOL_RESUME_STATE_KEY, remaining)
+        .with_update("_pipeline_blocked", Value::String(message.to_owned()))
+        .with_update(
+            "messages",
+            blocked_messages(call_id, tool_name, result, message),
+        )
+        .with_goto([END])
+}
+
+impl DirectToolNode {
+    fn sensitive_decision(
+        &self,
+        context: &NodeContext,
+        arguments: &Value,
+        call_id: &str,
+        policy: &SensitiveToolPolicy,
+        targets: Option<&elitea_agent_runtime::toolkits::CallTargets>,
+    ) -> Result<SensitiveDirectToolDecision, DirectToolExecutionError> {
+        // Confirmation carries arguments in a browser event; ordinary calls do not.
+        if serde_json::to_vec(arguments)
+            .map_err(|_| DirectToolExecutionError::InvalidArguments)?
+            .len()
+            > MAX_CONFIRMATION_ARGUMENT_BYTES
+        {
+            return Err(DirectToolExecutionError::ResourceExhausted);
+        }
+        let tool = self.definition.selection().tool();
+        let shown = mask_sensitive_arguments(arguments, 0)
+            .map_err(|_| DirectToolExecutionError::ResourceExhausted)?;
+        GuardedNodeCall {
+            node: self.name(),
+            tool,
+            definition_digest: &self.definition.digest_label(),
+            call_id,
+            argument_digest: &argument_digest(call_id, tool, arguments)?,
+            shown: &shown,
+            // ADR-0044 amendment 2: where the call goes, as on an ordinary
+            // pause (the same function builds the text).
+            target: crate::agents::sensitive_tools::resolved_target_text(
+                targets, policy, arguments,
+            ),
+            policy,
+        }
+        .decide(context)
     }
 }
 

@@ -60,7 +60,8 @@ func TestPostgresContinuationContextPolicyUsesExactAdmittedInput(t *testing.T) {
 
 func TestFrozenContextPolicyDecodeRejectsIdentityAndDigestDrift(t *testing.T) {
 	const conversation, generation = "conversation", "generation"
-	input := &runtimev1.AgentExecutionInputV1{SchemaRevision: "elitea.runtime.agent-execution-input.v1", ConversationId: proto.String(conversation), ExecutionGeneration: proto.String(generation), ContextSettings: []byte(`{}`), Application: []byte(`{"run_clock":{"local_date":"2026-12-24","time_zone":"Asia/Tokyo"}}`)}
+	input := &runtimev1.AgentExecutionInputV1{SchemaRevision: "elitea.runtime.agent-execution-input.v1", ConversationId: proto.String(conversation), ExecutionGeneration: proto.String(generation), ContextSettings: []byte(`{}`), Application: []byte(`{"run_clock":{"local_date":"2026-12-24","time_zone":"Asia/Tokyo"}}`),
+		OrchestratorConfig: &runtimev1.OrchestratorConfigV1{Enabled: true, DiscoveryFloor: proto.Bool(true)}}
 	encoded, err := proto.Marshal(input)
 	if err != nil {
 		t.Fatal(err)
@@ -72,6 +73,9 @@ func TestFrozenContextPolicyDecodeRejectsIdentityAndDigestDrift(t *testing.T) {
 	}
 	if string(policy.RunClock) != `{"local_date":"2026-12-24","time_zone":"Asia/Tokyo"}` {
 		t.Fatalf("the date of the run was not read: %s", policy.RunClock)
+	}
+	if !policy.Orchestrator.GetDiscoveryFloor() {
+		t.Fatal("the discovery floor of the run was not read")
 	}
 	for _, tc := range []struct {
 		conversation, generation string

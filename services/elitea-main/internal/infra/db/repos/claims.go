@@ -393,6 +393,25 @@ WHERE claim_id = $1 AND released_at IS NULL`, existing.ClaimID); err != nil {
 				return nil
 			}
 		}
+		// ADR-0080: a worker without the opt-in refuses the Orchestrator input of
+		// the modes after legacy, which ends the turn with an error. The run
+		// waits for a worker that has it. Recovery claims are asked too: with
+		// node recovery on, a worker sends its first claim of a run as one.
+		if !request.OrchestratorGoverned && !terminalRecoveryOnly && !runningRecoveryOnly &&
+			(request.CapabilityID == executiondomain.AgentApplicationCapability || request.CapabilityID == executiondomain.AgentAdhocCapability) &&
+			claimMayCarryInput(state, invocationState, request.NodeRecovery || request.AgentModelCheckpointRecovery) {
+			governed, err := hasGovernedOrchestratorInput(ctx, tx, request.ExecutionID, request.Generation)
+			if err != nil {
+				return err
+			}
+			if governed {
+				decision = executionapp.ClaimDecision{
+					Disposition:  executionapp.ClaimRetryLaterNoACK,
+					DesiredState: desired,
+				}
+				return nil
+			}
+		}
 
 		if !authorityGranted {
 			tag, err := tx.Exec(ctx, `

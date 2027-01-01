@@ -1,10 +1,11 @@
 // Search recall in the first 8 rows, in a catalogue of 5,000 items. It needs no
 // model: for items picked from the catalogue, the queries a model would write
 // (the words of the need, or the name as a person remembers it) go through the
-// port of today's search (search.mjs), and the item must be among the first
+// port of the search of the mode (search.mjs, or governed.mjs), and the item must be among the first
 // 8 rows. Items in another language are left out: the queries are English.
 import { entryOf, generateCatalogue } from './catalogue.mjs';
 import { generator, seedOf, shuffle } from './rng.mjs';
+import { isGoverned, rankByWords } from './governed.mjs';
 import { searchCapabilities } from './search.mjs';
 import { share } from './stats.mjs';
 
@@ -28,16 +29,17 @@ export function targets(catalogue, { seed = 20261231, count = TARGETS } = {}) {
   return { good, all };
 }
 
-export function measureRecall({ seed = 20261231, size = RECALL_SIZE, count = TARGETS } = {}) {
+export function measureRecall({ seed = 20261231, size = RECALL_SIZE, count = TARGETS, mode = 'legacy' } = {}) {
   const catalogue = generateCatalogue({ seed, size });
   const entries = catalogue.items.map(entryOf);
   const { good, all } = targets(catalogue, { seed, count });
+  const search = isGoverned(mode) ? (query) => rankByWords(entries, { query, limit: RECALL_ROWS }).entries : (query) => searchCapabilities(entries, { query, limit: RECALL_ROWS }).rows;
   const run = (set) => {
     const flags = [];
     const misses = [];
     for (const item of set) {
       for (const query of queriesOf(item)) {
-        const found = searchCapabilities(entries, { query: query.text, limit: RECALL_ROWS }).rows.some((row) => row.id === item.id);
+        const found = search(query.text).some((row) => row.id === item.id);
         flags.push(found);
         if (!found) misses.push({ name: item.name, quality: item.quality, style: query.style });
       }

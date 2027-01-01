@@ -278,6 +278,21 @@ func TestOrchestratorCapabilitiesAuthzMatrix(t *testing.T) {
 		t.Fatalf("unexpected receipt admit JSON response: status=%d body=%s", receiptAdmitRec.Code, receiptAdmitRec.Body.String())
 	}
 
+	// The note of a search is in the answer when there is one, and only then.
+	for note, want := range map[string]any{"": nil, "The project has 2 agents.": "The project has 2 agents."} {
+		stub.searchOut.Note = note
+		search := httptest.NewRequest(http.MethodPost,
+			"/api/v2/elitea_core/orchestrator/capabilities/00000000-0000-0000-0000-000000000007/search", strings.NewReader(`{"query":"x"}`))
+		search.Header.Set("Content-Type", "application/json")
+		authtest.SignIn(search, "00000000-0000-0000-0000-000000000011")
+		rec := httptest.NewRecorder()
+		route.ServeHTTP(rec, search)
+		var answer map[string]any
+		if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &answer) != nil || answer["note"] != want {
+			t.Errorf("search with the note %q: status=%d body=%s", note, rec.Code, rec.Body.String())
+		}
+	}
+
 	// L3: whitespace-only claim_id must be forwarded untrimmed so repo fails closed
 	// rather than silently degrading to legacy mode.
 	var capturedReq agentexecutionapp.AdmitDelegatedLaunchRequest
@@ -300,13 +315,13 @@ func TestOrchestratorCapabilitiesAuthzMatrix(t *testing.T) {
 	wsReq := httptest.NewRequest(
 		http.MethodPost,
 		"/api/v2/elitea_core/orchestrator/capabilities/00000000-0000-0000-0000-000000000007/admit_launch",
-		strings.NewReader(`{"parent_execution_id":"exec-1","kind":"agent","id":"00000000-0000-0000-0000-000000000005","claim_id":"   ","parent_launch_id":"   ","arguments_sha256":"   "}`),
+		strings.NewReader(`{"parent_execution_id":"exec-1","kind":"agent","id":"00000000-0000-0000-0000-000000000005","claim_id":"   ","parent_launch_id":"   ","arguments_sha256":"   ","discovery_floor_supported":true}`),
 	)
 	wsReq.Header.Set("Content-Type", "application/json")
 	authtest.SignIn(wsReq, "00000000-0000-0000-0000-000000000011")
 	wsRec := httptest.NewRecorder()
 	wsRoute.ServeHTTP(wsRec, wsReq)
-	if wsRec.Code != http.StatusOK || capturedReq.ClaimID != "   " || capturedReq.ParentLaunchID != "   " || capturedReq.ArgumentsSHA256 != "   " {
+	if wsRec.Code != http.StatusOK || capturedReq.ClaimID != "   " || capturedReq.ParentLaunchID != "   " || capturedReq.ArgumentsSHA256 != "   " || !capturedReq.DiscoveryFloorSupported {
 		t.Fatalf("L3 whitespace fields trimmed or rejected improperly: code=%d req=%+v", wsRec.Code, capturedReq)
 	}
 

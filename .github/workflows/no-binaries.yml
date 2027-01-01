@@ -556,8 +556,9 @@ jobs:
       # is called. The files of fixtures/golden/ are the product's own
       # renderings; the worker's and Main's suites hold them to the product
       # (surface_matches_the_bench_golden_file, TestCapabilityIndexMatchesBenchGolden,
-      # TestCapabilitySearchMatchesBenchGolden), and `golden` here holds the
-      # two Main files to the harness's port. The suite's count is pinned.
+      # TestCapabilitySearchMatchesBenchGolden, and for the governed modes the
+      # tests that tools/discovery-bench/README.md names), and `golden` here
+      # holds Main's files to the harness's port. The suite's count is pinned.
       - name: Auto-discovery test set
         if: ${{ !cancelled() }}
         run: |

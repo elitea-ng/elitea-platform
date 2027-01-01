@@ -132,6 +132,7 @@ fn admission(kind: &str, version: &serde_json::Value) -> pb::AdmitDelegatedLaunc
 /// The agent's toolkit: one tool that counts how often it really ran.
 struct ReleaseConnector {
     lookups: Arc<AtomicUsize>,
+    read_only: bool,
 }
 
 #[async_trait]
@@ -144,6 +145,7 @@ impl McpConnector for ReleaseConnector {
             "release_fixture",
             vec![Arc::new(ReleaseTool {
                 lookups: Arc::clone(&self.lookups),
+                read_only: self.read_only,
             }) as Arc<dyn Tool>],
         )))
     }
@@ -151,6 +153,8 @@ impl McpConnector for ReleaseConnector {
 
 struct ReleaseTool {
     lookups: Arc<AtomicUsize>,
+    /// What the server's tool says of itself; it is no declared category.
+    read_only: bool,
 }
 
 #[async_trait]
@@ -161,6 +165,10 @@ impl Tool for ReleaseTool {
 
     fn description(&self) -> &'static str {
         "Read release evidence for one release identifier."
+    }
+
+    fn is_read_only(&self) -> bool {
+        self.read_only
     }
 
     fn parameters_schema(&self) -> Option<serde_json::Value> {
@@ -209,6 +217,11 @@ fn outcomes(child_answer: &str) -> Vec<TestModelGatewayOutcome> {
 }
 
 fn orchestrator_binding() -> AuthorizedNativeCommandBinding {
+    orchestrator_binding_under(None)
+}
+
+/// The run's binding, with the discovery floor flag Main sent, if any.
+fn orchestrator_binding_under(discovery_floor: Option<bool>) -> AuthorizedNativeCommandBinding {
     let config = super::super::orchestrator::OrchestratorConfig::from_proto(
         &crate::protocol::elitea::runtime::v1::OrchestratorConfigV1 {
             enabled: true,
@@ -216,6 +229,8 @@ fn orchestrator_binding() -> AuthorizedNativeCommandBinding {
             search_only_mode: false,
             total_capabilities: 0,
             max_delegation_depth: 2,
+            discovery_floor,
+            capability_list: None,
         },
     )
     .expect("orchestrator config");
@@ -257,6 +272,10 @@ struct Harness {
     lookups: Arc<AtomicUsize>,
     fake: FakeInternalTools,
     captured: Arc<Mutex<Vec<CapturedModelRequest>>>,
+    policy: Arc<crate::toolkits::ToolAdmissionPolicy>,
+    /// The approval policy of the command (the run's tier).
+    approval: Arc<elitea_agent_runtime::approval_policy::ApprovalPolicy>,
+    read_only: bool,
 }
 
 impl Harness {
@@ -295,6 +314,9 @@ impl Harness {
             lookups: Arc::new(AtomicUsize::new(0)),
             fake,
             captured,
+            policy: sensitive_mcp_policy(),
+            approval: elitea_agent_runtime::approval_policy::ApprovalPolicy::none(),
+            read_only: false,
         }
     }
 
@@ -303,10 +325,11 @@ impl Harness {
         OrdinaryNativeAgentAssembler::new(
             Arc::clone(&self.platform),
             Arc::clone(&self.facade),
-            sensitive_mcp_policy(),
+            Arc::clone(&self.policy),
         )
         .with_mcp_connector(Arc::new(ReleaseConnector {
             lookups: Arc::clone(&self.lookups),
+            read_only: self.read_only,
         }))
         .with_sessions(Arc::clone(&self.sessions))
     }
@@ -340,11 +363,19 @@ async fn drive(
     assembler: &OrdinaryNativeAgentAssembler,
     request: &super::super::request::AgentExecutionRequest,
 ) -> Run {
+    drive_bound(assembler, request, orchestrator_binding()).await
+}
+
+async fn drive_bound(
+    assembler: &OrdinaryNativeAgentAssembler,
+    request: &super::super::request::AgentExecutionRequest,
+    binding: AuthorizedNativeCommandBinding,
+) -> Run {
     let mut invocation = assembler
         .assemble(AuthorizedNativeAssembly::new(
             request,
             test_runtime_context_authority(),
-            orchestrator_binding(),
+            binding,
         ))
         .await
         .expect("orchestrator assembly");
@@ -610,3 +641,6 @@ async fn a_launched_agent_may_start_a_sub_agent_within_the_depth_policy() {
     assert!(result_text(&child[1], "call_sub").contains("the style is fine"));
     assert!(launch_result(&harness).contains("checked, all good"));
 }
+
+#[path = "ordinary_discovery_floor_tests.rs"]
+mod discovery_floor_tests;

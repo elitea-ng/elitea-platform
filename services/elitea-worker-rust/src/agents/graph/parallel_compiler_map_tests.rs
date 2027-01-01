@@ -57,6 +57,7 @@ fn factory(items: usize) -> CompilerParallelBranches {
         composition_definitions: None,
         events: None,
         root_session: None,
+        tool_policy: None,
         delegated_servers: Arc::default(),
     }
 }

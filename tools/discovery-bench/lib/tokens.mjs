@@ -5,9 +5,13 @@
 // Without one, they are an estimate: bytes / 4 for text, bytes x 3/8 for
 // definitions, and the report says so.
 import { entryOf, generateCatalogue } from './catalogue.mjs';
+import { isGoverned, renderGovernedTurn } from './governed.mjs';
 import { estimateTokens, estimateToolTokens, renderTurn } from './render.mjs';
 
 export const TOKEN_SIZES = [5, 50, 500, 5000];
+/** In the governed modes the list is dearest just before it goes from names to counts, which is at 48 items for the default seed (a test holds it). */
+export const GOVERNED_TOKEN_SIZES = [5, 48, 50, 500, 5000];
+export const tokenSizes = (mode) => (isGoverned(mode) ? GOVERNED_TOKEN_SIZES : TOKEN_SIZES);
 const PROBE = 'Hello.';
 
 /** The estimate of what a rendered turn adds. */
@@ -30,7 +34,7 @@ async function promptTokens(chat, turn) {
  * The added tokens per catalogue size, and for a project with nothing to find.
  * `chat` may be null (an estimate only).
  */
-export async function measureTokens({ chat = null, seed = 20261231, sizes = TOKEN_SIZES, kinds }) {
+export async function measureTokens({ chat = null, seed = 20261231, mode = 'legacy', sizes = tokenSizes(mode), kinds }) {
   const off = renderTurn([], { enabled: false });
   const rows = [];
   let source = chat ? 'measured' : 'estimated';
@@ -43,7 +47,7 @@ export async function measureTokens({ chat = null, seed = 20261231, sizes = TOKE
     }
   }
   const added = async (entries) => {
-    const turn = renderTurn(entries);
+    const turn = isGoverned(mode) ? renderGovernedTurn(entries) : renderTurn(entries);
     const est = estimateAdded(turn);
     const list = estimateTokens(turn.stage1);
     if (source === 'estimated') return { ...est, list };

@@ -27,6 +27,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agenttype"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applications"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/chatdiscovery"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/discoveryoff"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/internaltools"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/ownership"
@@ -552,6 +553,7 @@ func (h *Handler) fetchVersionDetails(ctx context.Context, projectID, applicatio
 			"id": authorIDStr, "email": authorEmail, "name": authorName,
 		}
 	}
+	h.addWeakDescription(ctx, s, applicationID, detail)
 	return detail, nil
 }
 
@@ -762,6 +764,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		s, _ := tenantSchema(projectID)
 		versionDetails := versionDetailsResponse(app.Versions[0], user, userID,
 			h.versionTagsOrEmpty(r.Context(), s, app.Versions[0].ID))
+		versionDetails["discovery_weak_description"] = chatdiscovery.WeakDescription(app.Name, app.Description)
 		resp["version_details"] = versionDetails
 		resp["versions"] = []any{versionDetails}
 	}
@@ -1124,7 +1127,9 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		// reports the version's real tags: they are stored state, not
 		// something this request cleared (#345).
 		s, _ := tenantSchema(projectID)
-		resp["version_details"] = versionDetailsResponse(ver, user, userID, h.versionTagsOrEmpty(r.Context(), s, versionID))
+		details := versionDetailsResponse(ver, user, userID, h.versionTagsOrEmpty(r.Context(), s, versionID))
+		h.addWeakDescription(r.Context(), s, applicationID, details)
+		resp["version_details"] = details
 	}
 
 	writeJSON(w, http.StatusCreated, resp)
@@ -1481,7 +1486,11 @@ func (h *Handler) CreateVersion(w http.ResponseWriter, r *http.Request) {
 		s, _ := tenantSchema(projectID)
 		storedTags = h.versionTagsOrEmpty(r.Context(), s, ver.ID)
 	}
-	writeJSON(w, http.StatusCreated, versionDetailsResponse(ver, user, userID, storedTags))
+	details := versionDetailsResponse(ver, user, userID, storedTags)
+	if s, known := tenantSchema(projectID); known {
+		h.addWeakDescription(r.Context(), s, applicationID, details)
+	}
+	writeJSON(w, http.StatusCreated, details)
 }
 
 // sha256Hex is a hex SHA-256: the digest of a precondition.
@@ -1761,7 +1770,9 @@ func (h *Handler) UpdateVersion(w http.ResponseWriter, r *http.Request) {
 	// list the caller sent: a duplicate name collapses to one row and a
 	// blank name is dropped, so echoing the request would over-report.
 	s, _ := tenantSchema(projectID)
-	writeJSON(w, http.StatusCreated, versionDetailsResponse(ver, user, ownerID.String(), h.versionTagsOrEmpty(r.Context(), s, versionID)))
+	details := versionDetailsResponse(ver, user, ownerID.String(), h.versionTagsOrEmpty(r.Context(), s, versionID))
+	h.addWeakDescription(r.Context(), s, applicationID, details)
+	writeJSON(w, http.StatusCreated, details)
 }
 
 // versionTagsOrEmpty reads the version's tags in the shape the legacy
@@ -2525,6 +2536,7 @@ func (h *Handler) GetVersionExpanded(w http.ResponseWriter, r *http.Request) {
 		"is_forked":       isForkedFromMeta(metaMap),
 		"attached_skills": attachedSkills,
 	}
+	h.addWeakDescription(ctx, s, appID.String(), resp)
 	writeJSON(w, http.StatusOK, resp)
 }
 

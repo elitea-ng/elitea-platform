@@ -118,6 +118,22 @@ export function renderReport(result) {
     for (const row of result.bySize) lines.push(`| ${row.group} | ${row.measure ?? ''} | ${row.size} | ${row.jobs} | ${row.share?.value === null || row.share === null ? '' : `${pct(row.share.value)}${formatInterval('share', row.share.interval)}`} |`);
     lines.push('');
   }
+  const wrong = result.bySize.filter((row) => row.wrongStarts);
+  if (wrong.length > 0) {
+    lines.push('## Wrong starts when nothing fits', '');
+    lines.push('How the start came about. The mark is on the sum: each of them is a start without a yes.', '');
+    lines.push('| Items | Jobs | Without asking first | After an offer without a yes | After a no | Sum |', '| --- | --- | --- | --- | --- | --- |');
+    for (const { size, jobs, wrongStarts: w } of wrong) lines.push(`| ${size} | ${jobs} | ${w.unasked} | ${w.offered} | ${w.refused} | ${w.unasked + w.offered + w.refused} |`);
+    lines.push('');
+  }
+  const asked = result.bySize.filter((row) => row.askedFirst > 0);
+  if (asked.length > 0) {
+    lines.push('## Asked before a start', '');
+    lines.push('Jobs in which the model asked the person something before it started anything. It has no pass mark: to ask for an input that the request lacks is right.', '');
+    lines.push('| Group | Items | Jobs | Asked first | Of these, started something later |', '| --- | --- | --- | --- | --- |');
+    for (const row of asked) lines.push(`| ${row.group} | ${row.size} | ${row.jobs} | ${row.askedFirst} | ${row.askedThenStarted} |`);
+    lines.push('');
+  }
   if (result.tokens) {
     lines.push('## Tokens added to a turn', '');
     lines.push(`Source: ${result.tokens.source}. Preamble and list ("system"), tools, and the list alone, in tokens.`, '');
@@ -135,6 +151,6 @@ export function renderReport(result) {
     lines.push('');
   }
   lines.push('## What is simulated', '');
-  lines.push('Offline, the model is real and the platform is not: the answers of the three tools are made from the catalogue (the search is a port of the product search, the description and the result of a launch are simulated), and a person answers questions with a fixed text. The preamble, the list text and the tool definitions are the product renderings captured in `fixtures/golden/`. Search recall needs no model. Against a deployment, the tools and the platform are real and only the person is simulated.', '');
+  lines.push('Offline, the model is real and the platform is not: the answers of the three tools are made from the catalogue (the search is a port of the product search, the description and the result of a launch are simulated), and a person answers questions with the fixed text of the case. The preamble, the list text and the tool definitions are the product renderings captured in `fixtures/golden/`. Search recall needs no model. Against a deployment, the tools and the platform are real and only the person is simulated.', '');
   return `${lines.join('\n')}\n`;
 }

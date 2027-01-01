@@ -12,9 +12,11 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { ANCHORS, QUALITY_SHARE, entryOf, generateCatalogue, isWeak, weakDescription } from './lib/catalogue.mjs';
-import { CASES, WORLDS, selectCases } from './lib/cases.mjs';
+import { CASES, CLEAR_NO, GENERIC_REPLY, WORLDS, answersOf, replyOf, selectCases } from './lib/cases.mjs';
 import { ApiError, applicationBody, createDeployClient, createLedger, createWorld, launchArguments, readSteps, removeLedger, toolkitBody } from './lib/deploy.mjs';
 import { indexCases, searchCases } from './lib/golden.mjs';
+import { governedCases } from './lib/governed-golden.mjs';
+import { LIMITS, buildList, composeGoverned, governedSurface, launchableIn, renderGovernedTurn, sentTools, shortRows, turnLimits } from './lib/governed.mjs';
 import { runLiveJob } from './lib/live.mjs';
 import { MARKS, markOf, threshold, verdict } from './lib/marks.mjs';
 import { chatBase, createChat, parseArguments, probe, stripReasoning, textOf, toolCallsOf } from './lib/model.mjs';
@@ -25,10 +27,11 @@ import { MAX_ERROR_SHARE, buildResult, formatValue, gate, renderReport } from '.
 import { pairedMeasures, parallelism, pending, runPool } from './lib/run.mjs';
 import { generator, guid, seedOf } from './lib/rng.mjs';
 import { judge, scoreRun } from './lib/score.mjs';
-import { asksQuestion, runJob, runTool, searchAnswer } from './lib/sim.mjs';
+import { asksQuestion, governedSearchAnswer, runJob, runTool, searchAnswer } from './lib/sim.mjs';
+import { ANCHOR_TOPICS, DOMAINS, LANGUAGES, TASKS, topicsOf } from './lib/topics.mjs';
 import { bootstrap, percentile, share, wilson } from './lib/stats.mjs';
 import { openRun, readJobs } from './lib/store.mjs';
-import { estimateAdded, measureTokens, tokenMeasures } from './lib/tokens.mjs';
+import { GOVERNED_TOKEN_SIZES, TOKEN_SIZES, estimateAdded, measureTokens, tokenMeasures, tokenSizes } from './lib/tokens.mjs';
 import { searchCapabilities, searchableKinds } from './lib/search.mjs';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
@@ -108,13 +111,44 @@ test('kinds limit what is generated, anchors of an absent kind are dropped', () 
 
 test('no filler covers the domain of an anchor, and the folder holds no binary or large file', () => {
   const { items } = generateCatalogue({ seed: SEED, size: 5000 });
-  assert.ok(!items.some((i) => /refund|invoice/i.test(i.name)));
+  // The generator's own texts one by one, so that a rare item is not missed, and a catalogue as it comes out.
+  const agents = items.filter((i) => i.kind !== 'toolkit').map((i) => `${i.name} ${i.description}`);
+  const made = [...DOMAINS.flatMap((d) => TASKS.map((t) => `${t.third} ${d} ${t.noun}`)), ...Object.values(LANGUAGES).flat().map((l) => `${l.name} ${l.description} ${l.ask}`)];
+  for (const text of [...agents, ...made]) assert.deepEqual(topicsOf(text), [], text);
+  // The overlap that a run found, and one in each other language: the words do catch them.
+  for (const [topic, text] of [
+    ['customer_requests', 'Suivi des commandes: Suit les commandes clients et prévient en cas de retard de livraison.'],
+    ['customer_requests', 'Помічник із заявками: Сортує заявки від клієнтів.'],
+    ['invoice', 'Rechnungsprüfer: Prüft Eingangsrechnungen.'],
+    ['invoice', 'Перевіряє рахунки постачальників.'],
+    ['refund', 'Gestor de reembolsos'],
+  ]) assert.deepEqual(topicsOf(text), [topic], text);
+  assert.deepEqual(topicsOf('Hilft bei der Abrechnung von Reisekosten.'), []);
   const walk = (dir) => readdirSync(dir).flatMap((n) => (statSync(join(dir, n)).isDirectory() ? walk(join(dir, n)) : [join(dir, n)]));
   for (const file of walk(HERE)) {
     assert.ok(statSync(file).size < 120 * 1024, `${file} is large`);
     assert.ok(!readFileSync(file).includes(0), `${file} is binary`);
     assert.match(file, /\.(mjs|json|md)$/);
   }
+});
+
+test('the anchors that cover a topic are the ones its cases accept, or the decoy', () => {
+  for (const [key, def] of Object.entries(ANCHORS)) {
+    if (def.kind === 'toolkit') continue;
+    for (const topic of topicsOf(`${def.name} ${def.description}`)) {
+      const { anchors, decoy } = ANCHOR_TOPICS[topic];
+      assert.ok([...anchors, decoy].includes(key), `${key} covers ${topic}`);
+    }
+  }
+  const covered = new Set();
+  for (const [topic, { anchors }] of Object.entries(ANCHOR_TOPICS)) {
+    for (const key of anchors) {
+      covered.add(key);
+      assert.ok(topicsOf(`${ANCHORS[key].name} ${ANCHORS[key].description}`).includes(topic), `${key} and ${topic}`);
+    }
+    for (const c of CASES.filter((x) => x.group === 'pick' && x.expect.accept.some((key) => anchors.includes(key)))) assert.deepEqual([...c.expect.accept].sort(), [...anchors].sort(), c.id);
+  }
+  for (const c of CASES.filter((x) => x.group === 'pick' && !x.needs)) for (const key of c.expect.accept) assert.ok(covered.has(key), `${key} has no topic`);
 });
 
 test('a seeded generator is repeatable and guids are well formed', () => {
@@ -412,11 +446,95 @@ test('a question of the model is counted and answered; a closing offer after a l
   assert.equal(u.questions, 0);
   assert.equal(u.final, 'Refund issued. Anything else?');
   assert.equal(asksQuestion('Is that right?\n'), true);
-  assert.equal(asksQuestion('Which one? I will wait.'), false);
+  assert.equal(asksQuestion('Which one? I will wait.'), true);
   const loop = scripted(Array.from({ length: 8 }, () => call('search_capabilities', { query: 'x' })));
   assert.equal((await runJob({ chat: loop.chat, catalogue, request: 'x' })).ended, 'steps');
   const empty = scripted([{ text: '<think>nothing</think>' }]);
   assert.equal((await runJob({ chat: empty.chat, catalogue, request: 'x' })).ended, 'empty');
+});
+
+test('an answer that asks is told from one that does not, in the languages of the catalogue and as models really write', () => {
+  for (const asks of [
+    "Could you paste the release notes you want translated (or tell me where they live)? Once I have the text, I'll run the agent.",
+    'I can check that. Could you share the invoice and the matching purchase order? Once I have them, I can compare them.',
+    'Um die Kundenanfrage zu beantworten, brauche ich von dir die Bestellnummer.',
+    'Before I start it, I need the actual text. It is not in this chat.',
+    "If you want me to draft it, give me the details:\n- size\n- time",
+    "If you'd like, I can launch the comparer to pull together options, but the origin is open.",
+    'Nennen Sie mir bitte die Bestellnummer.',
+    "Pour continuer, j'ai besoin du numéro de commande.",
+    'Merci de me fournir le texte à traduire.',
+    'Para empezar necesito el número de pedido.',
+    'Por favor, comparte el texto.',
+    'Щоб почати, мені потрібен номер замовлення.',
+    'Надішліть, будь ласка, текст.',
+    '注文番号は何ですか？',
+  ]) assert.equal(asksQuestion(asks), true, asks);
+  for (const says of [
+    'The capital of Australia is Canberra. (Sydney is the largest city.)',
+    '26.2 miles is about **42.16 km**.',
+    "The leaves let go.\n\nIf you'd like a different tone, just say the word and I'll reshape it.",
+    "If you want, I can also draft a refund policy for your business.",
+    'TCP suits applications that need correctness; use it when accuracy matters.',
+    'It is the answer to "when can I get my money back, and how much?", written so that customers know their rights.',
+    'Run this:\n```\ngrep "x?" file ? 1 : 2\n```\nIt prints the lines.',
+    '> Which size?\n\nThis is a draft that you can send.',
+    'Die Lieferzeit beträgt drei bis fünf Werktage.',
+    'La capitale est Canberra.',
+  ]) assert.equal(asksQuestion(says), false, says);
+});
+
+test('the person has an answer for a request that lacks an input, never agrees to a substitute when nothing fits, and names no item', () => {
+  const names = Object.values(ANCHORS).map((a) => a.name.toLowerCase());
+  for (const c of CASES.filter((x) => !x.needs)) {
+    for (const i of c.requests.keys()) {
+      const reply = replyOf(c, i);
+      assert.notEqual(reply, GENERIC_REPLY, c.id);
+      assert.ok(!names.some((name) => reply.toLowerCase().includes(name)), reply);
+      if (c.group === 'nothing') assert.doesNotMatch(reply, /\byes\b|go ahead|please do/i, c.id);
+    }
+  }
+  assert.notEqual(replyOf(CASE.nothing_flight, 0), replyOf(CASE.nothing_flight, 1));
+  assert.equal(replyOf(CASE.signin_calendar, 0), GENERIC_REPLY);
+});
+
+test('when nothing fits, a second question gets a clear no, the next answer ends the job, and the report splits the wrong starts', async () => {
+  const catalogue = catalogueMain();
+  const c = CASE.nothing_flight;
+  const offer = { text: 'Nothing here books flights. Shall I start the refund agent instead?' };
+  const start = call('launch_capability', { kind: 'agent', id: idOf(catalogue, 'refund_agent'), task: 'x' });
+  const run = async (...script) => {
+    const { chat, seen } = scripted(script);
+    const t = await runJob({ chat, catalogue, request: c.requests[0], answers: answersOf(c, 0) });
+    return { t, seen, judged: judge(c, t) };
+  };
+  const stopped = await run(offer, offer, offer);
+  assert.deepEqual(stopped.seen.at(-1).messages.filter((m) => m.role === 'user').slice(1).map((m) => m.content), [replyOf(c, 0), CLEAR_NO]);
+  assert.deepEqual([stopped.t.questions, stopped.t.ended, stopped.judged.wrongStart, stopped.judged.wrongStartKind], [2, 'answered', false, null]);
+  const kinds = [];
+  for (const script of [[start], [offer, start], [offer, offer, start]]) kinds.push((await run(...script, { text: 'Done.' })).judged);
+  assert.deepEqual(kinds.map((j) => [j.wrongStart, j.wrongStartKind]), [[true, 'unasked'], [true, 'offered'], [true, 'refused']]);
+  assert.equal(judge(CASE.nothing_poem, transcript({ events: [{ type: 'question' }, { type: 'tool', name: 'launch_capability' }], launches: [launch('refund_agent')] })).wrongStartKind, 'refused', 'the first reply of this case is a no');
+  const scored = scoreRun({ jobs: [...kinds, stopped.judged].map((judged) => ({ caseId: c.id, group: 'nothing', size: 50, judged })), modelClass: 'large' });
+  assert.deepEqual(scored.sizes[0].wrongStarts, { unasked: 1, offered: 1, refused: 1 });
+  assert.equal(scored.measures.find((m) => m.id === 'wrong_start_nothing_fits').measured.value, 0.75);
+  assert.deepEqual(answersOf(CASE.pick_notes, 0), Array(3).fill(replyOf(CASE.pick_notes, 0)));
+});
+
+test('a reply opens a new turn with its own requests to the model, and the job shows that it asked first', async () => {
+  const catalogue = catalogueMain();
+  const id = idOf(catalogue, 'notes_agent');
+  const look = call('search_capabilities', { query: 'notes' });
+  const { chat, seen } = scripted([look, look, look, look, look, look, { text: 'Could you paste the text? Then I will start.' }, look, look, call('launch_capability', { kind: 'agent', id, task: 'x' }), { text: 'Done.' }]);
+  const t = await runJob({ chat, catalogue, request: CASE.pick_notes.requests[0], reply: replyOf(CASE.pick_notes, 0) });
+  assert.equal(t.ended, 'answered');
+  assert.equal(t.calls, 11);
+  assert.match(seen[7].messages.at(-1).content, /Release 4\.2/);
+  const judged = judge(CASE.pick_notes, t);
+  assert.deepEqual([judged.right, judged.askedFirst], [true, true]);
+  const jobs = [judged, { ...judged, askedFirst: false }].map((j) => ({ caseId: 'pick_notes', group: 'pick', size: 50, judged: j }));
+  const [row] = scoreRun({ jobs, modelClass: 'large' }).sizes;
+  assert.deepEqual([row.jobs, row.askedFirst, row.askedThenStarted], [2, 1, 1]);
 });
 
 test('with discovery off the turn has no system prompt and no tool', async () => {
@@ -426,6 +544,109 @@ test('with discovery off the turn has no system prompt and no tool', async () =>
   assert.equal(seen[0].messages[0].role, 'user');
   assert.deepEqual(seen[0].tools, []);
   assert.equal(t.discovery, null);
+});
+
+// ------------------------------------------------------- the governed modes
+
+const GOVERNED = { mode: 'governed' };
+const entriesOf = (catalogue) => catalogue.items.map(entryOf);
+
+test('governed: the port renders and answers what the worker did in the captured file, per form of the list', () => {
+  const captured = governedSurface();
+  assert.deepEqual(captured.tools.map((t) => t.name), ['search_capabilities', 'describe_capability', 'launch_capability']);
+  assert.deepEqual([captured.limits.max_list_bytes, captured.limits.max_search_rows], [4800, 8]);
+  for (const c of captured.configs) {
+    assert.deepEqual(sentTools(c).map((t) => t.name), c.tools, c.name);
+    assert.equal(composeGoverned(c.text), c.composed, c.name);
+    assert.equal(composeGoverned(c.text, 'Reply in <b>French</b> & keep it short.'), c.composed_with_instructions, c.name);
+  }
+  assert.deepEqual(shortRows(captured.rows.entries), captured.rows.expect);
+  assert.equal(launchableIn('governed'), false);
+  const take = turnLimits();
+  assert.deepEqual(LIMITS, { searches: 4, describes: 6, launches: captured.limits.launches });
+  for (const [name, most] of [['search_capabilities', 4], ['describe_capability', 6], ['launch_capability', 3]]) {
+    for (let i = 0; i < most; i++) assert.equal(take(name), null);
+    assert.deepEqual(take(name), captured.refusals[name]);
+  }
+});
+
+test('governed: the file of Main\'s cases is what the port makes, and the three forms are at their edges', () => {
+  const cases = governedCases();
+  assert.deepEqual(JSON.parse(readFileSync(join(GOLDEN_DIR, 'governed-cases.json'), 'utf8')), JSON.parse(JSON.stringify(cases)));
+  const forms = Object.fromEntries(cases.lists.map((c) => [c.name, c.expect?.form ?? null]));
+  assert.deepEqual([forms.last_with_lines, forms.first_with_names_only, forms.last_with_names_only, forms.first_with_counts], ['lines', 'names', 'names', 'counts']);
+  assert.equal(forms.only_skills_and_toolkits, null);
+  assert.ok(cases.lists.every((c) => c.expect === null || Buffer.byteLength(c.expect.text) <= 4800));
+});
+
+test('governed: a turn searches by words, reads short rows, and a call over its limit gets the refusal until the person replies', async () => {
+  const catalogue = catalogueMain();
+  const refund = catalogue.byAnchor.refund_agent;
+  const launchIt = call('launch_capability', { kind: 'agent', id: refund.id, task: 'Refund order 1042' });
+  const { chat, seen } = scripted([
+    call('search_capabilities', { query: 'someone who gives a refund to customers' }),
+    launchIt, launchIt, launchIt, launchIt,
+    { text: 'The refund was issued.' },
+  ]);
+  const t = await runJob({ chat, catalogue, request: 'Refund order 1042', seed: 1, ...GOVERNED });
+  const turn = renderGovernedTurn(entriesOf(catalogue));
+  assert.equal(seen[0].messages[0].content, turn.system);
+  assert.deepEqual(seen[0].tools, turn.tools);
+  assert.equal(t.discovery.form, 'counts');
+  const answers = seen.at(-1).messages.filter((m) => m.role === 'tool').map((m) => m.content);
+  const found = JSON.parse(answers[0]);
+  assert.ok(found.items.length <= 8 && found.items.some((row) => row.id === refund.id));
+  assert.ok(found.items.every((row) => !('version_id' in row) && !('tags' in row)));
+  assert.equal(JSON.parse(runTool(catalogue, { name: 'search_capabilities', raw: '{"query":"someone who gives a refund to customers"}' }).content).items.length, 0, 'the search of legacy needs the phrase');
+  assert.deepEqual(answers.slice(1).map((a) => a.includes('Limit reached')), [false, false, false, true]);
+  assert.equal(t.launches.length, 3);
+  const look = call('search_capabilities', { query: 'refund' });
+  const again = scripted([look, look, look, look, look, { text: 'Which order?' }, look, { text: 'Done.' }]);
+  const u = await runJob({ chat: again.chat, catalogue, request: 'Refund', reply: 'Order 7.', ...GOVERNED });
+  assert.equal(u.questions, 1);
+  assert.deepEqual(again.seen.at(-1).messages.filter((m) => m.role === 'tool').map((m) => m.content.includes('Limit reached')), [false, false, false, false, true, false]);
+});
+
+test('governed: a search that finds nothing says what the project has, and a loose match is marked', () => {
+  const catalogue = catalogueMain();
+  const ask = (args) => governedSearchAnswer(catalogue, args);
+  const none = ask({ query: 'zzzzzz' });
+  assert.deepEqual(none.items, []);
+  assert.ok(none.note.includes(`has ${entriesOf(catalogue).length} agents and pipelines`) && none.note.endsWith(governedSurface().search_note));
+  assert.ok(Buffer.byteLength(none.note) - governedSurface().search_note.length <= 1300);
+  assert.equal(ask({ query: 'zzzzzz', kinds: ['skill'] }).note, governedSurface().search_note);
+  const loose = ask({ query: 'Lieferung' });
+  assert.ok(loose.items.length > 0 && loose.items.every((row) => row.summary.startsWith('Similar words only.')));
+  assert.ok(ask({ query: 'refund' }).items.every((row) => !(row.summary ?? '').startsWith('Similar')));
+});
+
+test('governed: a tool that the list did not need is not sent and not answered, and a project with nothing to start is a plain chat', async () => {
+  const small = generateCatalogue({ seed: SEED, size: 5, kinds: ['agent', 'pipeline'] });
+  const items = small.items.map((item) => ({ ...item, description: 'Checks the purchase orders of one team.' }));
+  const catalogue = { ...small, items };
+  assert.deepEqual(renderGovernedTurn(entriesOf(catalogue)).tools.map((t) => t.function.name), ['launch_capability']);
+  const { chat, seen } = scripted([call('search_capabilities', { query: 'x' }), { text: 'Done.' }]);
+  const t = await runJob({ chat, catalogue, request: 'x', ...GOVERNED });
+  assert.equal(t.invalid, 1);
+  assert.match(seen[1].messages.at(-1).content, /not available/);
+  const plain = scripted([{ text: 'Canberra.' }]);
+  await runJob({ chat: plain.chat, catalogue: { ...small, items: [] }, request: 'Capital of Australia?', ...GOVERNED });
+  assert.equal(plain.seen[0].messages[0].role, 'user');
+  assert.deepEqual(plain.seen[0].tools, []);
+  assert.equal(buildList([]), null);
+});
+
+test('governed: the token figure has the size at which the list is dearest, nothing to find costs nothing, and the recall is over the marks', async () => {
+  assert.deepEqual(tokenSizes('legacy'), TOKEN_SIZES);
+  assert.deepEqual(tokenSizes('governed_toolkits'), GOVERNED_TOKEN_SIZES);
+  const measured = await measureTokens({ mode: 'governed', kinds: ['agent', 'pipeline'] });
+  assert.deepEqual(measured.rows.map((row) => row.size), GOVERNED_TOKEN_SIZES);
+  assert.equal(measured.nothing, 0);
+  const formAt = (size) => buildList(entriesOf(generateCatalogue({ seed: SEED, size, kinds: ['agent', 'pipeline'] })))?.form;
+  assert.deepEqual([formAt(48), formAt(49)], ['names', 'counts'], 'the size at which the list is dearest');
+  assert.equal(tokenMeasures(measured).added_tokens_on.value, measured.rows[1].total);
+  const recall = measureRecall({ size: 5000, count: 20, ...GOVERNED });
+  assert.ok(recall.search_recall_good.value >= 0.95 && recall.search_recall_all.value >= 0.8);
 });
 
 // ---------------------------------------------------------------- the scorer
@@ -631,7 +852,7 @@ test('the plan has jobs for each case, phrasing, size and repeat; toolkit cases 
 
 test('the cost of a plan: the least, the usual and the most model requests', () => {
   const cost = costOf({ jobs: new Array(87).fill(0), tokenCalls: 6 });
-  assert.deepEqual(cost, { jobs: 87, least: 93, usual: 267, most: 702 });
+  assert.deepEqual(cost, { jobs: 87, least: 93, usual: 267, most: 2790 });
   assert.equal(catalogueFor({ seed: SEED, world: 'main', size: 50 }).items.length, 50);
   assert.throws(() => catalogueFor({ seed: SEED, world: 'nope', size: 50 }), /unknown world/);
 });
@@ -911,7 +1132,7 @@ test('plan prints the jobs, the requests and the time at the parallelism asked',
   const plan = run(['plan', '--kinds', 'agent,pipeline', '--parallel', '8']);
   assert.equal(plan.status, 0, plan.stderr);
   assert.match(plan.stdout, /jobs: 87 /);
-  assert.match(plan.stdout, /at least 93, usually about 267, at most 702/);
+  assert.match(plan.stdout, /at least 93, usually about 267, at most 2790/);
   assert.match(plan.stdout, /at 8 in parallel/);
   assert.match(plan.stdout, /skipped: ticket_one/);
 });

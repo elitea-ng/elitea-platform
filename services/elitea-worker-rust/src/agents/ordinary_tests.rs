@@ -6842,6 +6842,8 @@ mod internal_tools_graph {
                 search_only_mode: false,
                 total_capabilities: 0,
                 max_delegation_depth: 2,
+                capability_list: None,
+                discovery_floor: None,
             },
         )
         .expect("orchestrator config");
@@ -7061,6 +7063,8 @@ mod internal_tools_graph {
                         search_only_mode: false,
                         total_capabilities: 0,
                         max_delegation_depth: 2,
+                        capability_list: None,
+                        discovery_floor: None,
                     },
                 )
                 .expect("orchestrator config"),
@@ -7279,6 +7283,8 @@ mod internal_tools_graph {
                     search_only_mode: false,
                     total_capabilities: 0,
                     max_delegation_depth: 2,
+                    capability_list: None,
+                    discovery_floor: None,
                 },
             )
             .expect("orchestrator config"),

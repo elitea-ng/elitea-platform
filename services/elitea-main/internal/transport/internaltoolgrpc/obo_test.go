@@ -175,7 +175,7 @@ func TestInternalToolServiceEnforcesOBOTokenAndKeepsBearerCompat(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/search"):
-			_, _ = w.Write([]byte(`{"items":[],"total_matching":0}`))
+			_, _ = w.Write([]byte(`{"items":[],"total_matching":0,"note":"The project has 2 agents."}`))
 		case strings.HasSuffix(r.URL.Path, "/describe"):
 			_, _ = w.Write([]byte(`{"id":"00000000-0000-0000-0000-000000000005","version_id":"00000000-0000-0000-0000-000000000001","kind":"agent","name":"helper","trust":"project","spec_json":{}}`))
 		case strings.HasSuffix(r.URL.Path, "/admit_launch"):
@@ -212,8 +212,12 @@ func TestInternalToolServiceEnforcesOBOTokenAndKeepsBearerCompat(t *testing.T) {
 		"x-elitea-internal-obo", runToken,
 		"authorization", "Bearer pat_actor_claim",
 	))
-	if _, err := orchServer.SearchCapabilities(runCtx, &runtimev1.SearchCapabilitiesRequestV1{ProjectId: "00000000-0000-0000-0000-000000000007"}); err != nil {
+	found, err := orchServer.SearchCapabilities(runCtx, &runtimev1.SearchCapabilitiesRequestV1{ProjectId: "00000000-0000-0000-0000-000000000007"})
+	if err != nil {
 		t.Fatalf("SearchCapabilities with valid OBO failed: %v", err)
+	}
+	if found.GetNote() != "The project has 2 agents." {
+		t.Fatalf("the note of the search was lost: %q", found.GetNote())
 	}
 	if _, err := orchServer.DescribeCapability(runCtx, &runtimev1.DescribeCapabilityRequestV1{ProjectId: "00000000-0000-0000-0000-000000000007", Kind: "agent", Id: "00000000-0000-0000-0000-000000000005"}); err != nil {
 		t.Fatalf("DescribeCapability with valid OBO failed: %v", err)

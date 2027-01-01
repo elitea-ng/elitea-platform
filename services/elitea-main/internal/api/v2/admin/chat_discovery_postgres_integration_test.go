@@ -41,15 +41,20 @@ func TestChatDiscoverySaveIsCheckedStoredAndRead(t *testing.T) {
 	if code := save(map[string]any{"chat": "maybe"}); code != http.StatusBadRequest {
 		t.Fatalf("an unknown chat value: status %d, want 400", code)
 	}
+	for _, launches := range []any{0, 13, 2.5, "3"} {
+		if code := save(map[string]any{"launches_per_turn": launches}); code != http.StatusBadRequest {
+			t.Fatalf("launches_per_turn %v: status %d, want 400", launches, code)
+		}
+	}
 	if _, ok := storedValueSQL(t, pool, platformconfig.SectionChatDiscovery, platformconfig.KeyChatDiscoveryMode); ok {
 		t.Fatal("a refused save stored a value")
 	}
 
-	if code := save(map[string]any{"chat": "forbidden", "mode": "governed"}); code != http.StatusOK {
+	if code := save(map[string]any{"chat": "forbidden", "mode": "governed", "launches_per_turn": 5}); code != http.StatusOK {
 		t.Fatalf("save: status %d", code)
 	}
 	got, err = platformconfig.LoadChatDiscoverySettings(context.Background(), pool)
-	if err != nil || !got.Forbidden || got.Mode != chatdiscovery.ModeGoverned {
+	if err != nil || !got.Forbidden || got.Mode != chatdiscovery.ModeGoverned || got.Limits.LaunchesPerTurn != 5 || got.Limits.SearchesPerTurn != 4 {
 		t.Fatalf("saved = %+v, %v; want forbidden and governed", got, err)
 	}
 }

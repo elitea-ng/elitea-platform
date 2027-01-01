@@ -1,5 +1,5 @@
 {
-  "features.chatDiscoverySwitch.description": "开启后，此项目中的聊天可以搜索项目的智能体、流水线、工具包和技能，并使用找到的内容。关闭后，这里的聊天将作为普通的模型聊天回答。正在进行的回答不会再查找或启动任何新内容；已经启动的内容会继续。",
+  "features.chatDiscoverySwitch.description": "开启后，此项目中的聊天可以搜索项目的智能体、流水线和工具包，并使用找到的内容。关闭后，这里的聊天将作为普通的模型聊天回答。正在进行的回答不会再查找或启动任何新内容；已经启动的内容会继续。",
   "features.chatDiscoverySwitch.error.forbidden": "您没有权限更改此设置。",
   "features.chatDiscoverySwitch.error.generic": "无法读取或保存自动发现设置。",
   "features.chatDiscoverySwitch.error.notFound": "此项目已不存在。",

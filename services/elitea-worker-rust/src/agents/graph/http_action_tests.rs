@@ -322,6 +322,35 @@ async fn get_http_node_executes_and_projects_result() {
     );
 }
 
+/// The discovery floor (ADR-0080): the request is not sent before a person
+/// approved it, whatever its method.
+#[tokio::test]
+async fn under_the_floor_an_http_node_sends_nothing_before_an_approval() {
+    let definition = PipelineDefinition::from_yaml(SIMPLE_GET_PIPELINE).expect("parse pipeline");
+    let executor = ScriptedHttpExecutor::new(Vec::new());
+    let runtimes = PipelineNodeRuntimes::default()
+        .with_execution_id(EXEC_ID)
+        .with_execution_generation(GENERATION)
+        .with_node_recovery_authority(scoped())
+        .with_http_action(
+            executor.clone(),
+            snapshot_for_yaml(SIMPLE_GET_PIPELINE, "fetch_fx", SIMPLE_GET_NODE),
+        )
+        .with_tool_policy(super::floor_gate::tests::floored_policy(
+            elitea_agent_runtime::approval_policy::RiskTier::Low,
+        ));
+    let result = definition
+        .compile_subgraph_with_runtime(Arc::new(MemoryCheckpointer::new()), &runtimes)
+        .expect("compile http pipeline")
+        .invoke(
+            State::from([("run_id".to_owned(), json!("run-42"))]),
+            ExecutionConfig::new("thread-http-floor"),
+        )
+        .await;
+    assert!(matches!(result, Err(GraphError::Interrupted(_))));
+    assert_eq!(executor.calls().len(), 0);
+}
+
 #[tokio::test]
 async fn class_i_uncertain_retries_with_next_attempt_and_succeeds() {
     const RETRY_PIPELINE: &str = r#"state:

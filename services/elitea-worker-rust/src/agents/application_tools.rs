@@ -5599,6 +5599,11 @@ impl ApplicationAssemblyState<'_> {
         // one in a category Main's admission withholds or gates by tier
         // (`with_nested_unattended_grant`).
         let sensitive_tools = sensitive_tools
+            .with_discovery_floor(
+                self.policy.as_ref(),
+                binding.bindings(),
+                nested_toolset_name.as_deref(),
+            )
             .with_nested_unattended_grant(self.fallback_profile.unattended_grant())
             .bind_provider_names(&binding)?;
         let delegated_authorization = delegated_authorization

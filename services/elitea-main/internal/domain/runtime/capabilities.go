@@ -34,6 +34,11 @@ const (
 	// from run_caps_carried. It has no legacy boolean; Main never grants a
 	// condition_resume job to a claim without it.
 	CapabilityConditionResume = "runtime.condition_resume.v1"
+	// CapabilityOrchestratorGoverned: the worker reads the fields of
+	// OrchestratorConfigV1 that only the modes after legacy send (ADR-0080,
+	// agentexecution.NeedsGovernedOrchestrator). It has no legacy boolean;
+	// Main never hands such an input to a claim without it.
+	CapabilityOrchestratorGoverned = "runtime.orchestrator_governed.v1"
 	// CapabilityWorkerEgressProxy: the worker sends its toolkit, OpenAPI
 	// and remote MCP traffic to public hosts through the egress proxy when
 	// the receipt carries ClaimReceiptV1.egress_proxy (issue 2989). It has

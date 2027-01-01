@@ -383,6 +383,7 @@ func (s *Server) SearchCapabilities(
 			Trust     string             `json:"trust"`
 		} `json:"items"`
 		TotalMatching uint32 `json:"total_matching"`
+		Note          string `json:"note"`
 	}
 	payload := map[string]any{
 		"query": request.GetQuery(),
@@ -408,6 +409,7 @@ func (s *Server) SearchCapabilities(
 	return &runtimev1.SearchCapabilitiesResponseV1{
 		Items:         items,
 		TotalMatching: dto.TotalMatching,
+		Note:          dto.Note,
 	}, nil
 }
 
@@ -526,6 +528,9 @@ func (s *Server) AdmitDelegatedLaunch(
 	}
 	if argumentsSHA256 := request.GetArgumentsSha256(); argumentsSHA256 != "" {
 		payload["arguments_sha256"] = argumentsSHA256
+	}
+	if request.GetDiscoveryFloorSupported() {
+		payload["discovery_floor_supported"] = true
 	}
 	if err := s.serveOrchestratorJSON(ctx, s.admitHandler, path, payload, &dto); err != nil {
 		return nil, err

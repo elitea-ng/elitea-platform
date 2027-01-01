@@ -83,6 +83,7 @@ func TestClaimCommandTwoWayCapabilityNegotiationMatrix(t *testing.T) {
 		wantFanoutDec     bool
 		wantFanoutCreds   bool
 		wantIdleCompact   bool
+		wantOrchestrator  bool
 	}{
 		{
 			name: "old worker legacy booleans only",
@@ -105,9 +106,11 @@ func TestClaimCommandTwoWayCapabilityNegotiationMatrix(t *testing.T) {
 					runtimedomain.CapabilityFanoutDelegatedCredentials,
 					runtimedomain.CapabilityIdleCompaction,
 					runtimedomain.CapabilityNodeRecovery,
+					runtimedomain.CapabilityOrchestratorGoverned,
 					"runtime.future_feature.v2",
 				}
 			},
+			wantOrchestrator: true,
 			wantNodeRecovery: true,
 			wantFanoutDec:    true,
 			wantFanoutCreds:  true,
@@ -160,7 +163,8 @@ func TestClaimCommandTwoWayCapabilityNegotiationMatrix(t *testing.T) {
 				captured.NodeRecovery != tc.wantNodeRecovery ||
 				captured.FanoutInterruptDecisions != tc.wantFanoutDec ||
 				captured.FanoutDelegatedCredentials != tc.wantFanoutCreds ||
-				captured.IdleCompaction != tc.wantIdleCompact {
+				captured.IdleCompaction != tc.wantIdleCompact ||
+				captured.OrchestratorGoverned != tc.wantOrchestrator {
 				t.Fatalf("captured flags = %+v", captured)
 			}
 			serverCaps := response.GetReceipt().GetServerCapabilities()

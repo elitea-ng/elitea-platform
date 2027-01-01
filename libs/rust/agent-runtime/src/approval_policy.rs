@@ -5,7 +5,10 @@
 //! * the platform rule: the administrator's sensitive action tools
 //!   (`toolkit_security.sensitive_tools`);
 //! * the policy rule: the tool's category ([`crate::tool_category`]) is one
-//!   the administrator's approval policy names for the run's risk tier.
+//!   the administrator's approval policy names for the run's risk tier;
+//! * the discovery floor ([`crate::discovery_floor`]): Auto-discovery started
+//!   the run, and the tool is not a declared `read` tool. It does not depend
+//!   on the tier.
 //!
 //! The rules only add approvals. Nothing an agent author sets removes one:
 //! the policy comes from the signed command, and a toolkit setting cannot
@@ -148,6 +151,10 @@ pub enum ApprovalRule {
     /// read a tool result earlier in the turn, and the tool is in
     /// `external_send`, `delete` or `payment` (see [`crate::untrusted`]).
     UntrustedReadThenAct { category: ToolCategory },
+    /// The discovery floor (ADR-0080): Auto-discovery started the run, and
+    /// the tool is not a declared `read` tool (see
+    /// [`crate::discovery_floor`]).
+    DiscoveryFloor { category: ToolCategory },
 }
 
 impl ApprovalRule {
@@ -159,13 +166,15 @@ impl ApprovalRule {
             Self::Policy { .. } => "policy",
             Self::Builtin => "builtin",
             Self::UntrustedReadThenAct { .. } => "untrusted_read_then_act",
+            Self::DiscoveryFloor { .. } => "discovery_floor",
         }
     }
 
     /// The interrupt payload's `approval_rule`:
     /// `{"source":"policy","risk_tier":"high","category":"delete"}`, or
     /// `{"source":"platform"}` / `{"source":"builtin"}`, or
-    /// `{"source":"untrusted_read_then_act","category":"external_send"}`.
+    /// `{"source":"untrusted_read_then_act","category":"external_send"}`, or
+    /// `{"source":"discovery_floor","category":"write"}`.
     #[must_use]
     pub fn to_json(self) -> Value {
         match self {
@@ -174,7 +183,7 @@ impl ApprovalRule {
                 "risk_tier": tier.as_str(),
                 "category": category.as_str(),
             }),
-            Self::UntrustedReadThenAct { category } => json!({
+            Self::UntrustedReadThenAct { category } | Self::DiscoveryFloor { category } => json!({
                 "source": self.source(),
                 "category": category.as_str(),
             }),
@@ -261,6 +270,13 @@ mod tests {
             }
             .to_json(),
             json!({"source": "untrusted_read_then_act", "category": "external_send"})
+        );
+        assert_eq!(
+            ApprovalRule::DiscoveryFloor {
+                category: ToolCategory::Write
+            }
+            .to_json(),
+            json!({"source": "discovery_floor", "category": "write"})
         );
     }
 

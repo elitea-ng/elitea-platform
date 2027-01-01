@@ -12,8 +12,10 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/chatdiscovery"
 )
 
 // Stage 1/2/3 progressive-disclosure and RootBudgetEnvelope bounds.
@@ -37,6 +39,8 @@ const (
 	LaunchRefusalDelegationMissing  = "DELEGATION_GRANT_MISSING"
 	LaunchRefusalRetired            = "APPLICATION_RETIRED"
 	LaunchRefusalBudgetExceeded     = "DELEGATION_BUDGET_EXCEEDED"
+	// LaunchRefusalFloorUnsupported is the fault code of the same name.
+	LaunchRefusalFloorUnsupported = string(faults.DiscoveryFloorUnsupported)
 )
 
 // ErrCapabilityNotFound is returned uniformly for missing, foreign, hidden,
@@ -54,6 +58,9 @@ type CapabilityEntry struct {
 	Tags      []string           `json:"tags,omitempty"`
 	Summary   string             `json:"summary,omitempty"`
 	Trust     string             `json:"trust"`
+	// Similar marks a row of a search by words that has only similar words.
+	// The mark reaches the model in the summary (boundSearchRows).
+	Similar bool `json:"-"`
 }
 
 // CapabilityIndex is the frozen Stage 1 index attached to OrchestratorConfigV1.
@@ -119,7 +126,10 @@ func (b *RootBudget) Clone() *RootBudget {
 
 // Stage1CapabilityReader resolves actor-visible capabilities for an Orchestrator turn.
 type Stage1CapabilityReader interface {
+	// ListActorVisibleCapabilities is the list of legacy.
 	ListActorVisibleCapabilities(ctx context.Context, projectID objectids.ProjectID, actorUserID objectids.UserID) ([]CapabilityEntry, error)
+	// ListFindableCapabilities is the list of the modes after legacy.
+	ListFindableCapabilities(ctx context.Context, projectID objectids.ProjectID, actorUserID objectids.UserID, mode chatdiscovery.Mode) ([]CapabilityEntry, error)
 }
 
 // WithOrchestratorCapabilities configures Stage 1 capability resolution on the start service.
@@ -202,7 +212,14 @@ func (service *CurrentApplicationStartService) buildOrchestratorConfig(
 			MaxDelegationDepth:  maxDepth,
 		}, nil
 	}
-	entries, err := service.orchestratorCaps.ListActorVisibleCapabilities(ctx, request.ProjectID, request.ActorUserID)
+	mode := service.discoveryMode(ctx)
+	list := func(person objectids.UserID) ([]CapabilityEntry, error) {
+		if mode.Governed() {
+			return service.orchestratorCaps.ListFindableCapabilities(ctx, request.ProjectID, person, mode)
+		}
+		return service.orchestratorCaps.ListActorVisibleCapabilities(ctx, request.ProjectID, person)
+	}
+	entries, err := list(request.ActorUserID)
 	if err != nil {
 		return nil, err
 	}
@@ -211,13 +228,17 @@ func (service *CurrentApplicationStartService) buildOrchestratorConfig(
 		// A mandated run whose holder is someone else: the skills are the
 		// ones the holder can read, as the catalogue of every other turn.
 		// The agents, pipelines and toolkits stay the actor's.
-		held, err := service.orchestratorCaps.ListActorVisibleCapabilities(ctx, request.ProjectID, person)
+		held, err := list(person)
 		if err != nil {
 			return nil, err
 		}
 		entries = withHolderSkills(entries, held)
 	}
-	index, err := BuildCapabilityIndex(catalogueCapabilities(entries, skillsAllowed))
+	entries = catalogueCapabilities(entries, skillsAllowed)
+	if mode.Governed() {
+		return governedOrchestratorConfig(entries, mode, service.discovery.DiscoveryLimits(ctx)), nil
+	}
+	index, err := BuildCapabilityIndex(entries)
 	if err != nil {
 		return nil, err
 	}
@@ -281,12 +302,23 @@ type SearchCapabilitiesRequest struct {
 	Kinds       []string
 	Tags        []string
 	Limit       int
+	// Mode is the release guard of Auto-discovery (ADR-0080): the modes after
+	// legacy search by words, over the findable items. The service sets it; a
+	// caller's value is ignored.
+	Mode chatdiscovery.Mode
 }
 
 // SearchCapabilitiesOutcome holds matched bounded capability entries.
 type SearchCapabilitiesOutcome struct {
 	Items         []CapabilityEntry
 	TotalMatching uint32
+	// ProjectItems and ProjectNames are what the project has, when a search by
+	// words found nothing: the number of findable items and some of their
+	// names. The service makes Note of them.
+	ProjectItems int
+	ProjectNames []string
+	// Note is a sentence for the model beside the rows.
+	Note string
 }
 
 // DescribeCapabilityRequest asks for Stage 2 invocation metadata of one capability.
@@ -295,7 +327,11 @@ type DescribeCapabilityRequest struct {
 	ActorUserID objectids.UserID
 	Kind        string
 	ID          objectids.ObjectID
-	VersionID   objectids.ObjectID
+	// VersionID is none for the version that the mode picks. In the modes
+	// after legacy another value is only compared with that version.
+	VersionID objectids.ObjectID
+	// Mode: see SearchCapabilitiesRequest.Mode.
+	Mode chatdiscovery.Mode
 }
 
 // DescribeCapabilityOutcome holds bounded Stage 2 metadata.
@@ -318,7 +354,10 @@ type AdmitDelegatedLaunchRequest struct {
 	ParentGeneration  uint64
 	Kind              string
 	ID                objectids.ObjectID
-	VersionID         objectids.ObjectID
+	// VersionID: see DescribeCapabilityRequest.VersionID.
+	VersionID objectids.ObjectID
+	// Mode: see SearchCapabilitiesRequest.Mode.
+	Mode              chatdiscovery.Mode
 	ActiveAncestorIDs []objectids.ApplicationID
 	CurrentDepth      uint32
 	ClaimID           string
@@ -329,6 +368,12 @@ type AdmitDelegatedLaunchRequest struct {
 	BatchEventID      string
 	Ordinal           uint32
 	ArgumentsSHA256   string
+	// DiscoveryFloorSupported: the worker runs this launch under the
+	// discovery floor.
+	DiscoveryFloorSupported bool
+	// MaxConversationLaunches is the most launches of the run's conversation;
+	// 0 (legacy) counts none.
+	MaxConversationLaunches int
 }
 
 // AdmitDelegatedLaunchOutcome describes whether the launch is admitted or refused.
@@ -383,6 +428,14 @@ func (s *OrchestratorCapabilityService) discoveryOff(ctx context.Context, projec
 	return s.discovery != nil && s.discovery.Off(ctx, projectID)
 }
 
+// mode is the release guard; legacy without a gate.
+func (s *OrchestratorCapabilityService) mode(ctx context.Context) chatdiscovery.Mode {
+	if s.discovery == nil {
+		return chatdiscovery.ModeLegacy
+	}
+	return s.discovery.DiscoveryMode(ctx)
+}
+
 // NewOrchestratorCapabilityService creates a capability discovery/launch service.
 func NewOrchestratorCapabilityService(backend OrchestratorCapabilityBackend) (*OrchestratorCapabilityService, error) {
 	if backend == nil {
@@ -405,9 +458,15 @@ func (s *OrchestratorCapabilityService) SearchCapabilities(
 	if s.discoveryOff(ctx, req.ProjectID) {
 		return SearchCapabilitiesOutcome{}, nil
 	}
+	req.Mode = s.mode(ctx)
+	governed := req.Mode.Governed()
+	maxRows := MaxSearchCapabilitiesLimit
+	if governed {
+		maxRows = GovernedSearchRows
+	}
 	limit := req.Limit
-	if limit <= 0 || limit > MaxSearchCapabilitiesLimit {
-		limit = MaxSearchCapabilitiesLimit
+	if limit <= 0 || limit > maxRows {
+		limit = maxRows
 	}
 	req.Limit = limit
 	req.Query = strings.TrimSpace(req.Query)
@@ -418,6 +477,9 @@ func (s *OrchestratorCapabilityService) SearchCapabilities(
 	// alone answers nothing, and the others rank without them, so the limit
 	// and the total count only what is returned.
 	req.Kinds = searchableCapabilityKinds(req.Kinds)
+	if governed && !req.Mode.Toolkits() {
+		req.Kinds = slices.DeleteFunc(req.Kinds, func(kind string) bool { return kind == "toolkit" })
+	}
 	if len(req.Kinds) == 0 {
 		return SearchCapabilitiesOutcome{}, nil
 	}
@@ -436,6 +498,14 @@ func (s *OrchestratorCapabilityService) SearchCapabilities(
 	if len(out.Items) > limit {
 		out.Items = out.Items[:limit]
 	}
+	if governed {
+		out.Items = boundSearchRows(out.Items)
+		kinds := "agents and pipelines"
+		if req.Mode.Toolkits() {
+			kinds = "agents, pipelines and toolkits"
+		}
+		out.Note = nothingFoundNote(out.ProjectItems, out.ProjectNames, kinds)
+	}
 	return out, nil
 }
 
@@ -453,11 +523,18 @@ func (s *OrchestratorCapabilityService) DescribeCapability(
 	if s.discoveryOff(ctx, req.ProjectID) {
 		return DescribeCapabilityOutcome{}, ErrCapabilityNotFound
 	}
+	req.Mode = s.mode(ctx)
 	out, err := s.backend.DescribeCapability(ctx, req)
 	if err != nil {
 		return DescribeCapabilityOutcome{}, err
 	}
 	out.Trust = normalizeTrustState(out.Trust)
+	if req.Mode.Governed() {
+		if req.Kind != "toolkit" { // the description of a toolkit is made for these modes
+			out.SpecJSON, out.Truncated = governedCapabilitySpec(out.SpecJSON)
+		}
+		return out, nil
+	}
 	if len(out.SpecJSON) > MaxDescribeCapabilityBytes {
 		wrapped, _ := json.Marshal(map[string]any{
 			"truncated":   true,
@@ -484,6 +561,13 @@ func (s *OrchestratorCapabilityService) AdmitDelegatedLaunch(
 	if s.discoveryOff(ctx, req.ProjectID) {
 		return AdmitDelegatedLaunchOutcome{}, ErrCapabilityNotFound
 	}
+	if !req.DiscoveryFloorSupported && s.discovery != nil && s.discovery.FloorRequired(ctx) {
+		return AdmitDelegatedLaunchOutcome{
+			Admitted:       false,
+			RefusalCode:    LaunchRefusalFloorUnsupported,
+			RefusalMessage: "This run cannot ask before the calls of what it starts, so nothing was started. Send the message again.",
+		}, nil
+	}
 	if strings.TrimSpace(req.ParentExecutionID) == "" {
 		return AdmitDelegatedLaunchOutcome{
 			Admitted:       false,
@@ -509,7 +593,16 @@ func (s *OrchestratorCapabilityService) AdmitDelegatedLaunch(
 			RefusalMessage: applicationcomposition.RuntimeMessage,
 		}, nil
 	}
-	return s.backend.AdmitDelegatedLaunch(ctx, req)
+	req.Mode = s.mode(ctx)
+	if !req.Mode.Governed() {
+		return s.backend.AdmitDelegatedLaunch(ctx, req)
+	}
+	req.MaxConversationLaunches = s.discovery.DiscoveryLimits(ctx).LaunchesPerConversation
+	out, err := s.backend.AdmitDelegatedLaunch(ctx, req)
+	if err == nil && out.RefusalCode == LaunchRefusalBudgetExceeded && !strings.HasPrefix(out.RefusalMessage, LimitReached) {
+		out.RefusalMessage = LimitReached + "this turn can start no more agents or pipelines. Answer with what you have."
+	}
+	return out, err
 }
 
 // FilterAndRankCapabilities applies query/kind/tag filters and relevance sorting.
@@ -672,6 +765,7 @@ func normalizeCapabilityEntry(entry CapabilityEntry) CapabilityEntry {
 		Tags:      tags,
 		Summary:   truncateUTF8Runes(strings.TrimSpace(entry.Summary), MaxCapabilitySummaryChars),
 		Trust:     normalizeTrustState(entry.Trust),
+		Similar:   entry.Similar,
 	}
 }
 

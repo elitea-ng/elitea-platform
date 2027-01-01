@@ -458,6 +458,12 @@ mod tests {
         ) -> Result<Response<ClaimCommandResponseV1>, Status> {
             assert!(request.get_ref().agent_model_checkpoint_recovery);
             assert!(
+                request.get_ref().worker_capabilities.iter().any(|name| {
+                    name == crate::protocol::capabilities::CAP_ORCHESTRATOR_GOVERNED
+                }),
+                "with recovery on, the first claim of a run is this one"
+            );
+            assert!(
                 !request.get_ref().fanout_interrupt_decisions,
                 "a recovery claim never asks for a fan-out wake"
             );
