@@ -733,6 +733,19 @@ describe('EditApplication', () => {
     expect(panel).toContainElement(chip);
   });
 
+  // ADR-0080 (#5029, closes #4955): the Auto-discovery switch is in the General section, under the description.
+  it('mounts the Auto-discovery switch in the General section, on for a version that stores no value', async () => {
+    server.use(getGetApplicationMockHandler(detailWithTags()));
+    renderAgentsRoute(withShell(<EditApplication />), '/agents/all/00000042-0000-4000-8001-000000000000', {
+      projectId: '00000009-0000-4000-8001-000000000000',
+    });
+
+    const panel = await screen.findByTestId('edit-application-configuration-tab-panel');
+    const toggle = await screen.findByRole('switch', { name: 'Auto-discovery' });
+    expect(panel).toContainElement(toggle);
+    expect(toggle).toBeChecked();
+  });
+
   it('sends a typed tag to the version PUT body, alongside the stored one', async () => {
     server.use(getGetApplicationMockHandler(detailWithTags()));
     const versionBodies: Record<string, unknown>[] = [];

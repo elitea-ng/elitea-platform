@@ -1,0 +1,10 @@
+{
+  "features.itemDiscoverySwitch.description.toolkit": "Gdy włączone, Orkiestrator w czacie może znaleźć ten toolkit i używać jego narzędzi. Gdy wyłączone, żaden czat go nie znajdzie, ale nadal działa, gdy dołączysz go ręcznie.",
+  "features.itemDiscoverySwitch.description.version": "Gdy włączone, Orkiestrator w czacie może znaleźć tę wersję i ją uruchomić. Gdy wyłączone, żaden czat jej nie znajdzie, ale nadal działa, gdy dołączysz ją ręcznie.",
+  "features.itemDiscoverySwitch.error.forbidden": "Nie masz uprawnień do zmiany tego ustawienia.",
+  "features.itemDiscoverySwitch.error.generic": "Nie udało się zapisać ustawienia automatycznego wykrywania.",
+  "features.itemDiscoverySwitch.error.notFound": "Ten element już nie istnieje.",
+  "features.itemDiscoverySwitch.label": "Automatyczne wykrywanie",
+  "features.itemDiscoverySwitch.readOnly": "Opublikowanej wersji nie można zmienić. Najpierw cofnij publikację.",
+  "features.itemDiscoverySwitch.weakDescription": "Wyświetlane tylko w wyszukiwaniu: opis jest zbyt krótki."
+}

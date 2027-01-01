@@ -396,7 +396,7 @@ impl NativeRunner {
         .ok();
         let embedder = |model: &str| match &settings {
             Some(settings) => {
-                crate::ask::embed::Embedder::Client(crate::llm::EmbeddingClient::new(
+                crate::ask::embed::Embedder::client(crate::llm::EmbeddingClient::new(
                     transport.clone(),
                     settings.clone(),
                     model,

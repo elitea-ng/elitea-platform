@@ -681,7 +681,7 @@ export const getGetProjectChatDiscoveryUrl = (projectId: string) => {
 };
 
 /**
- * The project settings page (client contract 2.8). Whether chats in the
+ * The project settings page (client contract 2.7). Whether chats in the
  * project may use the Orchestrator's search: a project that never saved a
  * value is on. The installation's own setting is read from
  * getRuntimeCapabilities. Requires `models.project_context.view` in the
@@ -912,10 +912,11 @@ export const getSetProjectChatDiscoveryUrl = (projectId: string) => {
 };
 
 /**
- * The project settings page (client contract 2.8). Stores `enabled` as
- * the project's `chat_discovery` setting. Off takes effect for the next
- * turn of every chat in the project: a turn that is already running
- * keeps its tools until it ends. Requires `models.project_settings.edit`
+ * The project settings page (client contract 2.7). Stores `enabled` as
+ * the project's `chat_discovery` setting. Off takes effect at once for
+ * every chat in the project: the next turn is a plain model chat, and
+ * an answer that is already running finds and starts nothing new
+ * (what it already started goes on). Requires `models.project_settings.edit`
  * in the project (the project admin). NOTE(W2): internal/api/v2/projectchatdiscovery/handler.go.
  * @summary Turn a project's Auto-discovery on or off
  */

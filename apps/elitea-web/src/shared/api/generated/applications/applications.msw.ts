@@ -134,6 +134,7 @@ import type {
   InboundWebhookList,
   InboundWebhookOwnerChange,
   InboundWebhookWaitingRunList,
+  ItemDiscovery,
   ListAgentAutomaticActions200,
   ListAgentScorecards200,
   ListAgentWorkforceProposals200,
@@ -3402,6 +3403,20 @@ export const getApproveDelegationGrantResponseMock = (
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,
   ]),
+  ...overrideResponse,
+});
+
+export const getSetVersionDiscoveryResponseMock = (
+  overrideResponse: Partial<Extract<ItemDiscovery, object>> = {},
+): ItemDiscovery => ({
+  discovery_off: faker.datatype.boolean(),
+  ...overrideResponse,
+});
+
+export const getSetToolkitDiscoveryResponseMock = (
+  overrideResponse: Partial<Extract<ItemDiscovery, object>> = {},
+): ItemDiscovery => ({
+  discovery_off: faker.datatype.boolean(),
   ...overrideResponse,
 });
 
@@ -7947,6 +7962,10 @@ export const getCreateApplicationResponseMock = (
         faker.datatype.boolean(),
         undefined,
       ]),
+      discovery_off: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
     },
     undefined,
   ]),
@@ -8574,6 +8593,10 @@ export const getCreateApplicationResponseMock = (
         undefined,
       ]),
       is_forked: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      discovery_off: faker.helpers.arrayElement([
         faker.datatype.boolean(),
         undefined,
       ]),
@@ -9823,6 +9846,10 @@ export const getGetApplicationResponseMock = (
         faker.datatype.boolean(),
         undefined,
       ]),
+      discovery_off: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
     },
     undefined,
   ]),
@@ -10462,6 +10489,10 @@ export const getEditApplicationResponseMock = (
         faker.datatype.boolean(),
         undefined,
       ]),
+      discovery_off: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
     },
     undefined,
   ]),
@@ -11088,6 +11119,10 @@ export const getGetPublicApplicationResponseMock = (
       undefined,
     ]),
     is_forked: faker.helpers.arrayElement([
+      faker.datatype.boolean(),
+      undefined,
+    ]),
+    discovery_off: faker.helpers.arrayElement([
       faker.datatype.boolean(),
       undefined,
     ]),
@@ -11931,6 +11966,10 @@ export const getGetApplicationVersionDetailResponseMock = (
     undefined,
   ]),
   is_forked: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]),
+  discovery_off: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
+    undefined,
+  ]),
   ...overrideResponse,
 });
 
@@ -12547,6 +12586,10 @@ export const getUpdateApplicationVersionResponseMock = (
     undefined,
   ]),
   is_forked: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]),
+  discovery_off: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
+    undefined,
+  ]),
   ...overrideResponse,
 });
 
@@ -13172,6 +13215,10 @@ export const getGetApplicationVersionDetailExpandedResponseMock =
         undefined,
       ]),
       is_forked: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      discovery_off: faker.helpers.arrayElement([
         faker.datatype.boolean(),
         undefined,
       ]),
@@ -13810,6 +13857,10 @@ export const getSaveApplicationNewVersionResponseMock = (
     undefined,
   ]),
   is_forked: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]),
+  discovery_off: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
+    undefined,
+  ]),
   ...overrideResponse,
 });
 
@@ -14656,6 +14707,10 @@ export const getImportWizardResponseMock = (
                 faker.datatype.boolean(),
                 undefined,
               ]),
+              discovery_off: faker.helpers.arrayElement([
+                faker.datatype.boolean(),
+                undefined,
+              ]),
             },
             null,
           ]),
@@ -15480,6 +15535,10 @@ export const getImportWizardResponseMock = (
                 undefined,
               ]),
               is_forked: faker.helpers.arrayElement([
+                faker.datatype.boolean(),
+                undefined,
+              ]),
+              discovery_off: faker.helpers.arrayElement([
                 faker.datatype.boolean(),
                 undefined,
               ]),
@@ -16316,6 +16375,10 @@ export const getImportTeamResponseMock = (): TeamImportResponse => ({
               undefined,
             ]),
             is_forked: faker.helpers.arrayElement([
+              faker.datatype.boolean(),
+              undefined,
+            ]),
+            discovery_off: faker.helpers.arrayElement([
               faker.datatype.boolean(),
               undefined,
             ]),
@@ -17427,6 +17490,10 @@ export const getForkAgentResponseMock = (
             undefined,
           ]),
           is_forked: faker.helpers.arrayElement([
+            faker.datatype.boolean(),
+            undefined,
+          ]),
+          discovery_off: faker.helpers.arrayElement([
             faker.datatype.boolean(),
             undefined,
           ]),
@@ -22624,6 +22691,58 @@ export const getApproveDelegationGrantMockHandler = (
   );
 };
 
+export const getSetVersionDiscoveryMockHandler = (
+  overrideResponse?:
+    | ItemDiscovery
+    | ((
+        info: Parameters<Parameters<typeof http.put>[1]>[0],
+      ) => Promise<ItemDiscovery> | ItemDiscovery),
+  options?: RequestHandlerOptions,
+) => {
+  return http.put(
+    "*/elitea_core/version_discovery/prompt_lib/:projectId/:applicationId/:versionId",
+    async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getSetVersionDiscoveryResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getSetToolkitDiscoveryMockHandler = (
+  overrideResponse?:
+    | ItemDiscovery
+    | ((
+        info: Parameters<Parameters<typeof http.put>[1]>[0],
+      ) => Promise<ItemDiscovery> | ItemDiscovery),
+  options?: RequestHandlerOptions,
+) => {
+  return http.put(
+    "*/elitea_core/tool_discovery/prompt_lib/:projectId/:toolId",
+    async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getSetToolkitDiscoveryResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getListApplicationReleasesMockHandler = (
   overrideResponse?:
     | ApplicationReleaseList
@@ -27352,6 +27471,8 @@ export const getApplicationsMock = () => [
   getGetDelegationGrantMockHandler(),
   getRevokeDelegationGrantMockHandler(),
   getApproveDelegationGrantMockHandler(),
+  getSetVersionDiscoveryMockHandler(),
+  getSetToolkitDiscoveryMockHandler(),
   getListApplicationReleasesMockHandler(),
   getGetApplicationReleaseMockHandler(),
   getRollbackApplicationReleaseMockHandler(),

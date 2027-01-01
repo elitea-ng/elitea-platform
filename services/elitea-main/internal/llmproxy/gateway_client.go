@@ -38,9 +38,11 @@ import (
 	"time"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/keepalive"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/observability/grpctrace"
@@ -821,6 +823,34 @@ func (c *GatewayClient) ListProviderVoices(ctx context.Context, req *Request) (*
 func (c *GatewayClient) GovernanceStatus(ctx context.Context) (*Response, error) {
 	resp, err := c.client.GovernanceStatus(c.callContext(ctx, Identity{}, gatewaygrant.BindNone), &gatewayv1.GovernanceStatusRequest{})
 	return unaryResponse(resp.GetResponse(), err)
+}
+
+// ResolveModelRows asks the gateway which of the named model rows of a project
+// it never uses, because another row carries the same model name and wins it
+// (#4905). The rule is the gateway's: the order is read there and never worked
+// out here. The answer maps each losing row's id to the winner's id.
+//
+// A gateway that does not serve the method (an earlier release, while a
+// rolling update runs) and a gateway that could not read the rows both answer
+// a nil map and no error: the caller then says nothing about any row. Any other
+// failure is an error.
+func (c *GatewayClient) ResolveModelRows(ctx context.Context, projectID string, rowIDs []string) (map[string]string, error) {
+	resp, err := c.client.ResolveModelRows(c.callContext(ctx, Identity{}, gatewaygrant.BindNone),
+		&gatewayv1.ResolveModelRowsRequest{ProjectId: projectID, RowIds: rowIDs})
+	if status.Code(err) == codes.Unimplemented {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !resp.GetKnown() {
+		return nil, nil
+	}
+	shadowed := make(map[string]string, len(resp.GetShadowed()))
+	for _, row := range resp.GetShadowed() {
+		shadowed[row.GetRowId()] = row.GetResolvesTo()
+	}
+	return shadowed, nil
 }
 
 // ImageEdit and Transcribe stream a multipart body, so the edge does not

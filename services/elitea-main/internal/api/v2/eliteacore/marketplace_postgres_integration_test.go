@@ -387,6 +387,10 @@ func TestInstallPinsTheVersionAndIsReadOnly(t *testing.T) {
 	if strings.Contains(meta, "parent_entity_id") {
 		t.Errorf("an install is not a fork: %s", meta)
 	}
+	// ADR-0080: a hired agent is not found by Auto-discovery until switched on.
+	if !strings.Contains(meta, `"discovery_off": true`) {
+		t.Errorf("a hired agent starts on, meta = %s", meta)
+	}
 	var mapped int
 	if err := h.pool.QueryRow(ctx, `
 SELECT count(*) FROM p_00000000000000000000000000000002.entity_tool_mapping m JOIN p_00000000000000000000000000000002.application_versions v ON v.id = m.entity_version_id
@@ -562,6 +566,10 @@ func TestForkRecordsTheOriginVersion(t *testing.T) {
 	}
 	if marketplace.IsInstalledApplication(context.Background(), h.pool, "p_00000000000000000000000000000002", appID) {
 		t.Errorf("a fork is editable, but the application reads as installed")
+	}
+	// A fork keeps what its source had, and this source had no switch.
+	if strings.Contains(meta, "discovery_off") {
+		t.Errorf("a fork of a findable agent starts off: %s", meta)
 	}
 }
 

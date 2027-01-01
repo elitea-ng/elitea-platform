@@ -351,6 +351,28 @@ func (r formSessionsRefused) Authorize(ctx context.Context, sessionID string) (b
 }
 
 func compiledAttemptConfig(key []byte) authattempt.Config {
+	return attemptConfig(key, DefaultSingleSignOnAttemptsPerMinute)
+}
+
+// The bounds of the per-client single sign-on limit an operator can set
+// (ELITEA_SSO_ATTEMPTS_PER_MINUTE). The default is the floor of what the
+// platform ships, and a lower value is allowed down to Min: the setting can
+// make the limit stricter, and it can raise it for an office whose people
+// reach the platform through one address, but never past Max, so a typing
+// error cannot switch the limit off.
+const (
+	DefaultSingleSignOnAttemptsPerMinute = 120
+	MinSingleSignOnAttemptsPerMinute     = 30
+	MaxSingleSignOnAttemptsPerMinute     = 6000
+)
+
+// ValidSingleSignOnAttemptsPerMinute reports whether n is inside the bounds.
+func ValidSingleSignOnAttemptsPerMinute(n int) bool {
+	return n >= MinSingleSignOnAttemptsPerMinute && n <= MaxSingleSignOnAttemptsPerMinute
+}
+
+func attemptConfig(key []byte, singleSignOnPerMinute int) authattempt.Config {
+	singleSignOn := authattempt.Policy{MaxAttempts: int64(singleSignOnPerMinute), Window: time.Minute}
 	// These named security defaults intentionally remain code-owned to avoid
 	// another collection of lightly understood knobs. Production mount still
 	// requires capacity/load evidence and an explicit reviewed change if the
@@ -368,10 +390,13 @@ func compiledAttemptConfig(key []byte) authattempt.Config {
 		// provider and the callback must survive a few user retries. The
 		// limit exists to bound one client's state and identity provider
 		// traffic, not to stop guessing — the provider verifies credentials.
-		OIDCBegin:    authattempt.Policy{MaxAttempts: 120, Window: time.Minute},
-		OIDCCallback: authattempt.Policy{MaxAttempts: 120, Window: time.Minute},
-		SAMLBegin:    authattempt.Policy{MaxAttempts: 120, Window: time.Minute},
-		SAMLACS:      authattempt.Policy{MaxAttempts: 120, Window: time.Minute},
+		// The one limit of these four stages an operator can set
+		// (ELITEA_SSO_ATTEMPTS_PER_MINUTE, bounded above); the rest stay
+		// code-owned.
+		OIDCBegin:    singleSignOn,
+		OIDCCallback: singleSignOn,
+		SAMLBegin:    singleSignOn,
+		SAMLACS:      singleSignOn,
 		// The sealed break-glass sign-in page (ADR-0059 R2.7b), per client
 		// only. Strict: a person holding a real credential needs one or two
 		// tries, and every admitted try may cost one Argon2id comparison.
@@ -394,16 +419,21 @@ const SingleSignOnAttemptKeyLabel = "elitea-sso-browser-attempt-key-v1"
 // HMAC(APPLICATION_SECRET_KEY, that label), the key of every earlier release.
 // Rotating it starts every window over, which only ever admits more, so it
 // needs no overlap window.
+//
+// perMinute is the per-client limit of the four single sign-on stages
+// (DefaultSingleSignOnAttemptsPerMinute unless the operator set one); a value
+// outside the bounds is refused.
 func NewSingleSignOnAttemptAdmitter(
 	pool *pgxpool.Pool,
 	attemptKey []byte,
+	perMinute int,
 ) (*authattempt.PostgresAdmitter, error) {
-	if pool == nil || len(attemptKey) == 0 {
+	if pool == nil || len(attemptKey) == 0 || !ValidSingleSignOnAttemptsPerMinute(perMinute) {
 		return nil, ErrInvalidGraph
 	}
 	key := append([]byte(nil), attemptKey...)
 	defer clear(key)
-	admitter, err := authattempt.NewPostgresAdmitter(pool, compiledAttemptConfig(key))
+	admitter, err := authattempt.NewPostgresAdmitter(pool, attemptConfig(key, perMinute))
 	if err != nil {
 		return nil, composeError("single sign-on attempt admission", err)
 	}

@@ -13,6 +13,7 @@ import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { getGetRuntimeCapabilitiesQueryKey } from '@/shared/api/generated/toolkits/toolkits';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { renderWithTheme } from '@/shared/ui/lib/testTheme';
 
@@ -24,6 +25,7 @@ const BASE = '/api/v2';
 const PROJECT = '00000007-0000-4000-8001-000000000000';
 
 let enabled: boolean;
+let reason: string | undefined;
 let writes: unknown[];
 
 function grant(permissions: readonly string[]) {
@@ -34,9 +36,9 @@ function grant(permissions: readonly string[]) {
   );
 }
 
-function mount() {
+function mount(client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   renderWithTheme(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <ProjectGeneral projectId={PROJECT} projectName="Team Alpha" />
     </QueryClientProvider>,
   );
@@ -49,6 +51,7 @@ function section(): HTMLElement {
 beforeEach(() => {
   writes = [];
   enabled = true;
+  reason = undefined;
   configureGeneratedClient({ baseUrl: BASE });
   server.use(
     http.get(`${BASE}/elitea_core/project_info/prompt_lib/:projectId/project-info`, () =>
@@ -59,6 +62,9 @@ beforeEach(() => {
         project_id: PROJECT, platform_enabled: false, project_default_enabled: false,
         explicit: null, source: 'default', enabled: false,
       }),
+    ),
+    http.get(`${BASE}/elitea_core/runtime_capabilities`, () =>
+      HttpResponse.json(reason === undefined ? {} : { chat_discovery: { available: false, reason } }),
     ),
     http.get(`${BASE}/elitea_core/project_chat_discovery/prompt_lib/:projectId`, () =>
       HttpResponse.json({ project_id: PROJECT, enabled }),
@@ -122,5 +128,32 @@ describe('Settings › General — Auto-discovery in chats', () => {
 
     expect(await within(section()).findByText('You do not have permission to change this setting.')).toBeInTheDocument();
     await waitFor(() => expect(within(section()).getByRole('switch', { name: SWITCH })).toBeChecked());
+  });
+
+  it('reads the project\'s runtime capabilities again after a save, so the chat button follows at once', async () => {
+    grant(['models.project_settings.edit']);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const key = getGetRuntimeCapabilitiesQueryKey({ project_id: PROJECT });
+    const user = userEvent.setup();
+    mount(client);
+
+    const toggle = await within(section()).findByRole('switch', { name: SWITCH });
+    await waitFor(() => expect(toggle).toBeEnabled());
+    await waitFor(() => expect(client.getQueryState(key)?.status).toBe('success'));
+    const before = client.getQueryState(key)?.dataUpdateCount ?? 0;
+    await user.click(toggle);
+    await waitFor(() => expect(writes).toEqual([{ enabled: false }]));
+    // Invalidating an active query refetches it: its data was updated again.
+    await waitFor(() => expect(client.getQueryState(key)?.dataUpdateCount).toBeGreaterThan(before));
+  });
+
+  it('shows the switch disabled, with the reason, when an administrator ended it for the installation', async () => {
+    reason = 'platform_forbidden';
+    grant(['models.project_settings.edit']);
+    mount();
+
+    const toggle = await within(section()).findByRole('switch', { name: SWITCH });
+    expect(await within(section()).findByText(/switched Auto-discovery off for the whole installation/)).toBeInTheDocument();
+    expect(toggle).toBeDisabled();
   });
 });

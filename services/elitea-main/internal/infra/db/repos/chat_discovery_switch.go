@@ -82,8 +82,9 @@ SELECT data FROM %s.configuration WHERE type = $1 ORDER BY seq LIMIT 1`, schema)
 // toolkit or a skill: anything the Orchestrator's search could return. It is
 // one cheap EXISTS per table, over the project and not the actor, so it
 // over-approximates (a folder restriction can hide the only item from one
-// person) and never under-approximates. The item switch (ADR-0080, S2) is not
-// read yet: until it lands the answer ignores it.
+// person) and never under-approximates. An item switched off (ADR-0080) is not
+// found: an agent or pipeline counts by its default version, the one the
+// Orchestrator reads, and a toolkit by its own switch. A skill has none.
 func (r *ChatDiscoverySwitchRepository) ProjectHasFindable(ctx context.Context, projectID objectids.ProjectID) (bool, error) {
 	schema, err := tenantSchema(projectID.String())
 	if err != nil {
@@ -99,9 +100,13 @@ func (r *ChatDiscoverySwitchRepository) ProjectHasFindable(ctx context.Context, 
 	}
 	var findable bool
 	err = r.pool.QueryRow(ctx, fmt.Sprintf(`
-SELECT EXISTS (SELECT 1 FROM %[1]s.applications AS a WHERE %[3]s)
-    OR EXISTS (SELECT 1 FROM %[1]s.elitea_tools WHERE type <> 'application')
-    OR %[2]s`, schema, skills, NotSystemApplicationSQL("a"))).Scan(&findable)
+SELECT EXISTS (SELECT 1 FROM %[1]s.applications AS a
+        LEFT JOIN LATERAL (SELECT cv.meta FROM %[1]s.application_versions AS cv WHERE cv.application_id = a.id
+            ORDER BY (cv.id::text = COALESCE(a.meta->>'default_version_id', '')) DESC, (cv.name = 'base') DESC, cv.created_at ASC, cv.id ASC
+            LIMIT 1) AS dv ON true
+        WHERE (%[3]s) AND NOT %[4]s)
+    OR EXISTS (SELECT 1 FROM %[1]s.elitea_tools WHERE type <> 'application' AND NOT %[5]s)
+    OR %[2]s`, schema, skills, NotSystemApplicationSQL("a"), discoveryOffSQL("dv.meta"), discoveryOffSQL("meta"))).Scan(&findable)
 	if undefinedTable(err) {
 		return false, chatdiscoveryapp.ErrProjectNotFound
 	}
@@ -237,4 +242,12 @@ func writeChatDiscoveryEnabled(
 		return err
 	}
 	return store.AppendLifecycleIntent(ctx, intent)
+}
+
+// discoveryOffSQL is true for a meta column that holds the Auto-discovery
+// switch off: the key is there and is neither null nor false, the same rule as
+// discoveryoff.Off. A null meta (no version) is on.
+func discoveryOffSQL(meta string) string {
+	return "COALESCE((" + meta + " -> 'discovery_off') IS NOT NULL AND (" + meta +
+		" -> 'discovery_off') NOT IN ('false'::jsonb, 'null'::jsonb), false)"
 }

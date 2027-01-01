@@ -228,6 +228,9 @@ export const ROUTE_CATALOGUES = [
   // A project's own Auto-discovery switch (ADR-0080): the project settings
   // section; its module registers it.
   { file: 'src/features/chat-discovery-switch/i18n/en.chatDiscoverySwitch.json', prefix: 'features.chatDiscoverySwitch.' },
+  // The Auto-discovery switch of one agent version or toolkit (ADR-0080): the
+  // agent editor's General section and the toolkit page; its module registers it.
+  { file: 'src/features/item-discovery-switch/i18n/en.itemDiscoverySwitch.json', prefix: 'features.itemDiscoverySwitch.' },
   // A cloud thread's push and pull-request credential (ADR-0034 decision 10):
   // the picker the chat's cloud notice and the desktop's banner render; its
   // module registers it.

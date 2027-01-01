@@ -56,7 +56,7 @@ type FindableSource interface {
 const FindableTTL = 5 * time.Second
 
 // The reasons Auto-discovery is unavailable for a project, as the capability
-// answer names them (client contract 2.8).
+// answer names them (client contract 2.7).
 const (
 	ReasonPlatformForbidden = "platform_forbidden"
 	ReasonProjectOff        = "project_off"
@@ -205,6 +205,19 @@ func (g *Gate) hasFindable(ctx context.Context, projectID objectids.ProjectID) b
 	g.cache[projectID] = findableEntry{findable: findable, expires: g.now().Add(FindableTTL)}
 	g.mu.Unlock()
 	return findable
+}
+
+// Forget drops what the gate remembers about the project's findable items, so
+// the next question reads them again. An item switch calls it: the answer is
+// then right at once on this instance, and at most FindableTTL late on any
+// other.
+func (g *Gate) Forget(projectID objectids.ProjectID) {
+	if g == nil {
+		return
+	}
+	g.mu.Lock()
+	delete(g.cache, projectID)
+	g.mu.Unlock()
 }
 
 // State answers the project's own switch.

@@ -863,6 +863,8 @@ export * from "./inventoryInvocationAccepted.zod";
 export * from "./inventoryInvocationStatus.zod";
 export * from "./inventoryInvokeRequest.zod";
 export * from "./invokeInventoryToolHeaders.zod";
+export * from "./itemDiscovery.zod";
+export * from "./itemDiscoveryUpdate.zod";
 export * from "./languagePreference.zod";
 export * from "./legacyPermissionReplaced.zod";
 export * from "./legacyPermissionRole.zod";

@@ -68,7 +68,7 @@ func codeContentRef(job domain.Job, reference string) (ObjectRef, error) {
 		return ObjectRef{}, domain.ErrConflict
 	}
 	// Platform scope cannot collide with a user project's artifact bucket.
-	return NewPlatformObjectRef("code-platform-private", job.ProjectID.String()+"/"+reference)
+	return NewPlatformObjectRef(codePlatformPrivateBucket, job.ProjectID.String()+"/"+reference)
 }
 
 // Put binds a preassigned random reference into standard AES-GCM associated data.

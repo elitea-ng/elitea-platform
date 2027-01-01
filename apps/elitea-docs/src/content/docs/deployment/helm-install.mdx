@@ -97,7 +97,7 @@ The full capability set, matching `docker-compose.standalone-full.yml` — every
 The cheapest install that can seed an AI provider credential through the product's own API instead of hand-written SQL: production (Form) authentication plus `ELITEA_CONFIGURATIONS_ENABLED`, **no runtime plane** — no agent execution, no chat. Needs the auth material Secret, but no Redis, no runtime material Secret and no worker: the Form sign-in state is in PostgreSQL.
 </Tab>
 <Tab title="values-gke.yaml">
-Google Kubernetes Engine with no static cloud credential: Cloud SQL with `sslmode=require` and a hand-prepared database, keyless GCS through Workload Identity, the GKE Ingress with its BackendConfig and FrontendConfig, Google's load-balancer ranges in the NetworkPolicy, and every Secret from Secret Manager through `externalSecrets`. Sized for about 4 vCPU and 9 GiB of requests in steady state, with every default on. See [Deploy on GKE with Argo CD](/deployment/gke-argocd).
+Google Kubernetes Engine with no static cloud credential: Cloud SQL with `sslmode=require` and a hand-prepared database, keyless GCS through Workload Identity, the GKE Ingress with its BackendConfig and FrontendConfig, Google's load-balancer ranges in the NetworkPolicy, and every Secret from Secret Manager through `externalSecrets`. Sized for about 4.35 vCPU and 8.4 GiB of requests in steady state, with every default on. See [Deploy on GKE with Argo CD](/deployment/gke-argocd).
 </Tab>
 <Tab title="values-staging.yaml">
 A minimal single-replica shape (image tag `shadow-v0.1`, `DATABASE_URL` inlined for a throwaway environment, autoscaling and the pod disruption budget both off). Use it for a disposable smoke/shadow environment, not as a production starting point.

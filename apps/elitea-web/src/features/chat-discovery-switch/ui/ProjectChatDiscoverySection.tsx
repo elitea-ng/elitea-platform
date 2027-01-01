@@ -5,7 +5,8 @@
  * passes in as `canEdit` (presentation only; the server gates the write).
  *
  * A project that never saved a value is on. Off takes effect for the next turn
- * of every chat in the project: a turn already running keeps its tools.
+ * of every chat in the project, and for a turn already running: its search
+ * finds nothing and it starts nothing new, while what it already started goes on.
  */
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
@@ -21,6 +22,9 @@ import {
   setProjectChatDiscovery,
   useGetProjectChatDiscovery,
 } from '@/shared/api/generated/settings/settings';
+import { getGetRuntimeCapabilitiesQueryKey } from '@/shared/api/generated/toolkits/toolkits';
+import { useRuntimeCapabilities } from '@/shared/api/runtimeCapabilities';
+import { parseObjectId } from '@elitea/client-core/ids';
 import { i18n, t } from '@/shared/i18n';
 import { BaseSwitch } from '@/shared/ui/BaseSwitch';
 
@@ -55,10 +59,14 @@ export const ProjectChatDiscoverySection = memo(function ProjectChatDiscoverySec
   const queryClient = useQueryClient();
   const query = useGetProjectChatDiscovery(projectId, { query: { enabled: projectId !== '' } });
   const state = query.data?.data as ProjectChatDiscovery | undefined;
+  // An administrator who ended Auto-discovery for the installation: the project's own value cannot turn it back on.
+  const platformForbidden = useRuntimeCapabilities(parseObjectId(projectId) ?? undefined)?.chat_discovery?.reason === 'platform_forbidden';
   const mutation = useMutation({
     mutationFn: (enabled: boolean) => setProjectChatDiscovery(projectId, { enabled }),
     onSuccess: (response) => {
       queryClient.setQueryData(getGetProjectChatDiscoveryQueryKey(projectId), response);
+      // The chat's Orchestrator button follows the capabilities answer of this project: read it again now, not at its next refetch.
+      void queryClient.invalidateQueries({ queryKey: getGetRuntimeCapabilitiesQueryKey({ project_id: projectId }) });
     },
     // Show the server's state again after a refused write.
     onError: () => {
@@ -83,22 +91,38 @@ export const ProjectChatDiscoverySection = memo(function ProjectChatDiscoverySec
         <Typography variant="bodySmall">
           {t(
             'features.chatDiscoverySwitch.description',
-            'When on, a chat in this project can search its agents, pipelines, toolkits and skills and use what it finds. When off, chats here answer as a plain model chat. A turn that is already running keeps its tools.',
+            'When on, a chat in this project can search its agents, pipelines, toolkits and skills and use what it finds. When off, chats here answer as a plain model chat. A running answer finds and starts nothing new; what it already started goes on.',
           )}
         </Typography>
         <BaseSwitch
           checked={state.enabled}
           onChange={onChange}
-          disabled={!canEdit || mutation.isPending}
+          disabled={!canEdit || platformForbidden || mutation.isPending}
           aria-label={t('features.chatDiscoverySwitch.label', 'Allow Auto-discovery in this project')}
         />
       </Box>
+      <Notices platformForbidden={platformForbidden} canEdit={canEdit} failure={failure} />
+    </Box>
+  );
+});
+
+function Notices({ platformForbidden, canEdit, failure }: { readonly platformForbidden: boolean; readonly canEdit: boolean; readonly failure: unknown }) {
+  return (
+    <>
+      {platformForbidden ? (
+        <Alert severity="info">
+          {t(
+            'features.chatDiscoverySwitch.platformForbidden',
+            'An administrator switched Auto-discovery off for the whole installation, so it is off in every project.',
+          )}
+        </Alert>
+      ) : null}
       {canEdit ? null : (
         <Typography variant="bodySmall" sx={{ color: 'role.textMuted' }}>
           {t('features.chatDiscoverySwitch.readOnly', 'Only a project admin can change this.')}
         </Typography>
       )}
       {failure ? <Alert severity="error">{describeError(failure)}</Alert> : null}
-    </Box>
+    </>
   );
-});
+}

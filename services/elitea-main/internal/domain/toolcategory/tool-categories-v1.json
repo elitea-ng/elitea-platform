@@ -1,6 +1,6 @@
 {
   "contract": "elitea.tool-categories.v1",
-  "description": "ADR-0041 decision 5: the category of each built-in tool, by toolkit type. A tool that is not listed is write. Read by the Rust worker (approval policy) and by elitea-main (the pipeline hitl rule); elitea-main keeps a copy that a test holds equal.",
+  "description": "ADR-0041 decision 5: the category of each built-in tool, by toolkit type. A tool that is not listed is write. Read by the Rust worker (approval policy) and by elitea-main (the pipeline hitl rule); elitea-main keeps a copy that a test holds equal. asks_by_design names, per toolkit type, the tools that stay undeclared on purpose because they notify people, publish, remove something, take a raw request or call a model: they always ask when auto-discovery starts them. It is data; no approval decision reads it, and a test fails when a served tool is neither declared nor listed there.",
   "categories": [
     "read",
     "write",
@@ -12,12 +12,15 @@
   "default_category": "write",
   "toolkits": {
     "ado_boards": {
+      "create_work_item": "write",
       "delete_work_item": "delete",
       "get_comments": "read",
       "get_image_by_url": "read",
       "get_relation_types": "read",
       "get_work_item": "read",
       "get_work_item_type_fields": "read",
+      "link_work_items": "write",
+      "link_work_items_to_wiki_page": "write",
       "list_indexes": "read",
       "list_projects": "read",
       "remove_index": "delete",
@@ -25,7 +28,8 @@
       "search_work_items": "read",
       "search_work_items_by_text": "read",
       "stepback_search_index": "read",
-      "stepback_summary_index": "read"
+      "stepback_summary_index": "read",
+      "update_work_item": "write"
     },
     "ado_plans": {
       "delete_test_plan": "delete",
@@ -44,6 +48,9 @@
     },
     "ado_repos": {
       "comment_on_pull_request": "external_send",
+      "create_branch": "write",
+      "create_file": "write",
+      "create_pull_request": "write",
       "delete_file": "delete",
       "get_commits": "read",
       "get_pull_request": "read",
@@ -58,8 +65,10 @@
       "remove_index": "delete",
       "search_code": "read",
       "search_index": "read",
+      "set_active_branch": "write",
       "stepback_search_index": "read",
-      "stepback_summary_index": "read"
+      "stepback_summary_index": "read",
+      "update_file": "write"
     },
     "ado_wiki": {
       "delete_page_by_id": "delete",
@@ -142,6 +151,9 @@
     },
     "bitbucket": {
       "add_pull_request_comment": "external_send",
+      "create_branch": "write",
+      "create_file": "write",
+      "create_pull_request": "write",
       "delete_branch": "delete",
       "delete_file": "delete",
       "get_pull_request": "read",
@@ -156,8 +168,10 @@
       "read_multiple_files": "read",
       "remove_index": "delete",
       "search_index": "read",
+      "set_active_branch": "write",
       "stepback_search_index": "read",
-      "stepback_summary_index": "read"
+      "stepback_summary_index": "read",
+      "update_file": "write"
     },
     "browser": {
       "browser_back": "read",
@@ -185,6 +199,9 @@
       "get_ui_tests": "read"
     },
     "confluence": {
+      "add_file_to_page": "write",
+      "create_page": "write",
+      "create_pages": "write",
       "delete_page": "delete",
       "get_page_attachments": "read",
       "get_page_id_by_title": "read",
@@ -200,7 +217,11 @@
       "search_pages": "read",
       "site_search": "read",
       "stepback_search_index": "read",
-      "stepback_summary_index": "read"
+      "stepback_summary_index": "read",
+      "update_labels": "write",
+      "update_page_by_id": "write",
+      "update_page_by_title": "write",
+      "update_pages": "write"
     },
     "data_analysis": {
       "pandas_analyze_data": "code_execution",
@@ -210,6 +231,21 @@
       "get_table_schema": "read",
       "query_table": "read",
       "vector_search": "read"
+    },
+    "docx": {
+      "add_chart": "write",
+      "add_heading": "write",
+      "add_image": "write",
+      "add_paragraph": "write",
+      "add_table": "write",
+      "create_document": "write",
+      "export_pdf": "write",
+      "list_placeholders": "read",
+      "read_document": "read",
+      "render_page": "write",
+      "replace_placeholders": "write",
+      "set_paragraph_text": "write",
+      "set_table_cell": "write"
     },
     "elastic": {
       "search_elastic_index": "read"
@@ -233,7 +269,15 @@
       "stepback_summary_index": "read"
     },
     "github": {
+      "apply_git_patch": "write",
+      "apply_git_patch_from_file": "write",
       "comment_on_issue": "external_send",
+      "create_branch": "write",
+      "create_file": "write",
+      "create_issue": "write",
+      "create_issue_on_project": "write",
+      "create_milestone": "write",
+      "create_pull_request": "write",
       "delete_branch": "delete",
       "delete_file": "delete",
       "get_check_runs_for_ref": "read",
@@ -268,14 +312,23 @@
       "search_index": "read",
       "search_issues": "read",
       "search_project_issues": "read",
+      "set_active_branch": "write",
       "stepback_search_index": "read",
       "stepback_summary_index": "read",
+      "update_file": "write",
+      "update_issue": "write",
+      "update_issue_on_project": "write",
+      "update_milestone": "write",
       "wait_for_ci": "read"
     },
     "gitlab": {
+      "append_file": "write",
       "comment_on_issue": "external_send",
       "comment_on_pr": "external_send",
+      "create_branch": "write",
+      "create_file": "write",
       "create_pr_change_comment": "external_send",
+      "create_pull_request": "write",
       "delete_branch": "delete",
       "delete_file": "delete",
       "get_commits": "read",
@@ -293,12 +346,18 @@
       "read_multiple_files": "read",
       "remove_index": "delete",
       "search_index": "read",
+      "set_active_branch": "write",
       "stepback_search_index": "read",
-      "stepback_summary_index": "read"
+      "stepback_summary_index": "read",
+      "update_file": "write"
     },
     "gitlab_org": {
+      "append_file": "write",
       "comment_on_issue": "external_send",
+      "create_branch": "write",
+      "create_file": "write",
       "create_pr_change_comment": "external_send",
+      "create_pull_request": "write",
       "delete_file": "delete",
       "get_commits": "read",
       "get_issue": "read",
@@ -307,7 +366,9 @@
       "list_branches_in_repo": "read",
       "list_files": "read",
       "list_folders": "read",
-      "read_file": "read"
+      "read_file": "read",
+      "set_active_branch": "write",
+      "update_file": "write"
     },
     "google_places": {
       "find_near": "read",
@@ -323,20 +384,26 @@
     },
     "jira": {
       "add_comments": "external_send",
+      "add_file_to_issue_description": "write",
+      "create_issue": "write",
       "get_attachments_content": "read",
       "get_comments_with_image_descriptions": "read",
       "get_field_with_image_descriptions": "read",
       "get_remote_links": "read",
       "get_specific_field_info": "read",
+      "link_issues": "write",
       "list_comments": "read",
       "list_indexes": "read",
       "list_projects": "read",
+      "modify_labels": "write",
       "remove_index": "delete",
       "search_index": "read",
       "search_using_jql": "read",
+      "set_issue_status": "write",
       "stepback_search_index": "read",
       "stepback_summary_index": "read",
-      "update_comment_with_file": "external_send"
+      "update_comment_with_file": "external_send",
+      "update_issue": "write"
     },
     "kubernetes": {
       "kubernetes_integration_healthcheck": "read"
@@ -366,6 +433,26 @@
       "get_request_by_path": "read",
       "get_request_script": "read",
       "search_requests": "read"
+    },
+    "pptx": {
+      "add_bullets": "write",
+      "add_chart": "write",
+      "add_image": "write",
+      "add_slide": "write",
+      "add_table": "write",
+      "apply_theme": "write",
+      "create_presentation": "write",
+      "design_check": "read",
+      "export_pdf": "write",
+      "list_placeholders": "read",
+      "move_slide": "write",
+      "render_preview": "write",
+      "replace_placeholders": "write",
+      "set_notes": "write",
+      "set_table_cell": "write",
+      "set_text": "write",
+      "set_title": "write",
+      "to_markdown": "read"
     },
     "pyodide": {
       "run_code": "code_execution"
@@ -420,10 +507,14 @@
       "get_incidents": "read"
     },
     "sharepoint": {
+      "create_list_item": "write",
       "get_files_list": "read",
       "get_list_columns": "read",
       "get_lists": "read",
       "list_indexes": "read",
+      "onenote_create_notebook": "write",
+      "onenote_create_page": "write",
+      "onenote_create_section": "write",
       "onenote_delete_page": "delete",
       "onenote_get_notebooks": "read",
       "onenote_get_page_content": "read",
@@ -433,13 +524,16 @@
       "onenote_read_attachment": "read",
       "onenote_read_page": "read",
       "onenote_read_page_items": "read",
+      "onenote_replace_page_content": "write",
+      "onenote_update_page": "write",
       "read_document": "read",
       "read_file_from_sharing_link": "read",
       "read_list": "read",
       "remove_index": "delete",
       "search_index": "read",
       "stepback_search_index": "read",
-      "stepback_summary_index": "read"
+      "stepback_summary_index": "read",
+      "upload_file": "write"
     },
     "slack": {
       "list_channel_users": "read",
@@ -493,6 +587,23 @@
       "searchDocuments": "read",
       "stepbackSearch": "read",
       "stepbackSummary": "read"
+    },
+    "wiki_query": {
+      "list_wikis": "read"
+    },
+    "wikis_query": {
+      "read_wiki_page": "read",
+      "search_symbols": "read"
+    },
+    "xlsx": {
+      "add_chart": "write",
+      "add_sheet": "write",
+      "create_workbook": "write",
+      "list_sheets": "read",
+      "read_range": "read",
+      "rename_sheet": "write",
+      "sheet_to_markdown": "read",
+      "write_cells": "write"
     },
     "xray_cloud": {
       "get_test_step_attachments": "read",
@@ -580,5 +691,54 @@
       "get_execution": "read",
       "get_test_step": "read"
     }
+  },
+  "asks_by_design": {
+    "ado_boards": [
+      "attach_file_to_work_item",
+      "unlink_work_items_from_wiki_page"
+    ],
+    "bitbucket": [
+      "close_pull_request"
+    ],
+    "confluence": [
+      "execute_generic_confluence"
+    ],
+    "github": [
+      "trigger_workflow"
+    ],
+    "inventory_search": [
+      "get_entity_content",
+      "investigate",
+      "read_file",
+      "search_code"
+    ],
+    "jira": [
+      "execute_generic_rq"
+    ],
+    "pptx": [
+      "delete_slide",
+      "fill_template",
+      "translate_presentation"
+    ],
+    "slack": [
+      "create_slack_channel",
+      "invite_to_conversation"
+    ],
+    "wiki_query": [
+      "delete_wiki",
+      "resolve_and_ask",
+      "resolve_and_deep_research"
+    ],
+    "wikis_query": [
+      "ask",
+      "deep_research",
+      "read_source",
+      "search_code",
+      "search_wiki"
+    ],
+    "xlsx": [
+      "clear_range",
+      "delete_sheet"
+    ]
   }
 }

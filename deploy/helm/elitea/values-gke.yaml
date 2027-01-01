@@ -35,15 +35,15 @@
 #
 # ── THE BUDGET ───────────────────────────────────────────────────────────────
 #
-# Sized for 4 vCPU / 10 GiB of REQUESTS reserved for the release, INCLUDING
+# Sized for 5 vCPU / 10 GiB of REQUESTS reserved for the release, INCLUDING
 # the peak of any one rollout. Requests, steady state:
 #
 #   component                    replicas   cpu each   mem each      cpu    mem
 #   elitea-main                         2     400m      768Mi       800m   1536Mi
-#   elitea-web                          2      50m       64Mi       100m    128Mi
+#   elitea-web (estimate, #4909)        4     200m      128Mi       800m    512Mi
 #   elitea-scheduler                    2      50m       64Mi       100m    128Mi
 #   elitea-llm-gateway                  1     250m      512Mi       250m    512Mi
-#   agent worker                        1    1400m        3Gi      1400m   3072Mi
+#   agent worker (with its sidecar)     1    1500m      3.5Gi      1500m   3584Mi
 #   elitea-vector                       2     100m      128Mi       200m    256Mi
 #   Qdrant                              1     250m        1Gi       250m   1024Mi
 #   DeepWiki                            1      50m       128Mi        50m    128Mi
@@ -51,16 +51,16 @@
 #   OTel collector                      1      50m      128Mi        50m    128Mi
 #   NATS (server + 2 sidecars)          1     300m      640Mi       300m    640Mi
 #   ─────────────────────────────────────────────────────────────────────────
-#   STEADY STATE                                                   3550m   7680Mi
-#                                                               (3.55 vCPU, 7.5 GiB)
+#   STEADY STATE                                                   4350m   8576Mi
+#                                                               (4.35 vCPU, 8.4 GiB)
 #
 #   + the largest rollout surge. elitea-main and the worker do NOT surge
 #     here (rollingUpdate maxSurge 0 / maxUnavailable 1): a surge worker
-#     alone (+1400m/+3Gi) would take the peak to 4.95 vCPU / 10.5 GiB.
+#     alone (+1500m/+3.5Gi) would take the peak to 5.85 vCPU / 11.9 GiB.
 #     The largest remaining surge is the gateway (+250m / +512Mi), one
 #     Deployment at a time:
-#   = PEAK DURING A ROLLOUT, at most                               3800m   8192Mi
-#                                                               (3.80 vCPU, 8.0 GiB)
+#   = PEAK DURING A ROLLOUT, at most                               4600m   9088Mi
+#                                                               (4.60 vCPU, 8.9 GiB)
 #
 # Not counted, and why:
 #   * the hook Jobs (migrations, workload-session, nats-bootstrap at 50m/64Mi)
@@ -79,13 +79,13 @@
 #     300Mi of requests together) come out of the cluster's add-on capacity;
 #   * the autoscalers above their floors: the worker (KEDA, up to 4), DeepWiki
 #     and Inventory (KEDA, up to 3 each), the gateway (CPU, up to 3) and the
-#     OTel collector (CPU, up to 3) start at one replica each, elitea-web and
-#     elitea-vector (CPU, up to 6) at two, and their scale-out, like
+#     OTel collector (CPU, up to 3) start at one replica each, elitea-vector
+#     (CPU, up to 6) at two, elitea-web (CPU, up to 12) at four, and their scale-out, like
 #     elitea-main's, is what the headroom above the reservation is for. Each
 #     autoscaler is in the Scaling page's table.
 # deploy/helm/tests/render-gke-budget.sh renders this file, sums the requests
 # of every Deployment and StatefulSet at their replica counts and adds the
-# largest rendered surge, so a change here that breaks 4 vCPU / 10 GiB, at
+# largest rendered surge, so a change here that breaks 5 vCPU / 10 GiB, at
 # steady state or during a rollout, fails CI.
 
 platform:
@@ -397,15 +397,52 @@ main:
   runtime:
     signingKeyId: "elitea-runtime-v1"
 
+# ESTIMATE until the load test of the S0 baseline (#4894) confirms it. On
+# Autopilot a request is raised to the floor and the HPA's CPU target is
+# computed on the raised value, so a request near the floor makes the HPA scale
+# on a number nobody chose. With two nginx workers the container needs a real
+# request: 200m, and a limit of one CPU so a burst is not throttled at once.
+# The floor and the settings below are asserted by render-gke-budget.sh.
 web:
-  replicaCount: 2
+  replicaCount: 4
   resources:
     requests:
-      cpu: 50m
-      memory: 64Mi
-    limits:
       cpu: 200m
       memory: 128Mi
+    limits:
+      cpu: "1"
+      memory: 256Mi
+  autoscaling:
+    minReplicas: 4
+    maxReplicas: 12
+    # ESTIMATE: out fast (a burst of page loads), in slowly (a deploy or a
+    # reload storm must not shed pods that are still needed a minute later).
+    behavior:
+      scaleUp:
+        stabilizationWindowSeconds: 0
+        policies:
+          - type: Percent
+            value: 100
+            periodSeconds: 60
+      scaleDown:
+        stabilizationWindowSeconds: 300
+        policies:
+          - type: Pods
+            value: 1
+            periodSeconds: 60
+  probes:
+    liveness:
+      # ESTIMATE. The same default of 1 second, and a restart (not only a
+      # withdrawal from the Service) after three misses.
+      timeoutSeconds: 3
+    readiness:
+      # ESTIMATE. The Kubernetes default is 1 second, which a pod that is busy
+      # serving assets can miss and be taken out of the Service.
+      timeoutSeconds: 3
+  preStop:
+    # ESTIMATE: 10 seconds for the load balancer and kube-proxy to stop sending
+    # to the pod; the grace period (30 s) stays well above it.
+    command: ["/bin/sh", "-c", "sleep 10 && nginx -s quit"]
 
 scheduler:
   resources:

@@ -6,6 +6,7 @@ import Box from '@mui/material/Box';
 import { AgentTagEditor, ApplicationEditorNotes, ApplicationInformation, ApplicationMcpAccessToggle, CreateAgentForm } from '@/features/agents';
 import type { AgentLlmSettings } from '@/shared/api/agentLlmSettings';
 import type { ApplicationVersionDetail } from '@/shared/api/generated/model';
+import { VersionDiscoverySwitch } from '@/features/item-discovery-switch';
 import { AgentModelSettings } from '@/widgets/agent-model-settings';
 
 import type { EditPipelineEditorBridge } from '../lib/useEditPipelineEditorBridge';
@@ -125,6 +126,12 @@ export function EditPipelineConfigurationPanel(props: EditPipelineConfigurationP
         generalSlots={{
           tags: (
             <>
+              <VersionDiscoverySwitch
+                projectId={projectId}
+                applicationId={applicationId}
+                version={activeVersion}
+                disabled={isEditorDisabled}
+              />
               <ApplicationMcpAccessToggle
                 checked={tags.some((tag) => tag.name === 'mcp')}
                 onChange={handleMcpAccessChange}

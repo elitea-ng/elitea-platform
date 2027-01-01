@@ -1,0 +1,10 @@
+{
+  "features.itemDiscoverySwitch.description.toolkit": "כשהאפשרות פועלת, המתזמר בצ'אט יכול למצוא את ערכת הכלים הזו ולהשתמש בכלים שלה. כשהיא כבויה, אף צ'אט לא מוצא אותה, אבל היא ממשיכה לעבוד כשמצרפים אותה ידנית.",
+  "features.itemDiscoverySwitch.description.version": "כשהאפשרות פועלת, המתזמר בצ'אט יכול למצוא את הגרסה הזו ולהפעיל אותה. כשהיא כבויה, אף צ'אט לא מוצא אותה, אבל היא ממשיכה לעבוד כשמצרפים אותה ידנית.",
+  "features.itemDiscoverySwitch.error.forbidden": "אין לך הרשאה לשנות הגדרה זו.",
+  "features.itemDiscoverySwitch.error.generic": "לא ניתן היה לשמור את ההגדרה של גילוי אוטומטי.",
+  "features.itemDiscoverySwitch.error.notFound": "הפריט הזה כבר לא קיים.",
+  "features.itemDiscoverySwitch.label": "גילוי אוטומטי",
+  "features.itemDiscoverySwitch.readOnly": "אי אפשר לשנות גרסה שפורסמה. בטלו קודם את הפרסום.",
+  "features.itemDiscoverySwitch.weakDescription": "מופיע רק בחיפוש: התיאור קצר מדי."
+}

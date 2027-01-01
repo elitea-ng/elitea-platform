@@ -4,12 +4,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -839,5 +841,31 @@ func TestDownloadObject_HardensActiveXSSContentTypesWithoutBreakingSafeObjects(t
 		if got := rr.Header().Get("Content-Type"); got != wantCT {
 			t.Fatalf("%s Content-Type = %q, want %q", key, got, wantCT)
 		}
+	}
+}
+
+// A file whose first read fails (it does not authenticate, or the connection was
+// lost) is answered with a 5xx before any byte of the answer is written. It is
+// never a 200 with a short or an empty body.
+func TestDownloadObject_AFailingFirstReadIsA5xxNotAShortBody(t *testing.T) {
+	h, _, store := newObjectTestHandler(t)
+	r := newObjectTestRouter(h)
+	uploadRR := httptest.NewRecorder()
+	r.ServeHTTP(uploadRR, newUploadRequest(t, "/objects/00000000-0000-0000-0000-000000000001/reports", "a.txt", []byte("0123456789")))
+	if uploadRR.Code != http.StatusCreated {
+		t.Fatalf("seed upload: expected 201, got %d", uploadRR.Code)
+	}
+	store.readFailure = errors.New("the file does not authenticate")
+
+	rr := httptest.NewRecorder()
+	r.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/objects/00000000-0000-0000-0000-000000000001/reports/a.txt", nil))
+	if rr.Code < 500 || rr.Code > 599 {
+		t.Fatalf("status = %d, want a 5xx; body=%s", rr.Code, rr.Body.String())
+	}
+	if strings.Contains(rr.Body.String(), "0123456789") || rr.Header().Get("Content-Disposition") != "" {
+		t.Fatalf("the answer started as a download: %v %s", rr.Header(), rr.Body.String())
+	}
+	if strings.Contains(rr.Body.String(), "does not authenticate") {
+		t.Fatalf("the answer carries the storage's text: %s", rr.Body.String())
 	}
 }

@@ -1,10 +1,11 @@
 {
-  "features.chatDiscoverySwitch.description": "آن ہونے پر اس پروجیکٹ کی چیٹ اس کے ایجنٹس، پائپ لائنز، ٹول کٹس اور مہارتوں میں تلاش کر سکتی ہے اور جو ملے اسے استعمال کر سکتی ہے۔ آف ہونے پر یہاں کی چیٹس سادہ ماڈل چیٹ کی طرح جواب دیتی ہیں۔ جو ٹرن پہلے سے چل رہا ہو وہ اپنے ٹولز برقرار رکھتا ہے۔",
+  "features.chatDiscoverySwitch.description": "آن ہونے پر اس پروجیکٹ کی چیٹ اس کے ایجنٹس، پائپ لائنز، ٹول کٹس اور مہارتوں میں تلاش کر سکتی ہے اور جو ملے اسے استعمال کر سکتی ہے۔ آف ہونے پر یہاں کی چیٹس سادہ ماڈل چیٹ کی طرح جواب دیتی ہیں۔ جاری جواب کوئی نئی چیز نہیں ڈھونڈتا اور نہ شروع کرتا ہے؛ جو پہلے شروع ہو چکا ہے وہ جاری رہتا ہے۔",
   "features.chatDiscoverySwitch.error.forbidden": "آپ کو یہ سیٹنگ تبدیل کرنے کی اجازت نہیں ہے۔",
   "features.chatDiscoverySwitch.error.generic": "خودکار دریافت کی سیٹنگ پڑھی یا محفوظ نہیں کی جا سکی۔",
   "features.chatDiscoverySwitch.error.notFound": "یہ پروجیکٹ اب موجود نہیں ہے۔",
   "features.chatDiscoverySwitch.label": "اس پروجیکٹ میں خودکار دریافت کی اجازت دیں",
   "features.chatDiscoverySwitch.loading": "لوڈ ہو رہا ہے",
+  "features.chatDiscoverySwitch.platformForbidden": "ایک ایڈمن نے پوری انسٹالیشن کے لیے خودکار دریافت بند کر دی ہے، اس لیے یہ ہر پروجیکٹ میں بند ہے۔",
   "features.chatDiscoverySwitch.readOnly": "صرف پروجیکٹ ایڈمن اسے تبدیل کر سکتا ہے۔",
   "features.chatDiscoverySwitch.section": "چیٹس میں خودکار دریافت"
 }

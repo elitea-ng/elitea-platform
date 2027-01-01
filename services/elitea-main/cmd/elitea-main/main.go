@@ -920,6 +920,11 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		if err := configureObjectStoreRetentionLifecycle(ctx, objectStore); err != nil {
 			return objectStoreStartupError(storageCfg, "configure object store retention lifecycle", err)
 		}
+		objectStore, err = withObjectEncryption(ctx, objectStore, pool, vaultRing.Ring, auditRecorder, logger)
+		if err != nil {
+			return err
+		}
+		logReservedNamedBuckets(ctx, pool, logger)
 		// The audit export's excerpt level reads stored step parts (E7.2c).
 		setExportStepContent(objectStore, logger)
 	} else {
@@ -1327,8 +1332,13 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 
 		// The begin/callback attempt limiter for both planes (#1078).
 		limiterKeys := signingKeys.Purpose(keys.SignInLimiter)
+		attemptsPerMinute, err := singleSignOnAttemptsFromEnv(os.Getenv)
+		if err != nil {
+			return err
+		}
 		if err := composeSingleSignOnAttempts(
-			pool, limiterKeys.Key(authcomposition.SingleSignOnAttemptKeyLabel), scimClientAddresses, oidcOIDCHandler, oidcSAMLHandler, logger,
+			pool, limiterKeys.Key(authcomposition.SingleSignOnAttemptKeyLabel), attemptsPerMinute,
+			scimClientAddresses, oidcOIDCHandler, oidcSAMLHandler, logger,
 		); err != nil {
 			return err
 		}
@@ -1876,6 +1886,10 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	var currentConfigurationTypes http.Handler
 	var currentConfigurationMutation http.Handler
 	var currentModelCatalog http.Handler
+	// The catalogue asks the gateway which listed model rows it never uses
+	// (#4905). The gateway client is built further down, so the source is bound
+	// to it there; until then, and with no gateway, it says nothing.
+	modelResolution := &modelResolutionSource{}
 	var currentModelDefault http.Handler
 	var internalConfigurationTools *configurationapi.CurrentConfigurationToolHandler
 	var configProviderAdmission configurationapi.ProviderAdmission
@@ -2002,6 +2016,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			// Gateway catalogue prices on llm items, behind the budget routes'
 			// can_see_amounts rule (#1227).
 			configurationapi.WithModelPrices(dbrepos.NewModelPriceRepository(pool)),
+			// Which listed row the gateway never uses, and the row that wins its
+			// name: the gateway's answer, never an order worked out here (#4905).
+			configurationapi.WithModelResolution(modelResolution),
 		)
 		if err != nil {
 			return fmt.Errorf("compose current Configurations model route: %w", err)
@@ -2242,6 +2259,10 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		workspaceTurnCanceller, workspaceTurnStarter, auditRecorder, apiGroupAuth, newHandoffLiveEvents(workspaceBus), workspaceForgeExpander, logger)
 	if err != nil {
 		return fmt.Errorf("compose workspace handoff routes: %w", err)
+	}
+	runStepsExport, err := runStepsExportOf(os.LookupEnv)
+	if err != nil {
+		return fmt.Errorf("read the run step export configuration: %w", err)
 	}
 	// Assigned only from a composed store, never a typed nil: the delete's
 	// workspace step purges through the store the writer uses (#3853).
@@ -2762,6 +2783,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		}
 		defer func() { _ = client.Close() }()
 		llmGateway = client
+		modelResolution.bind(client)
 	}
 
 	// Semantic recall for an agent's own memory (issue 1657): the embedding,
@@ -4007,6 +4029,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		ApplicationData:               applicationData,
 		ProjectVectorData:             projectVectorData,
 		WorkspaceStore:                workspaceStorePurger,
+		ObjectEncryptionOn:            objectEncryptionOn(os.LookupEnv),
+		RunStepsExportSinks:           runStepsExport.sinks,
+		RunStepsExportGrace:           runStepsExport.grace,
 		MemoryData:                    memoryData,
 		MemoryDataRecorded:            runtimeConfig.RustIndexing(),
 		ProjectVectorDataRecorded:     vectorStepRecorded,

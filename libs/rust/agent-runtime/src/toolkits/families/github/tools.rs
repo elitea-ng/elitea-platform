@@ -233,6 +233,14 @@ fn served_names(waits: bool) -> Vec<String> {
         .collect()
 }
 
+/// The names of every tool the family serves, from its own enumeration. The
+/// tool category drift test (ADR-0080) holds each one declared in the
+/// category contract or on its `asks_by_design` list.
+#[cfg(test)]
+pub(in crate::toolkits) fn served_tool_names() -> Vec<String> {
+    served_names(true)
+}
+
 fn supported_selection(
     selected: &[Box<str>],
     waits: bool,
