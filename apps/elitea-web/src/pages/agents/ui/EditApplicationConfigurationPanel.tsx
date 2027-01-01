@@ -22,6 +22,7 @@ import {
   CreateAgentForm,
 } from '@/features/agents';
 import { AgentSkillsPanel } from '@/features/agent-skills';
+import { VersionDiscoverySwitch } from '@/features/item-discovery-switch';
 import type { AgentLlmSettings } from '@/shared/api/agentLlmSettings';
 import type { ApplicationVersionDetail } from '@/shared/api/generated/model';
 import { AgentModelSettings } from '@/widgets/agent-model-settings';
@@ -194,6 +195,12 @@ export function EditApplicationConfigurationPanel(props: EditApplicationConfigur
           ),
           tags: (
             <>
+              <VersionDiscoverySwitch
+                projectId={projectId}
+                applicationId={applicationId}
+                version={activeVersion}
+                disabled={isEditorDisabled}
+              />
               <ApplicationMcpAccessToggle
                 checked={mcpAccessEnabled}
                 onChange={handleMcpAccessChange}

@@ -1,0 +1,10 @@
+{
+  "features.itemDiscoverySwitch.description.toolkit": "Если включено, оркестратор в чате может найти этот набор инструментов и использовать его инструменты. Если выключено, ни один чат его не найдёт, но он по-прежнему работает, когда вы прикрепляете его вручную.",
+  "features.itemDiscoverySwitch.description.version": "Если включено, оркестратор в чате может найти эту версию и запустить её. Если выключено, ни один чат её не найдёт, но она по-прежнему работает, когда вы прикрепляете её вручную.",
+  "features.itemDiscoverySwitch.error.forbidden": "У вас нет прав на изменение этой настройки.",
+  "features.itemDiscoverySwitch.error.generic": "Не удалось сохранить настройку автообнаружения.",
+  "features.itemDiscoverySwitch.error.notFound": "Этого элемента больше нет.",
+  "features.itemDiscoverySwitch.label": "Автообнаружение",
+  "features.itemDiscoverySwitch.readOnly": "Опубликованную версию изменить нельзя. Сначала отмените публикацию.",
+  "features.itemDiscoverySwitch.weakDescription": "Показывается только в поиске: описание слишком короткое."
+}

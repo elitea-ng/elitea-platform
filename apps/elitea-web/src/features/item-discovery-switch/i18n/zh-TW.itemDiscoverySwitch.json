@@ -1,0 +1,10 @@
+{
+  "features.itemDiscoverySwitch.description.toolkit": "開啟後，聊天中的編排器可以找到此工具包並使用其工具。關閉後，沒有任何聊天能找到它，但手動附加時它仍然可用。",
+  "features.itemDiscoverySwitch.description.version": "開啟後，聊天中的編排器可以找到並啟動此版本。關閉後，沒有任何聊天能找到它，但手動附加時它仍然可用。",
+  "features.itemDiscoverySwitch.error.forbidden": "您沒有權限變更此設定。",
+  "features.itemDiscoverySwitch.error.generic": "無法儲存自動探索設定。",
+  "features.itemDiscoverySwitch.error.notFound": "此項目已不存在。",
+  "features.itemDiscoverySwitch.label": "自動探索",
+  "features.itemDiscoverySwitch.readOnly": "已發布的版本無法變更。請先取消發布。",
+  "features.itemDiscoverySwitch.weakDescription": "僅透過搜尋列出：描述太短。"
+}

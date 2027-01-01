@@ -1,0 +1,10 @@
+{
+  "features.itemDiscoverySwitch.description.toolkit": "Se attivo, l'Orchestrator di una chat può trovare questo toolkit e usarne gli strumenti. Se disattivato, nessuna chat lo trova, ma continua a funzionare quando lo alleghi a mano.",
+  "features.itemDiscoverySwitch.description.version": "Se attivo, l'Orchestrator di una chat può trovare questa versione e avviarla. Se disattivato, nessuna chat la trova, ma continua a funzionare quando la alleghi a mano.",
+  "features.itemDiscoverySwitch.error.forbidden": "Non hai il permesso di modificare questa impostazione.",
+  "features.itemDiscoverySwitch.error.generic": "Impossibile salvare l'impostazione del rilevamento automatico.",
+  "features.itemDiscoverySwitch.error.notFound": "Questo elemento non esiste più.",
+  "features.itemDiscoverySwitch.label": "Rilevamento automatico",
+  "features.itemDiscoverySwitch.readOnly": "Una versione pubblicata non può essere modificata. Annulla prima la pubblicazione.",
+  "features.itemDiscoverySwitch.weakDescription": "Elencato solo dalla ricerca: la descrizione è troppo breve."
+}

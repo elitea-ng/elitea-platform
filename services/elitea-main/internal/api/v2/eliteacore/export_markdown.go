@@ -80,6 +80,8 @@ import (
 	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/discoveryoff"
 )
 
 // settingsExcludeKeys is SETTINGS_EXCLUDE_KEYS (export_import.py:519) — keys
@@ -510,6 +512,10 @@ func applicationToMarkdown(app map[string]any, toolkits, skills []any, nested ne
 		front.set("step_limit", meta["step_limit"])
 		front.set("internal_tools", meta["internal_tools"])
 		front.set(keepReadyModulesKey, meta[keepReadyModulesKey])
+		// ADR-0080: written only when off; an agent that is findable has no key.
+		if discoveryoff.Off(meta) {
+			front.set(discoveryoff.MetaKey, true)
+		}
 		// #3754: the editor's Notes field lives at meta.notes. The import
 		// reads the same key back, so a round trip keeps it.
 		if notes, ok := meta["notes"].(string); ok && strings.TrimSpace(notes) != "" {

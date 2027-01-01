@@ -28,6 +28,7 @@ import (
 	refreshapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/inventoryrefresh"
 	discovery "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitdiscovery"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/discoveryoff"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/toolkittargets"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
@@ -2229,14 +2230,15 @@ func (r *pgRepo) ListToolkitInstances(ctx context.Context, projectID string, fil
 		_ = json.Unmarshal(settingsRaw, &settings)
 		_ = json.Unmarshal(metaRaw, &meta)
 		items = append(items, map[string]any{
-			"id":          id,
-			"type":        typ,
-			"name":        name,
-			"description": desc,
-			"settings":    storedSettings{settings},
-			"meta":        meta,
-			"created_at":  createdAt,
-			"author_id":   authorID,
+			"id":            id,
+			"type":          typ,
+			"name":          name,
+			"description":   desc,
+			"settings":      storedSettings{settings},
+			"meta":          meta,
+			"discovery_off": discoveryOffOf(meta),
+			"created_at":    createdAt,
+			"author_id":     authorID,
 		})
 	}
 	return items, total, nil
@@ -2434,14 +2436,15 @@ func (r *pgRepo) createToolkit(
 	_ = json.Unmarshal(settingsRaw, &settings)
 	_ = json.Unmarshal(metaRaw, &meta)
 	return map[string]any{
-		"id":          id,
-		"type":        retType,
-		"name":        retName,
-		"description": retDesc,
-		"settings":    storedSettings{settings},
-		"meta":        meta,
-		"created_at":  createdAt,
-		"author_id":   authorID,
+		"id":            id,
+		"type":          retType,
+		"name":          retName,
+		"description":   retDesc,
+		"settings":      storedSettings{settings},
+		"meta":          meta,
+		"discovery_off": discoveryOffOf(meta),
+		"created_at":    createdAt,
+		"author_id":     authorID,
 	}, nil
 }
 
@@ -2494,18 +2497,19 @@ func (r *pgRepo) GetToolkit(ctx context.Context, projectID, toolkitID string) (m
 	sanitizedName := toolkitnaming.RuntimeName(name, typ)
 
 	result := map[string]any{
-		"id":           id,
-		"type":         typ,
-		"name":         name,
-		"toolkit_name": sanitizedName,
-		"description":  desc,
-		"settings":     storedSettings{settings},
-		"meta":         meta,
-		"created_at":   createdAt,
-		"author_id":    authorID,
-		"author":       author,
-		"agent_type":   nil,
-		"online":       nil,
+		"id":            id,
+		"type":          typ,
+		"name":          name,
+		"toolkit_name":  sanitizedName,
+		"description":   desc,
+		"settings":      storedSettings{settings},
+		"meta":          meta,
+		"discovery_off": discoveryOffOf(meta),
+		"created_at":    createdAt,
+		"author_id":     authorID,
+		"author":        author,
+		"agent_type":    nil,
+		"online":        nil,
 	}
 	return result, nil
 }
@@ -2562,7 +2566,13 @@ func (r *pgRepo) updateToolkit(
 	}
 	if v, ok := body["meta"]; ok {
 		b, _ := json.Marshal(v)
-		setClauses = append(setClauses, fmt.Sprintf("meta = $%d", argIdx))
+		// A general save never writes Auto-discovery: the stored value stays
+		// whatever the client sent (ADR-0080); its own route writes it.
+		setClauses = append(setClauses, fmt.Sprintf(
+			"meta = CASE WHEN jsonb_typeof($%[1]d::jsonb) = 'object' THEN ($%[1]d::jsonb - '%[2]s') || "+
+				"CASE WHEN meta ? '%[2]s' THEN jsonb_build_object('%[2]s', meta -> '%[2]s') ELSE '{}'::jsonb END "+
+				"ELSE $%[1]d::jsonb END",
+			argIdx, discoveryoff.MetaKey))
 		args = append(args, string(b))
 		argIdx++
 	}
@@ -2590,14 +2600,15 @@ func (r *pgRepo) updateToolkit(
 	_ = json.Unmarshal(settingsRaw, &settings)
 	_ = json.Unmarshal(metaRaw, &meta)
 	return map[string]any{
-		"id":          id,
-		"type":        typ,
-		"name":        name,
-		"description": desc,
-		"settings":    storedSettings{settings},
-		"meta":        meta,
-		"created_at":  createdAt,
-		"author_id":   authorID,
+		"id":            id,
+		"type":          typ,
+		"name":          name,
+		"description":   desc,
+		"settings":      storedSettings{settings},
+		"meta":          meta,
+		"discovery_off": discoveryOffOf(meta),
+		"created_at":    createdAt,
+		"author_id":     authorID,
 	}, nil
 }
 
@@ -2627,4 +2638,11 @@ func refuseOverlongText(w http.ResponseWriter, body map[string]any) bool {
 		return true
 	}
 	return false
+}
+
+// discoveryOffOf reads the Auto-discovery setting of a toolkit from its meta,
+// for the read shapes (ADR-0080).
+func discoveryOffOf(meta any) bool {
+	object, _ := meta.(map[string]any)
+	return discoveryoff.Off(object)
 }

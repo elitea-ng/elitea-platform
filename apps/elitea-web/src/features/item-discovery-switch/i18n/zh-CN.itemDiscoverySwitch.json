@@ -1,0 +1,10 @@
+{
+  "features.itemDiscoverySwitch.description.toolkit": "开启后，聊天中的编排器可以找到此工具包并使用其工具。关闭后，没有任何聊天能找到它，但手动附加时它仍然可用。",
+  "features.itemDiscoverySwitch.description.version": "开启后，聊天中的编排器可以找到并启动此版本。关闭后，没有任何聊天能找到它，但手动附加时它仍然可用。",
+  "features.itemDiscoverySwitch.error.forbidden": "您没有权限更改此设置。",
+  "features.itemDiscoverySwitch.error.generic": "无法保存自动发现设置。",
+  "features.itemDiscoverySwitch.error.notFound": "此项目已不存在。",
+  "features.itemDiscoverySwitch.label": "自动发现",
+  "features.itemDiscoverySwitch.readOnly": "已发布的版本无法更改。请先取消发布。",
+  "features.itemDiscoverySwitch.weakDescription": "仅通过搜索列出：描述太短。"
+}

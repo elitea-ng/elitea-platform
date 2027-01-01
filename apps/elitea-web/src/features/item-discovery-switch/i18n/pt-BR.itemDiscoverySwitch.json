@@ -1,0 +1,10 @@
+{
+  "features.itemDiscoverySwitch.description.toolkit": "Quando ativado, o Orquestrador de um chat pode encontrar este toolkit e usar suas ferramentas. Quando desativado, nenhum chat o encontra, mas ele continua funcionando quando você o anexa manualmente.",
+  "features.itemDiscoverySwitch.description.version": "Quando ativado, o Orquestrador de um chat pode encontrar esta versão e iniciá-la. Quando desativado, nenhum chat a encontra, mas ela continua funcionando quando você a anexa manualmente.",
+  "features.itemDiscoverySwitch.error.forbidden": "Você não tem permissão para alterar esta configuração.",
+  "features.itemDiscoverySwitch.error.generic": "Não foi possível salvar a configuração de descoberta automática.",
+  "features.itemDiscoverySwitch.error.notFound": "Este item não existe mais.",
+  "features.itemDiscoverySwitch.label": "Descoberta automática",
+  "features.itemDiscoverySwitch.readOnly": "Uma versão publicada não pode ser alterada. Cancele primeiro a publicação.",
+  "features.itemDiscoverySwitch.weakDescription": "Listado apenas pela busca: a descrição é muito curta."
+}

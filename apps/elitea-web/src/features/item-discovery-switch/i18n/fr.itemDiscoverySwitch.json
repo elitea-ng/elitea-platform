@@ -1,0 +1,10 @@
+{
+  "features.itemDiscoverySwitch.description.toolkit": "Si l'option est activée, l'orchestrateur d'un chat peut trouver ce toolkit et utiliser ses outils. Si elle est désactivée, aucun chat ne le trouve, mais il fonctionne toujours quand vous l'attachez à la main.",
+  "features.itemDiscoverySwitch.description.version": "Si l'option est activée, l'orchestrateur d'un chat peut trouver cette version et la démarrer. Si elle est désactivée, aucun chat ne la trouve, mais elle fonctionne toujours quand vous l'attachez à la main.",
+  "features.itemDiscoverySwitch.error.forbidden": "Vous n'avez pas l'autorisation de modifier ce réglage.",
+  "features.itemDiscoverySwitch.error.generic": "Impossible d'enregistrer le réglage de la découverte automatique.",
+  "features.itemDiscoverySwitch.error.notFound": "Cet élément n'existe plus.",
+  "features.itemDiscoverySwitch.label": "Découverte automatique",
+  "features.itemDiscoverySwitch.readOnly": "Une version publiée ne peut pas être modifiée. Dépubliez-la d'abord.",
+  "features.itemDiscoverySwitch.weakDescription": "Listé uniquement par la recherche : la description est trop courte."
+}

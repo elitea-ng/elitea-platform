@@ -1,0 +1,10 @@
+{
+  "features.itemDiscoverySwitch.description.toolkit": "Wenn aktiviert, kann der Orchestrator in einem Chat dieses Toolkit finden und seine Tools nutzen. Wenn deaktiviert, findet kein Chat es, es funktioniert aber weiterhin, wenn Sie es von Hand anhängen.",
+  "features.itemDiscoverySwitch.description.version": "Wenn aktiviert, kann der Orchestrator in einem Chat diese Version finden und starten. Wenn deaktiviert, findet kein Chat sie, sie funktioniert aber weiterhin, wenn Sie sie von Hand anhängen.",
+  "features.itemDiscoverySwitch.error.forbidden": "Sie haben keine Berechtigung, diese Einstellung zu ändern.",
+  "features.itemDiscoverySwitch.error.generic": "Die Einstellung für die automatische Erkennung konnte nicht gespeichert werden.",
+  "features.itemDiscoverySwitch.error.notFound": "Dieses Element existiert nicht mehr.",
+  "features.itemDiscoverySwitch.label": "Automatische Erkennung",
+  "features.itemDiscoverySwitch.readOnly": "Eine veröffentlichte Version kann nicht geändert werden. Heben Sie die Veröffentlichung zuerst auf.",
+  "features.itemDiscoverySwitch.weakDescription": "Nur über die Suche aufgeführt: Die Beschreibung ist zu kurz."
+}

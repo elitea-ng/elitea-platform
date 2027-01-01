@@ -1,0 +1,10 @@
+{
+  "features.itemDiscoverySwitch.description.toolkit": "وقتی روشن است، هماهنگ‌کننده در یک گفتگو می‌تواند این ابزارکیت را پیدا کند و از ابزارهایش استفاده کند. وقتی خاموش است، هیچ گفتگویی آن را پیدا نمی‌کند، اما اگر آن را دستی پیوست کنید همچنان کار می‌کند.",
+  "features.itemDiscoverySwitch.description.version": "وقتی روشن است، هماهنگ‌کننده در یک گفتگو می‌تواند این نسخه را پیدا و اجرا کند. وقتی خاموش است، هیچ گفتگویی آن را پیدا نمی‌کند، اما اگر آن را دستی پیوست کنید همچنان کار می‌کند.",
+  "features.itemDiscoverySwitch.error.forbidden": "شما اجازه تغییر این تنظیم را ندارید.",
+  "features.itemDiscoverySwitch.error.generic": "ذخیره تنظیم کشف خودکار ممکن نشد.",
+  "features.itemDiscoverySwitch.error.notFound": "این مورد دیگر وجود ندارد.",
+  "features.itemDiscoverySwitch.label": "کشف خودکار",
+  "features.itemDiscoverySwitch.readOnly": "نسخه منتشرشده قابل تغییر نیست. ابتدا انتشار آن را لغو کنید.",
+  "features.itemDiscoverySwitch.weakDescription": "فقط از طریق جستجو فهرست می‌شود: توضیح بیش از حد کوتاه است."
+}
