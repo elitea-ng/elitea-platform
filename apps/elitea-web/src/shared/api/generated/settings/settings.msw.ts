@@ -55,6 +55,7 @@ import type {
   ProjectAuditExportSettings,
   ProjectAuditExportSink,
   ProjectAuditExportSinkList,
+  ProjectChatDiscovery,
   ProjectCloudExecutorSwitch,
   ProjectContextDraft,
   ProjectSecurityContent,
@@ -85,6 +86,22 @@ export const getSetProjectCloudExecutorResponseMock = (
   project_default_enabled: faker.datatype.boolean(),
   explicit: faker.helpers.arrayElement([faker.datatype.boolean(), null]),
   source: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  enabled: faker.datatype.boolean(),
+  ...overrideResponse,
+});
+
+export const getGetProjectChatDiscoveryResponseMock = (
+  overrideResponse: Partial<Extract<ProjectChatDiscovery, object>> = {},
+): ProjectChatDiscovery => ({
+  project_id: faker.string.uuid(),
+  enabled: faker.datatype.boolean(),
+  ...overrideResponse,
+});
+
+export const getSetProjectChatDiscoveryResponseMock = (
+  overrideResponse: Partial<Extract<ProjectChatDiscovery, object>> = {},
+): ProjectChatDiscovery => ({
+  project_id: faker.string.uuid(),
   enabled: faker.datatype.boolean(),
   ...overrideResponse,
 });
@@ -628,6 +645,58 @@ export const getSetProjectCloudExecutorMockHandler = (
             ? await overrideResponse(info)
             : overrideResponse
           : getSetProjectCloudExecutorResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getGetProjectChatDiscoveryMockHandler = (
+  overrideResponse?:
+    | ProjectChatDiscovery
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<ProjectChatDiscovery> | ProjectChatDiscovery),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/elitea_core/project_chat_discovery/prompt_lib/:projectId",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetProjectChatDiscoveryResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getSetProjectChatDiscoveryMockHandler = (
+  overrideResponse?:
+    | ProjectChatDiscovery
+    | ((
+        info: Parameters<Parameters<typeof http.put>[1]>[0],
+      ) => Promise<ProjectChatDiscovery> | ProjectChatDiscovery),
+  options?: RequestHandlerOptions,
+) => {
+  return http.put(
+    "*/elitea_core/project_chat_discovery/prompt_lib/:projectId",
+    async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getSetProjectChatDiscoveryResponseMock(),
         { status: 200 },
       );
     },
@@ -1208,6 +1277,8 @@ export const getReplaceParticipantSettingsMockHandler = (
 export const getSettingsMock = () => [
   getGetProjectCloudExecutorMockHandler(),
   getSetProjectCloudExecutorMockHandler(),
+  getGetProjectChatDiscoveryMockHandler(),
+  getSetProjectChatDiscoveryMockHandler(),
   getGetProjectSecurityContentMockHandler(),
   getSetProjectSecurityContentMockHandler(),
   getListProjectExecutionSuspensionsMockHandler(),

@@ -1,0 +1,11 @@
+{
+  "features.chatDiscoverySwitch.description": "Se attivo, una chat di questo progetto può cercare i suoi agenti, pipeline, toolkit e skill e usare ciò che trova. Se disattivo, le chat qui rispondono come una semplice chat con un modello. Una risposta in corso non trova e non avvia nulla di nuovo; ciò che ha già avviato continua.",
+  "features.chatDiscoverySwitch.error.forbidden": "Non hai l'autorizzazione per modificare questa impostazione.",
+  "features.chatDiscoverySwitch.error.generic": "Impossibile leggere o salvare l'impostazione di rilevamento automatico.",
+  "features.chatDiscoverySwitch.error.notFound": "Questo progetto non esiste più.",
+  "features.chatDiscoverySwitch.label": "Consenti il rilevamento automatico in questo progetto",
+  "features.chatDiscoverySwitch.loading": "Caricamento",
+  "features.chatDiscoverySwitch.platformForbidden": "Un amministratore ha disattivato il rilevamento automatico per l'intera installazione, quindi è disattivato in ogni progetto.",
+  "features.chatDiscoverySwitch.readOnly": "Solo un amministratore del progetto può modificarlo.",
+  "features.chatDiscoverySwitch.section": "Rilevamento automatico nelle chat"
+}

@@ -56,6 +56,12 @@ func TestWorkerEgressSettingNeedsTheProjectSettingsPermission(t *testing.T) {
 	if !editor.projectSettingsWriteForbidden(ctx, "00000000-0000-0000-0000-000000000007", "computer_use") {
 		t.Fatalf("an editor without models.project_settings.edit may write the computer_use setting")
 	}
+	if !editor.projectSettingsWriteForbidden(ctx, "00000000-0000-0000-0000-000000000007", "chat_discovery") {
+		t.Fatalf("an editor without models.project_settings.edit may write the chat_discovery setting")
+	}
+	if admin.projectSettingsWriteForbidden(ctx, "00000000-0000-0000-0000-000000000007", "chat_discovery") {
+		t.Fatalf("a project admin was refused the chat_discovery setting")
+	}
 	if admin.projectSettingsWriteForbidden(ctx, "00000000-0000-0000-0000-000000000007", "browser") {
 		t.Fatalf("a project admin was refused the browser setting")
 	}

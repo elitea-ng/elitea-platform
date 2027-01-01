@@ -1,0 +1,11 @@
+{
+  "features.chatDiscoverySwitch.description": "Wenn aktiviert, kann ein Chat in diesem Projekt dessen Agenten, Pipelines, Toolkits und Skills durchsuchen und nutzen, was er findet. Wenn deaktiviert, antworten Chats hier wie ein einfacher Modell-Chat. Eine laufende Antwort findet und startet nichts Neues; was sie schon gestartet hat, läuft weiter.",
+  "features.chatDiscoverySwitch.error.forbidden": "Sie haben keine Berechtigung, diese Einstellung zu ändern.",
+  "features.chatDiscoverySwitch.error.generic": "Die Einstellung für die automatische Erkennung konnte nicht gelesen oder gespeichert werden.",
+  "features.chatDiscoverySwitch.error.notFound": "Dieses Projekt existiert nicht mehr.",
+  "features.chatDiscoverySwitch.label": "Automatische Erkennung in diesem Projekt erlauben",
+  "features.chatDiscoverySwitch.loading": "Wird geladen",
+  "features.chatDiscoverySwitch.platformForbidden": "Ein Administrator hat die automatische Erkennung für die gesamte Installation ausgeschaltet, daher ist sie in jedem Projekt aus.",
+  "features.chatDiscoverySwitch.readOnly": "Nur ein Projektadministrator kann dies ändern.",
+  "features.chatDiscoverySwitch.section": "Automatische Erkennung in Chats"
+}

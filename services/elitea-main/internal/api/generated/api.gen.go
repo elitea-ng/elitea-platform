@@ -8096,6 +8096,27 @@ func (e RunStepContentInfoStatus) Valid() bool {
 	}
 }
 
+// Defines values for RuntimeCapabilitiesChatDiscoveryReason.
+const (
+	NothingToFind     RuntimeCapabilitiesChatDiscoveryReason = "nothing_to_find"
+	PlatformForbidden RuntimeCapabilitiesChatDiscoveryReason = "platform_forbidden"
+	ProjectOff        RuntimeCapabilitiesChatDiscoveryReason = "project_off"
+)
+
+// Valid indicates whether the value is a known member of the RuntimeCapabilitiesChatDiscoveryReason enum.
+func (e RuntimeCapabilitiesChatDiscoveryReason) Valid() bool {
+	switch e {
+	case NothingToFind:
+		return true
+	case PlatformForbidden:
+		return true
+	case ProjectOff:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for RuntimeCapabilitiesWorker.
 const (
 	Empty RuntimeCapabilitiesWorker = ""
@@ -26710,6 +26731,19 @@ type ProjectBudgetWriteCurrency string
 // sets it.
 type ProjectBudgetWriteNatsFailMode string
 
+// ProjectChatDiscovery A project's own Auto-discovery switch (client contract 2.7): whether the chat's Orchestrator may search the project for agents, pipelines, toolkits and skills. A project that never saved a value is on. The installation's setting is separate and wins: see `chat_discovery` of getRuntimeCapabilities. NOTE(W2): internal/application/chatdiscovery/gate.go (ProjectState).
+type ProjectChatDiscovery struct {
+	// Enabled The project's own value. False keeps every chat in the project from searching or starting anything through the Orchestrator.
+	Enabled   bool                `json:"enabled"`
+	ProjectId objectids.ProjectID `json:"project_id"`
+}
+
+// ProjectChatDiscoveryUpdate defines model for ProjectChatDiscoveryUpdate.
+type ProjectChatDiscoveryUpdate struct {
+	// Enabled true or false.
+	Enabled bool `json:"enabled"`
+}
+
 // ProjectCloudExecutorSwitch A project's Send to cloud switch with the layers that decide it. NOTE(W2): internal/application/workspacehandoff/project_switch.go:39.
 type ProjectCloudExecutorSwitch struct {
 	// Enabled The platform switch and the project's value together. The handoff policy still adds the device switch and the storage and executor checks (see getWorkspaceHandoffPolicy).
@@ -28232,6 +28266,14 @@ type RuntimeCapabilities struct {
 	// AllowProjectOwnLlms Client contract 1.152 (issues 4234, 4235). The deployment's project-own-LLM policy (ELITEA_ALLOW_PROJECT_OWN_LLMS): false when a project other than the public one may not define its own models, so a model added there is not offered and its card reads "Not usable". The public project is always exempt. Absent when the deployment states no policy (Configurations is off); a client then keeps offering "Add model".
 	AllowProjectOwnLlms *bool `json:"allow_project_own_llms,omitempty"`
 
+	// ChatDiscovery Client contract 2.7. Whether the chat's Auto-discovery (the Orchestrator toggle) is available for the request's project, or for the installation alone without a project. Absent when the deployment states no answer; a client then keeps offering it.
+	ChatDiscovery *struct {
+		Available bool `json:"available"`
+
+		// Reason Why it is not available. `platform_forbidden`: an administrator ended it for the installation. `project_off`: the project administrator switched it off. `nothing_to_find`: the project has no agent, pipeline, toolkit or skill to find (only when the installation's release guard is past `legacy`). Absent when available.
+		Reason *RuntimeCapabilitiesChatDiscoveryReason `json:"reason,omitempty"`
+	} `json:"chat_discovery,omitempty"`
+
 	// CodeSandboxLanguages The languages the deployment's code sandbox serves, the ones the agents' Code sandbox tool (internal tool pyodide) offers: any of python, javascript, typescript and rust. Empty when the deployment has no code sandbox, in which case internal_tools.pyodide is false.
 	CodeSandboxLanguages *[]string `json:"code_sandbox_languages,omitempty"`
 
@@ -28250,6 +28292,9 @@ type RuntimeCapabilities struct {
 	// Worker The worker image this deployment runs (the Rust worker, the only one), or "" when the composition root never said (see the operation description).
 	Worker RuntimeCapabilitiesWorker `json:"worker"`
 }
+
+// RuntimeCapabilitiesChatDiscoveryReason Why it is not available. `platform_forbidden`: an administrator ended it for the installation. `project_off`: the project administrator switched it off. `nothing_to_find`: the project has no agent, pipeline, toolkit or skill to find (only when the installation's release guard is past `legacy`). Absent when available.
+type RuntimeCapabilitiesChatDiscoveryReason string
 
 // RuntimeCapabilitiesWorker The worker image this deployment runs (the Rust worker, the only one), or "" when the composition root never said (see the operation description).
 type RuntimeCapabilitiesWorker string
@@ -36714,6 +36759,9 @@ type PredictLLMJSONRequestBody = PredictLLMRequest
 
 // SetProjectBudgetJSONRequestBody defines body for SetProjectBudget for application/json ContentType.
 type SetProjectBudgetJSONRequestBody = ProjectBudgetWrite
+
+// SetProjectChatDiscoveryJSONRequestBody defines body for SetProjectChatDiscovery for application/json ContentType.
+type SetProjectChatDiscoveryJSONRequestBody = ProjectChatDiscoveryUpdate
 
 // SetProjectCloudExecutorJSONRequestBody defines body for SetProjectCloudExecutor for application/json ContentType.
 type SetProjectCloudExecutorJSONRequestBody = ProjectCloudExecutorSwitchUpdate
@@ -53136,6 +53184,12 @@ type ServerInterface interface {
 	// Every project's budget and current-period spend (admin)
 	// (GET /elitea_core/project_budgets/console)
 	ListProjectBudgets(w http.ResponseWriter, r *http.Request, params ListProjectBudgetsParams)
+	// Read a project's Auto-discovery switch
+	// (GET /elitea_core/project_chat_discovery/prompt_lib/{project_id})
+	GetProjectChatDiscovery(w http.ResponseWriter, r *http.Request, projectId ProjectId)
+	// Turn a project's Auto-discovery on or off
+	// (PUT /elitea_core/project_chat_discovery/prompt_lib/{project_id})
+	SetProjectChatDiscovery(w http.ResponseWriter, r *http.Request, projectId ProjectId)
 	// Read a project's Send to cloud switch
 	// (GET /elitea_core/project_cloud_executor/prompt_lib/{project_id})
 	GetProjectCloudExecutor(w http.ResponseWriter, r *http.Request, projectId ProjectId)
@@ -57000,6 +57054,18 @@ func (_ Unimplemented) GetProjectBudget(w http.ResponseWriter, r *http.Request, 
 // Every project's budget and current-period spend (admin)
 // (GET /elitea_core/project_budgets/console)
 func (_ Unimplemented) ListProjectBudgets(w http.ResponseWriter, r *http.Request, params ListProjectBudgetsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Read a project's Auto-discovery switch
+// (GET /elitea_core/project_chat_discovery/prompt_lib/{project_id})
+func (_ Unimplemented) GetProjectChatDiscovery(w http.ResponseWriter, r *http.Request, projectId ProjectId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Turn a project's Auto-discovery on or off
+// (PUT /elitea_core/project_chat_discovery/prompt_lib/{project_id})
+func (_ Unimplemented) SetProjectChatDiscovery(w http.ResponseWriter, r *http.Request, projectId ProjectId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -86717,6 +86783,78 @@ func (siw *ServerInterfaceWrapper) ListProjectBudgets(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// GetProjectChatDiscovery operation middleware
+func (siw *ServerInterfaceWrapper) GetProjectChatDiscovery(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project_id" -------------
+	var projectId ProjectId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project_id", chi.URLParam(r, "project_id"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, BearerAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, SessionCookieScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetProjectChatDiscovery(w, r, projectId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetProjectChatDiscovery operation middleware
+func (siw *ServerInterfaceWrapper) SetProjectChatDiscovery(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project_id" -------------
+	var projectId ProjectId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project_id", chi.URLParam(r, "project_id"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, BearerAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, SessionCookieScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetProjectChatDiscovery(w, r, projectId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetProjectCloudExecutor operation middleware
 func (siw *ServerInterfaceWrapper) GetProjectCloudExecutor(w http.ResponseWriter, r *http.Request) {
 
@@ -104540,6 +104678,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/elitea_core/project_budgets/console", wrapper.ListProjectBudgets)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/elitea_core/project_chat_discovery/prompt_lib/{project_id}", wrapper.GetProjectChatDiscovery)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/elitea_core/project_chat_discovery/prompt_lib/{project_id}", wrapper.SetProjectChatDiscovery)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/elitea_core/project_cloud_executor/prompt_lib/{project_id}", wrapper.GetProjectCloudExecutor)

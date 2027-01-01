@@ -1153,7 +1153,8 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // listRestoredRuns and the two others. The screens come with a later change, so MANIFEST_ENTRY_COUNT is unchanged.
 // 788 -> 792 (issue 3831): the three console assistant panel routes and getAdminEmailSettings.
 // 793 -> 794 (issue 4834): importConversation, the chat import.
-const GENERATED_OPERATION_COUNT = 794;
+// 794 -> 796 (contract 2.7): getProjectChatDiscovery and setProjectChatDiscovery. MANIFEST_ENTRY_COUNT is unchanged.
+const GENERATED_OPERATION_COUNT = 796;
 /*
  * 189 -> 191. The canvas mermaid quick-fix added two entries: the blocking
  * `predict_llm` sender (`chatMessages.generateContentBlocking`) and the

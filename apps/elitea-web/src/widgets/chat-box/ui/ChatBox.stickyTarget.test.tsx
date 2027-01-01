@@ -96,6 +96,8 @@ beforeEach(() => {
     // when none is, the deployment "accepts no attachment types" and the
     // Attach row stays off whatever the agent allows (about one run in four).
     http.get('*/elitea_core/index_types/prompt_lib/00000002-0000-4000-8001-000000000000', () => HttpResponse.json({ items: [], total: 0, document_types: { pdf: 'application/pdf' } })),
+    // Auto-discovery is available: unpinned, the generated mock answers at random, and an unavailable one hides the toggle.
+    http.get('*/elitea_core/runtime_capabilities', () => HttpResponse.json({ worker: 'rust', internal_tools: {}, hidden_toolkit_types: [], chat_discovery: { available: true } })),
     http.get('*/configurations/tts_voices/*', () => HttpResponse.json({ items: [] })),
     http.get('*/elitea_core/message_traces/prompt_lib/00000002-0000-4000-8001-000000000000/:id', () => HttpResponse.json({ rows: [], limit: 50, offset: 0, has_more: false })),
     http.get('*/elitea_core/message_feedback/prompt_lib/00000002-0000-4000-8001-000000000000/:id', () => HttpResponse.json({ likes: 0, dislikes: 0 })),

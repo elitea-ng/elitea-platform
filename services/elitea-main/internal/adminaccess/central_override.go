@@ -6,7 +6,7 @@ package adminaccess
 // Two powers use it. R0.6a: the administration member routes place other
 // people into any project (projects.members.manage, or the legacy
 // configuration.users.users.* names); the bulk invite keeps its own invite
-// permissions and is marked the same way. R0.6b: the five guarded
+// permissions and is marked the same way. R0.6b: the six guarded
 // project settings of any project, through projects.settings.view and
 // projects.settings.manage, on the reviewed allowlist below and nothing else.
 //
@@ -47,7 +47,7 @@ SELECT EXISTS (SELECT 1 FROM public.auth_core__project_user_role
 
 /* ── R0.6b: the guarded project settings ───────────────────────────────── */
 
-// The five guarded configuration types: the project settings whose writes
+// The six guarded configuration types: the project settings whose writes
 // take models.project_settings.edit inside a project
 // (internal/api/v2/configurations/project_settings_access.go). The values
 // are the type names of internal/application/configurations; the
@@ -55,16 +55,17 @@ SELECT EXISTS (SELECT 1 FROM public.auth_core__project_user_role
 var guardedSettingTypes = []string{
 	"ai_disclosure",
 	"browser",
+	"chat_discovery",
 	"cloud_executor",
 	"computer_use",
 	"worker_egress",
 }
 
-// GuardedSettingTypes returns the five guarded configuration types, sorted.
+// GuardedSettingTypes returns the six guarded configuration types, sorted.
 func GuardedSettingTypes() []string { return slices.Clone(guardedSettingTypes) }
 
 // IsGuardedSettingType reports whether a configuration type is one of the
-// five guarded settings. The match is exact: a type the allowlist does not
+// six guarded settings. The match is exact: a type the allowlist does not
 // name, in any spelling, is not one.
 func IsGuardedSettingType(name string) bool { return slices.Contains(guardedSettingTypes, name) }
 

@@ -431,6 +431,9 @@ type CurrentApplicationStartService struct {
 	// orchestratorCaps resolves actor-visible Stage 1 capabilities for
 	// unpinned Orchestrator turns (WithOrchestratorCapabilities, orchestrator.go).
 	orchestratorCaps Stage1CapabilityReader
+	// discovery is the installation's gate for Auto-discovery (WithDiscovery,
+	// discovery.go); nil leaves the request field in charge, as before.
+	discovery DiscoveryGate
 }
 
 // WithAttachmentImages attaches the reader that lets an attached IMAGE reach

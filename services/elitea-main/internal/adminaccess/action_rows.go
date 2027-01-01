@@ -579,6 +579,9 @@ func actionRows() []Action {
 		section("branding", ConfigurationBranding),
 		section("browser", AgentsGovernanceManage),
 		section("catalogue", AgentsGovernanceManage),
+		// Auto-discovery in chats (ADR-0080): a platform section with no
+		// narrower permission, like share_links.
+		section("chat_discovery", PlatformConfigManage),
 		section("circuit_breaker", LLMPolicyManage),
 		section("client_telemetry", PlatformConfigManage),
 		section("cloud_executor", ConfigurationNativeClients),

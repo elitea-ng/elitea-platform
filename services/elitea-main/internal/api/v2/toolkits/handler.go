@@ -156,6 +156,9 @@ type Handler struct {
 	// projectWebSearch answers the Web search module's availability
 	// (WithProjectWebSearch). Nil: unavailable.
 	projectWebSearch ProjectWebSearchSource
+	// chatDiscovery answers the Auto-discovery field (WithChatDiscovery).
+	// Nil: the field is absent.
+	chatDiscovery ChatDiscoverySource
 	// allowProjectOwnLLMs is the deployment's project-own-LLM policy, served
 	// by RuntimeCapabilities (WithAllowProjectOwnLLMs). Nil: not stated.
 	allowProjectOwnLLMs *bool

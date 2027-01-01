@@ -299,6 +299,7 @@
     "services/elitea-main/internal/api/v2/notifications/push.go": 3,
     "services/elitea-main/internal/api/v2/pipelinetriggers/triggers.go": 2,
     "services/elitea-main/internal/api/v2/projectbackups/handler.go": 1,
+    "services/elitea-main/internal/api/v2/projectchatdiscovery/handler.go": 1,
     "services/elitea-main/internal/api/v2/projectcloudexecutor/handler.go": 1,
     "services/elitea-main/internal/api/v2/projects/create.go": 2,
     "services/elitea-main/internal/api/v2/projects/handler.go": 2,

@@ -1,0 +1,11 @@
+{
+  "features.chatDiscoverySwitch.description": "Если включено, чат в этом проекте может искать его агентов, пайплайны, наборы инструментов и навыки и использовать найденное. Если выключено, чаты здесь отвечают как обычный чат с моделью. Идущий ответ не находит и не запускает ничего нового; то, что он уже запустил, продолжается.",
+  "features.chatDiscoverySwitch.error.forbidden": "У вас нет прав на изменение этой настройки.",
+  "features.chatDiscoverySwitch.error.generic": "Не удалось прочитать или сохранить настройку автообнаружения.",
+  "features.chatDiscoverySwitch.error.notFound": "Этого проекта больше нет.",
+  "features.chatDiscoverySwitch.label": "Разрешить автообнаружение в этом проекте",
+  "features.chatDiscoverySwitch.loading": "Загрузка",
+  "features.chatDiscoverySwitch.platformForbidden": "Администратор отключил автообнаружение для всей установки, поэтому оно выключено в каждом проекте.",
+  "features.chatDiscoverySwitch.readOnly": "Изменить это может только администратор проекта.",
+  "features.chatDiscoverySwitch.section": "Автообнаружение в чатах"
+}

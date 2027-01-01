@@ -1,0 +1,11 @@
+{
+  "features.chatDiscoverySwitch.description": "Quando ativado, um chat deste projeto pode pesquisar seus agentes, pipelines, toolkits e skills e usar o que encontrar. Quando desativado, os chats aqui respondem como um chat simples com o modelo. Uma resposta em andamento não encontra nem inicia nada novo; o que já foi iniciado continua.",
+  "features.chatDiscoverySwitch.error.forbidden": "Você não tem permissão para alterar esta configuração.",
+  "features.chatDiscoverySwitch.error.generic": "Não foi possível ler ou salvar a configuração de descoberta automática.",
+  "features.chatDiscoverySwitch.error.notFound": "Este projeto não existe mais.",
+  "features.chatDiscoverySwitch.label": "Permitir a descoberta automática neste projeto",
+  "features.chatDiscoverySwitch.loading": "Carregando",
+  "features.chatDiscoverySwitch.platformForbidden": "Um administrador desativou a descoberta automática para toda a instalação, então ela está desativada em todos os projetos.",
+  "features.chatDiscoverySwitch.readOnly": "Somente um administrador do projeto pode alterar isto.",
+  "features.chatDiscoverySwitch.section": "Descoberta automática nos chats"
+}
