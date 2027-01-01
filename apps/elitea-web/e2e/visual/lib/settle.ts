@@ -71,6 +71,14 @@ export function volatileRegions(page: Page): Locator[] {
 }
 
 /**
+ * The day on which the seeded wiki is photographed. Its manifest has a fixed
+ * date (1 January 2026, `scripts/e2e-stack.sh`), and its header says how long
+ * ago that was ("Generated 12 months ago"). With the real clock that text, and
+ * the place of everything after it, changes with the calendar.
+ */
+export const SEEDED_WIKI_NOW = new Date('2026-12-20T12:00:00Z');
+
+/**
  * The MAIN app's shell landmark — every `/app/**` shot in this suite waits on
  * it before the shutter opens.
  *
