@@ -1332,8 +1332,13 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 
 		// The begin/callback attempt limiter for both planes (#1078).
 		limiterKeys := signingKeys.Purpose(keys.SignInLimiter)
+		attemptsPerMinute, err := singleSignOnAttemptsFromEnv(os.Getenv)
+		if err != nil {
+			return err
+		}
 		if err := composeSingleSignOnAttempts(
-			pool, limiterKeys.Key(authcomposition.SingleSignOnAttemptKeyLabel), scimClientAddresses, oidcOIDCHandler, oidcSAMLHandler, logger,
+			pool, limiterKeys.Key(authcomposition.SingleSignOnAttemptKeyLabel), attemptsPerMinute,
+			scimClientAddresses, oidcOIDCHandler, oidcSAMLHandler, logger,
 		); err != nil {
 			return err
 		}
