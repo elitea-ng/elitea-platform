@@ -4,6 +4,7 @@ import {
   PAGE_TEMPLATE_GUIDE,
   findPages,
   formatUnresolved,
+  formatUnused,
   pageFindings,
   parseExceptions,
   requireResolved,
@@ -68,6 +69,11 @@ describe('findPages, the page of a route', () => {
       'a lazy import that takes the name apart',
       {},
       "const Page = lazy(() => import('@/pages/x/Page').then(({ Page: Shown }) => ({ default: Shown })));",
+    ],
+    [
+      'a lazy import that takes the name apart with more beside it',
+      {},
+      "const Page = lazy(() => import('@/pages/x/Page').then(({ Page, parts: { Row }, ...rest }) => ({ default: Page })));",
     ],
     [
       'a lazy import that waits for the file',
@@ -248,6 +254,7 @@ describe('findPages, a route that draws several parts', () => {
     ['a condition in a guard', 'const Shell = () => <Guard>{flag ? <New /> : <Old />}</Guard>;'],
     ['an early return', 'function Shell() { if (flag) return <New />; return <Old />; }'],
     ['a fallback', 'const Shell = () => (flag && <New />) || <Old />;'],
+    ['a fallback in a guard', 'const Shell = () => <Guard>{(flag && <New />) || <Old />}</Guard>;'],
     [
       'a variable',
       'function Shell() { let body; if (flag) { body = <New />; } else { body = <Old />; } return <p>{body}</p>; }',
@@ -312,6 +319,7 @@ describe('findPages, what is not a page', () => {
     nothing(web('Page', 'export function Page() { useEffect(go, []); return null; }'));
     nothing(web('Wait', PLAIN, {}, 'const Wait = () => <RoutePending />;'));
     expect(pagesOf(web('Page', 'export const Page = () => <p><Navigate /></p>;'))).toEqual([`${PAGE}#Page`]);
+    expect(pagesOf(web('Page', 'export const Page = () => createElement(Body);'))).toEqual([`${PAGE}#Page`]);
   });
 
   it('skips a frame around an outlet that is not in a page layer', () => {
@@ -387,8 +395,17 @@ describe('findPages, the routes of the console', () => {
       'has a default in its object',
       "function make({ path, component = B } = {}) { return createRoute({ path, component }); } make({ path: '/a', component: A }); make({ path: '/b' });",
     ],
+    [
+      'hands on the rest of its object',
+      "const make = ({ path, component, ...rest }) => createRoute({ getParentRoute: () => rootRoute, path, component, ...rest }); make({ path: '/a', component: A }); make({ path: '/b', component: B });",
+    ],
   ])('reads a function that makes routes and %s', (_, routes) => {
     expect(at(console_(routes))).toEqual(['/a A', '/b B']);
+  });
+
+  it('reads a function that makes routes and writes the address itself', () => {
+    const routes = "const home = (component) => createRoute({ path: '/home', component }); home(A);";
+    expect(at(console_(routes))).toEqual(['/home A']);
   });
 
   it.each([
@@ -401,6 +418,10 @@ describe('findPages, the routes of the console', () => {
     [
       'the rest of the arguments',
       "const make = (path, ...[component]) => createRoute({ path, component }); make('/a', A);",
+    ],
+    [
+      'a key that is made on the way',
+      "const make = ({ path, [KEY]: component }) => createRoute({ path, component }); make({ path: '/a', shown: A });",
     ],
   ])('names a route whose component comes from %s', (_, routes) => {
     expect(whyOf(console_(routes))).toEqual([
@@ -496,6 +517,13 @@ describe('findPages, a route whose page is not found', () => {
       'a lazy import of a file that is gone',
       web("lazyRouteComponent(() => import('./gone'), 'Page')"),
       'Page of ./gone is not found',
+    ],
+    [
+      'a lazy import whose name is made on the way',
+      web(
+        "lazy(async () => { const m = await import('@/pages/x/Page'); const Shown = memo(m.Page); return { default: Shown }; })",
+      ),
+      'default of @/pages/x/Page is not found',
     ],
     ['a choice of two', web('flag ? Page : Other'), 'its component is not a name, a lazy import or a function'],
     [
@@ -688,7 +716,7 @@ describe('pageFindings', () => {
   });
 
   it('names the file of exceptions that is not a list of pages', () => {
-    for (const bad of ['null', '[]', '"why"', '{']) {
+    for (const bad of ['null', '[]', '"why"', '1', '{']) {
       expect(() => parseExceptions(bad)).toThrow('page-template-exceptions.json');
     }
   });
@@ -700,6 +728,7 @@ describe('pageFindings', () => {
     expect(unusedExceptions(exceptions, pages)).toEqual([gone, on]);
     const moved = new Map([[PAGE, 'src/pages/gone/Page.tsx']]);
     expect(unusedExceptions(exceptions, pages, moved)).toEqual([`${PAGE}#Page`, on]);
+    expect(formatUnused([])).toEqual([]);
     expect(() => requireUsed([])).not.toThrow();
     expect(() => requireUsed([gone])).toThrow(gone);
   });
