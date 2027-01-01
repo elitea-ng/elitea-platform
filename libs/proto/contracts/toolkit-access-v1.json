@@ -57,6 +57,7 @@
       }
     },
     "teams": {
+      "absent": "read_only",
       "read": [
         "list_teams",
         "list_channels",
