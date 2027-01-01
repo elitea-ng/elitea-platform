@@ -548,6 +548,9 @@ pub(crate) struct ApplicationResumeCoordinator {
 #[derive(Default)]
 struct ApplicationResumeState {
     root: Option<HashMap<String, ChildApplicationResume>>,
+    /// Root calls that may not go on after their pause, with what the model
+    /// reads instead of their result (ADR-0080).
+    stopped: HashMap<String, Value>,
     call_lineage: HashMap<(String, String), super::application_pipeline::PipelineToolCallLineage>,
     by_parent_invocation: HashMap<String, HashMap<String, ChildApplicationResume>>,
 }
@@ -903,6 +906,36 @@ impl ApplicationResumeCoordinator {
         calls
             .and_then(|calls| calls.get(call_id))
             .is_some_and(|resume| resume.action.approves_sensitive_call())
+    }
+
+    /// Answers the root call `call_id` with `result` instead of resuming it.
+    pub(super) async fn stop_call(&self, call_id: &str, result: Value) {
+        let mut stored = self.inner.lock().await;
+        stored.stopped.insert(call_id.to_owned(), result);
+    }
+
+    /// The answer of a stopped call. Its installed resume goes with it: a
+    /// later call of the turn must not find a resume that nobody takes.
+    pub(super) async fn take_stopped(
+        &self,
+        parent_invocation_id: &str,
+        call_id: &str,
+    ) -> Option<Value> {
+        let mut stored = self.inner.lock().await;
+        let result = stored.stopped.remove(call_id)?;
+        if let Some(calls) = stored.by_parent_invocation.get_mut(parent_invocation_id) {
+            calls.remove(call_id);
+            if calls.is_empty() {
+                stored.by_parent_invocation.remove(parent_invocation_id);
+            }
+        }
+        if let Some(calls) = stored.root.as_mut() {
+            calls.remove(call_id);
+            if calls.is_empty() {
+                stored.root = None;
+            }
+        }
+        Some(result)
     }
 
     /// The arguments a pending resume of `call_id` was started with, without
@@ -2780,7 +2813,8 @@ pub(super) fn format_orchestrator_launch_task(
 }
 
 /// Extract the child task string from raw `launch_capability` arguments,
-/// validating allowed keys and appending any extra `inputs` object as JSON.
+/// validating allowed keys and appending any extra `inputs` object as JSON, and
+/// for a toolkit the facts it got, marked as data.
 pub(super) fn orchestrator_launch_task(
     arguments: &Value,
 ) -> Result<String, NativeAgentAssemblyError> {
@@ -2788,7 +2822,12 @@ pub(super) fn orchestrator_launch_task(
     if object.keys().any(|key| {
         !matches!(
             key.as_str(),
-            "kind" | "id" | "version_id" | "task" | "inputs"
+            "kind"
+                | "id"
+                | "version_id"
+                | "task"
+                | "inputs"
+                | super::orchestrator_toolkit::CONTEXT_KEY
         )
     }) {
         return Err(invalid_configuration());
@@ -2803,7 +2842,25 @@ pub(super) fn orchestrator_launch_task(
         None | Some(Value::Null) => &empty,
         Some(_) => return Err(invalid_configuration()),
     };
-    format_orchestrator_launch_task(task, inputs).ok_or_else(invalid_configuration)
+    let task = format_orchestrator_launch_task(task, inputs).ok_or_else(invalid_configuration)?;
+    let context = match object.get(super::orchestrator_toolkit::CONTEXT_KEY) {
+        None | Some(Value::Null) => return Ok(task),
+        Some(Value::String(context)) => context.trim(),
+        Some(_) => return Err(invalid_configuration()),
+    };
+    if object.get("kind").and_then(Value::as_str) != Some(super::orchestrator_toolkit::TOOLKIT_KIND)
+        || context.len() > super::orchestrator_toolkit::MAX_CONTEXT_BYTES
+        || context.contains('\0')
+    {
+        return Err(invalid_configuration());
+    }
+    if context.is_empty() {
+        return Ok(task);
+    }
+    let task = super::orchestrator_toolkit::with_context(&task, context);
+    (task.len() <= MAX_APPLICATION_TASK_BYTES)
+        .then_some(task)
+        .ok_or_else(invalid_configuration)
 }
 
 /// The saved transcript of a resumed call (ADR-0058 E1.16): neutralised when
@@ -4337,6 +4394,12 @@ pub(crate) struct ApplicationToolDependencies<'a> {
 }
 
 impl<'a> ApplicationToolDependencies<'a> {
+    /// The shared record of this build: what was left out of it is read there
+    /// after the build.
+    pub(super) fn materialization(&self) -> ApplicationMaterializationPath {
+        self.materialization.clone()
+    }
+
     #[must_use]
     pub(crate) fn new(
         model_facade: Arc<ModelFacade>,

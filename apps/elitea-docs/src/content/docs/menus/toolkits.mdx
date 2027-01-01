@@ -26,7 +26,7 @@ A type the agent worker cannot build is served with its tile greyed out and a re
 Advanced users can switch a toolkit's configuration to **Raw JSON** editing from the form/JSON toggle. Raw JSON shows the toolkit's name, description and settings. On a saved toolkit's page, **Discard** puts back the saved toolkit in both the form and Raw JSON.
 </Note>
 
-Under the form, the **Auto-discovery** switch decides whether the [Orchestrator](/menus/chat#modules) in a chat can find this toolkit. It is on for a new toolkit and saves at once, without **Save**. A toolkit that is off still works when it is attached by hand. It travels with an export, an import and a copy of the toolkit.
+Under the form, the **Auto-discovery** switch decides whether the [Orchestrator](/menus/chat#modules) in a chat can find this toolkit, and start it for a task, when an administrator allows toolkits for [Auto-discovery](/console/features-and-configuration#agent-rules). A started toolkit uses your own credential when the toolkit asks for a private one. The switch is on for a new toolkit and saves at once, without **Save**. A toolkit that is off still works when it is attached by hand. It travels with an export, an import and a copy of the toolkit.
 
 For an **MCP toolkit** the switch is off until somebody who can edit the toolkit switches it on, because the names and texts of its tools come from a server. That "on" does not travel: an imported or copied MCP toolkit starts with the switch off again.
 

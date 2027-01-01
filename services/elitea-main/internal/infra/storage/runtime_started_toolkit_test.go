@@ -13,6 +13,8 @@ import (
 	"google.golang.org/grpc/codes"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
+	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/toolkitlaunch"
 )
 
@@ -100,4 +102,50 @@ func TestAStartedToolkitIsServedAsAnAgentWithOneToolkit(t *testing.T) {
 	}))
 	require.Equal(t, codes.NotFound, response.Code)
 	require.Equal(t, 1, saved)
+}
+
+type toolkitSettingsFunc func(configurationapp.CurrentToolkitSettingsRequest) (map[string]any, error)
+
+func (f toolkitSettingsFunc) Resolve(_ context.Context, request configurationapp.CurrentToolkitSettingsRequest) (map[string]any, error) {
+	return f(request)
+}
+
+// The credential of a started toolkit is looked for as the person of the run,
+// whoever made the toolkit. When that person has none, the worker gets the
+// toolkit with the reason, and no setting.
+func TestAStartedToolkitUsesTheCredentialOfThePersonWhoRunsIt(t *testing.T) {
+	t.Parallel()
+	person := objectids.UserIDFromTestNumber(11)
+	definition := toolkitlaunch.Definition{
+		ToolkitID: objectids.ToolkitIDFromTestNumber(7), Type: "github", Name: "toolkit", Tools: []string{"get_issue"}, SettingsSHA256: "sha256:aa",
+	}
+	runnable, err := definition.Runnable(map[string]any{"github_configuration": map[string]any{"elitea_title": "mine", "private": true}}, nil)
+	require.NoError(t, err)
+	var asked []objectids.UserID
+	freezer, err := agentexecutionapp.NewCurrentApplicationToolSnapshotService(
+		toolkitSettingsFunc(func(request configurationapp.CurrentToolkitSettingsRequest) (map[string]any, error) {
+			asked = append(asked, request.UserID)
+			return nil, &configurationapp.CurrentToolkitSettingsValidationError{Violations: []configurationapp.CurrentToolkitSettingsViolation{
+				{Field: "github_configuration", Code: configurationapp.CurrentToolkitConfigurationNotFoundCode},
+			}}
+		}),
+		nestedVersionToolkitNameStub{result: "toolkit"}, &nestedVersionModelCatalogStub{},
+		nestedVersionGuardrailStub{}, nestedVersionProjectContextStub{}, objectids.ProjectIDFromTestNumber(1),
+	)
+	require.NoError(t, err)
+	frozen, err := freezer.FreezeCurrentApplicationVersion(t.Context(), agentexecutionapp.CurrentApplicationVersionFreezeRequest{
+		ProjectID: objectids.ProjectIDFromTestNumber(90106), ActorUserID: person, VersionDetails: runnable, Delegated: true, ModelOfCaller: true,
+	})
+	require.NoError(t, err)
+	require.Equal(t, []objectids.UserID{person}, asked)
+	var version struct {
+		Tools []struct {
+			Settings map[string]any `json:"settings"`
+			Reason   string         `json:"unavailable_reason"`
+		} `json:"tools"`
+	}
+	require.NoError(t, json.Unmarshal(frozen, &version))
+	require.Len(t, version.Tools, 1)
+	require.Equal(t, "toolkit.credential_unavailable", version.Tools[0].Reason)
+	require.NotContains(t, version.Tools[0].Settings, "github_configuration")
 }

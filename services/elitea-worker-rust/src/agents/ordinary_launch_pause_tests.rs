@@ -26,10 +26,10 @@ use super::{
     CapturedModelRequest, ContextAnswer, ContextCall, ContextRoutes, ModelFacade,
     NativeAgentAssembler, NativeAgentCompletionSelector, OrdinaryNativeAgentAssembler, Routes,
     RuntimeContextClient, RuntimeContextConfig, TOKEN, TestModelGatewayOutcome,
-    mcp_tool_call_response, model_response_for, nested_agent_version, ordinary_request,
-    platform_client, remote_mcp_tool, saved_agent_call_response_with_arguments,
-    sensitive_mcp_policy, stored_application_reference, test_model_gateway_config,
-    test_runtime_context_authority, text_response,
+    mcp_authorization_required_fixture, mcp_tool_call_response, model_response_for,
+    nested_agent_version, ordinary_request, platform_client, remote_mcp_tool,
+    saved_agent_call_response_with_arguments, sensitive_mcp_policy, stored_application_reference,
+    test_model_gateway_config, test_runtime_context_authority, text_response,
 };
 use crate::protocol::node_event::encode_current_node_event_json;
 use crate::toolkits::{McpConnector, McpMaterializationError, RemoteMcpConfig};
@@ -180,29 +180,43 @@ fn admission(kind: &str, version: &serde_json::Value) -> pb::AdmitDelegatedLaunc
     }
 }
 
-/// The agent's toolkit: one tool that counts how often it really ran.
+/// The agent's toolkit: one tool that counts how often it really ran, and one
+/// that the toolkit does not select.
 struct ReleaseConnector {
     lookups: Arc<AtomicUsize>,
     read_only: bool,
+    /// The server answers a person who signed in only.
+    sign_in: bool,
 }
 
 #[async_trait]
 impl McpConnector for ReleaseConnector {
     async fn connect(
         &self,
-        _config: &RemoteMcpConfig,
+        config: &RemoteMcpConfig,
     ) -> Result<Arc<dyn Toolset>, McpMaterializationError> {
-        Ok(Arc::new(BasicToolset::new(
-            "release_fixture",
-            vec![Arc::new(ReleaseTool {
+        if self.sign_in && config.access_token_for_test() != Some("runtime-secret") {
+            return Err(mcp_authorization_required_fixture(
+                config,
+                "Bearer resource_metadata=\"https://mcp.example.invalid/.well-known/oauth-protected-resource\"",
+            ));
+        }
+        let tool = |name| {
+            Arc::new(ReleaseTool {
+                name,
                 lookups: Arc::clone(&self.lookups),
                 read_only: self.read_only,
-            }) as Arc<dyn Tool>],
+            }) as Arc<dyn Tool>
+        };
+        Ok(Arc::new(BasicToolset::new(
+            "release_fixture",
+            vec![tool("lookup_release"), tool("delete_release")],
         )))
     }
 }
 
 struct ReleaseTool {
+    name: &'static str,
     lookups: Arc<AtomicUsize>,
     /// What the server's tool says of itself; it is no declared category.
     read_only: bool,
@@ -211,7 +225,7 @@ struct ReleaseTool {
 #[async_trait]
 impl Tool for ReleaseTool {
     fn name(&self) -> &'static str {
-        "lookup_release"
+        self.name
     }
 
     fn description(&self) -> &'static str {
@@ -337,6 +351,7 @@ struct Harness {
     /// The approval policy of the command (the run's tier).
     approval: Arc<elitea_agent_runtime::approval_policy::ApprovalPolicy>,
     read_only: bool,
+    sign_in: bool,
 }
 
 impl Harness {
@@ -380,6 +395,7 @@ impl Harness {
             policy: sensitive_mcp_policy(),
             approval: elitea_agent_runtime::approval_policy::ApprovalPolicy::none(),
             read_only: false,
+            sign_in: false,
         }
     }
 
@@ -393,6 +409,7 @@ impl Harness {
         .with_mcp_connector(Arc::new(ReleaseConnector {
             lookups: Arc::clone(&self.lookups),
             read_only: self.read_only,
+            sign_in: self.sign_in,
         }))
         .with_sessions(Arc::clone(&self.sessions))
     }
@@ -707,3 +724,5 @@ async fn a_launched_agent_may_start_a_sub_agent_within_the_depth_policy() {
 
 #[path = "ordinary_discovery_floor_tests.rs"]
 mod discovery_floor_tests;
+#[path = "ordinary_toolkit_launch_tests.rs"]
+mod toolkit_launch_tests;
