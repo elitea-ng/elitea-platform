@@ -43,7 +43,7 @@ func TestNormalizeCeilingPerType(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(got, []string{"Chat.Read", "ChannelMessage.Send"}) {
 		t.Errorf("teams = %v, %v", got, err)
 	}
-	if _, err := NormalizeCeiling(TypeOutlook, []string{"Files.Read"}); err == nil {
+	if _, err := NormalizeCeiling(TypeOutlook, []string{"Sites.Read.All"}); err == nil {
 		t.Error("a permission outside the Outlook list was accepted")
 	}
 	got, err = NormalizeCeiling(TypeMSGraph, []string{"https://graph.microsoft.com/Files.Read", "files.read", "Sites.Read.All"})

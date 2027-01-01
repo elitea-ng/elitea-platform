@@ -145,13 +145,17 @@ func For(configType string) (Descriptor, bool) {
 	return Descriptor{}, false
 }
 
-// CalendarToolkit is the Calendar toolkit type. It uses the Outlook credential.
-const CalendarToolkit = "outlook_calendar"
+// CalendarToolkit and OneDriveToolkit are toolkit types that use the Outlook
+// credential.
+const (
+	CalendarToolkit = "outlook_calendar"
+	OneDriveToolkit = "onedrive"
+)
 
 // ForToolkit returns the descriptor of the credential a toolkit type uses. A
-// Microsoft toolkit has the name of its credential type, except the calendar.
+// Microsoft toolkit has the name of its credential type, except these two.
 func ForToolkit(toolkitType string) (Descriptor, bool) {
-	if toolkitType == CalendarToolkit {
+	if toolkitType == CalendarToolkit || toolkitType == OneDriveToolkit {
 		return For(Outlook)
 	}
 	return For(toolkitType)

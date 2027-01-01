@@ -25,7 +25,7 @@ use crate::toolkits::families::microsoft_drive::transfer::{
 };
 
 /// The most bytes of a file the readers fetch (the SDK's sharing-link cap).
-pub(in crate::toolkits) const MAX_READ_BYTES: usize = 20 * 1_024 * 1_024;
+pub(in crate::toolkits) use crate::toolkits::families::microsoft_drive::text::MAX_READ_BYTES;
 const MAX_PATH_BYTES: usize = 8 * 1_024;
 const MAX_SHARING_URL_BYTES: usize = 8 * 1_024;
 /// How many libraries are probed at once for a path that names none.

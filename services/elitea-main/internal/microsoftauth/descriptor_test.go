@@ -189,8 +189,8 @@ func TestScopesPerType(t *testing.T) {
 	dataverse, _ := For(Dataverse)
 	sharepoint, _ := For(SharePoint)
 
-	got, dropped, err := outlook.Scopes(map[string]any{FieldScopes: []any{"mail.send", "Files.Read"}})
-	if err != nil || !reflect.DeepEqual(got, []string{"Mail.Send"}) || !reflect.DeepEqual(dropped, []string{"Files.Read"}) {
+	got, dropped, err := outlook.Scopes(map[string]any{FieldScopes: []any{"mail.send", "Sites.Read.All"}})
+	if err != nil || !reflect.DeepEqual(got, []string{"Mail.Send"}) || !reflect.DeepEqual(dropped, []string{"Sites.Read.All"}) {
 		t.Errorf("outlook = %v %v %v", got, dropped, err)
 	}
 	if got, _, _ := outlook.Scopes(map[string]any{}); !reflect.DeepEqual(got, []string{"Mail.Read"}) {
@@ -279,6 +279,8 @@ func TestCheckReadsPerType(t *testing.T) {
 		{Outlook, map[string]any{FieldScopes: []any{"Mail.Read", "Calendars.Read"}}, "https://graph.microsoft.com/v1.0/me/mailFolders?$top=1"},
 		{Outlook, map[string]any{FieldScopes: []any{"Calendars.Read"}}, "https://graph.microsoft.com/v1.0/me/calendars?$top=1"},
 		{Outlook, map[string]any{FieldScopes: []any{"Calendars.Read.Shared"}, FieldMailbox: "shared@contoso.com"}, "https://graph.microsoft.com/v1.0/users/shared@contoso.com/calendars?$top=1"},
+		{Outlook, map[string]any{FieldScopes: []any{"Calendars.Read", "Files.Read"}}, "https://graph.microsoft.com/v1.0/me/calendars?$top=1"},
+		{Outlook, map[string]any{FieldScopes: []any{"Files.ReadWrite"}, FieldMailbox: "shared@contoso.com"}, "https://graph.microsoft.com/v1.0/me/drive?$select=id"},
 		{Teams, nil, "https://graph.microsoft.com/v1.0/me/joinedTeams?$top=1"},
 		{MSGraph, nil, "https://graph.microsoft.com/v1.0/me?$select=id,displayName"},
 		{Dataverse, map[string]any{FieldURL: "https://o.crm4.dynamics.com"}, "https://o.crm4.dynamics.com/api/data/v9.2/WhoAmI"},
@@ -315,6 +317,10 @@ func TestForbiddenNamesTheMissingPermission(t *testing.T) {
 	if got := outlook.ForbiddenMessage(calendar); !strings.Contains(got, "permission Calendars.Read.") {
 		t.Errorf("a calendar credential: %q", got)
 	}
+	files := map[string]any{FieldScopes: []any{"Files.Read.All"}, FieldMailbox: "s@c.d"}
+	if got := outlook.ForbiddenMessage(files); !strings.Contains(got, "permission Files.Read.") {
+		t.Errorf("a file credential: %q", got)
+	}
 	if got := outlook.NotFoundMessage(map[string]any{FieldMailbox: "s@c.d"}); !strings.Contains(got, "distribution list") {
 		t.Errorf("404: %q", got)
 	}
@@ -323,16 +329,18 @@ func TestForbiddenNamesTheMissingPermission(t *testing.T) {
 	}
 }
 
-// The Calendar toolkit has no credential type of its own.
-func TestTheCalendarToolkitUsesTheOutlookCredential(t *testing.T) {
-	if d, known := ForToolkit(CalendarToolkit); !known || d.Type() != Outlook {
-		t.Errorf("calendar = %v, %v", d.Type(), known)
+// The Calendar and OneDrive toolkits have no credential type of their own.
+func TestTheCalendarAndOneDriveToolkitsUseTheOutlookCredential(t *testing.T) {
+	for _, toolkit := range []string{CalendarToolkit, OneDriveToolkit} {
+		if d, known := ForToolkit(toolkit); !known || d.Type() != Outlook {
+			t.Errorf("%s = %v, %v", toolkit, d.Type(), known)
+		}
+		if _, known := For(toolkit); known {
+			t.Errorf("%s is no credential type", toolkit)
+		}
 	}
 	if d, known := ForToolkit(Teams); !known || d.Type() != Teams {
 		t.Errorf("teams = %v, %v", d.Type(), known)
-	}
-	if _, known := For(CalendarToolkit); known {
-		t.Error("the calendar toolkit is no credential type")
 	}
 }
 

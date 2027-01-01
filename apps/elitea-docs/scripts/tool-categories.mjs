@@ -46,6 +46,7 @@ export const PAGE_TOOLKIT = {
   'calendar_toolkit.mdx': 'outlook_calendar',
   'cloud_browser_toolkit.mdx': 'browser',
   'custom_toolkit.mdx': null,
+  'onedrive_toolkit.mdx': 'onedrive',
   'openapi_toolkit.mdx': null,
   'powerpoint_toolkit.mdx': 'pptx',
   'web_search_toolkit.mdx': null,

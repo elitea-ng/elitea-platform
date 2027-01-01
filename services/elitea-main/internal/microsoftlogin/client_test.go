@@ -117,7 +117,7 @@ func TestTheOutlookAndTeamsListsHaveOneSource(t *testing.T) {
 	// The Default app registry's offered lists and defaults are the credential's own.
 	require.Equal(t, []string{"Mail.Read"}, microsoftapps.Defaults("outlook"))
 	require.Equal(t, []string{"User.Read"}, microsoftapps.Defaults("ms_graph"))
-	require.Len(t, microsoftapps.Offered("outlook"), 10)
+	require.Len(t, microsoftapps.Offered("outlook"), 13)
 	require.Len(t, microsoftapps.Offered("teams"), 8)
 }
 

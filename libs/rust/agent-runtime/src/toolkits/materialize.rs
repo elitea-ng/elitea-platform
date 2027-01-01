@@ -52,6 +52,7 @@ use super::families::microsoft_delegated::config::{DelegatedConfigError, Delegat
 use super::families::microsoft_delegated::toolset::{
     DelegatedToolsetError, MaterializedDelegatedToolset,
 };
+use super::families::office_host::SharedOfficeToolHost;
 use super::families::provider::{self, ProviderListingFailure};
 use super::families::qtest;
 #[cfg(feature = "toolkit-sql")]
@@ -62,9 +63,9 @@ use super::families::testrail;
 use super::families::xray_cloud;
 use super::families::{
     aha, artifact, azure, azure_search, bitbucket, browser, carrier, elastic, figma, gcp, github,
-    gitlab, gitlab_org, google_places, keycloak, kubernetes, openapi, outlook, outlook_calendar,
-    postman, rally, report_portal, salesforce, service_now, sharepoint, slack, sonar, web, yagmail,
-    zephyr, zephyr_squad,
+    gitlab, gitlab_org, google_places, keycloak, kubernetes, onedrive, openapi, outlook,
+    outlook_calendar, postman, rally, report_portal, salesforce, service_now, sharepoint, slack,
+    sonar, web, yagmail, zephyr, zephyr_squad,
 };
 #[cfg(feature = "toolkit-office")]
 use super::families::{docx, pptx, xlsx};
@@ -1081,6 +1082,7 @@ fn family_tool_catalog(tool_type: &str) -> Option<Vec<(&'static str, bool)>> {
             .iter()
             .map(|tool| (tool.as_str(), false))
             .collect(),
+        "onedrive" => onedrive::tools::tool_catalog(),
         "outlook" => outlook::tools::tool_catalog(),
         "outlook_calendar" => outlook_calendar::tools::tool_catalog(),
         "postman" => postman::tools::tool_catalog(),
@@ -1719,7 +1721,9 @@ async fn materialize_family(
         )
         .map_err(delegated_config_error)?
         .with_toolkit_id(reference.tool_id());
-        let materialized = build(name, config, policy).map_err(delegated_toolset_error)?;
+        // Lent like the SharePoint one above, for the tools on files.
+        let office = artifacts.and_then(ArtifactToolAuthority::office);
+        let materialized = build(name, config, policy, office).map_err(delegated_toolset_error)?;
         return Ok((
             Arc::new(materialized.toolset),
             materialized.delegated_authorization,
@@ -2543,6 +2547,7 @@ type BuildDelegatedToolset = fn(
     &str,
     DelegatedToolkitConfig,
     &Arc<ToolAdmissionPolicy>,
+    Option<&SharedOfficeToolHost>,
 ) -> Result<MaterializedDelegatedToolset, DelegatedToolsetError>;
 
 /// The types that act as the signed-in Microsoft person: the settings field of
@@ -2552,15 +2557,19 @@ fn materialize_delegated_family(
     toolkit_type: &str,
 ) -> Option<(&'static str, BuildDelegatedToolset)> {
     match toolkit_type {
-        "outlook" => Some((
+        "outlook" => Some(("outlook_configuration", |name, config, policy, _| {
+            outlook::tools::build_outlook_toolset(name, config, policy)
+        })),
+        "outlook_calendar" => Some(("outlook_configuration", |name, config, policy, _| {
+            outlook_calendar::tools::build_outlook_calendar_toolset(name, config, policy)
+        })),
+        "onedrive" => Some((
             "outlook_configuration",
-            outlook::tools::build_outlook_toolset,
+            onedrive::tools::build_onedrive_toolset,
         )),
-        "outlook_calendar" => Some((
-            "outlook_configuration",
-            outlook_calendar::tools::build_outlook_calendar_toolset,
-        )),
-        "teams" => Some(("teams_configuration", teams::tools::build_teams_toolset)),
+        "teams" => Some(("teams_configuration", |name, config, policy, _| {
+            teams::tools::build_teams_toolset(name, config, policy)
+        })),
         _ => None,
     }
 }
@@ -3020,6 +3029,10 @@ mod materialize_matrix_tests {
             (
                 "outlook_calendar",
                 json!({"outlook_configuration": {"client_id": "client-id", "oauth_discovery_endpoint": "https://login.example.test/tenant/v2.0", "configuration_uuid": "00000000-0000-4000-8000-000000000124", "scopes": ["Calendars.Read"]}, "access": "read_write"}),
+            ),
+            (
+                "onedrive",
+                json!({"outlook_configuration": {"client_id": "client-id", "oauth_discovery_endpoint": "https://login.example.test/tenant/v2.0", "configuration_uuid": "00000000-0000-4000-8000-000000000124", "scopes": ["Files.Read"]}, "access": "read_write"}),
             ),
             (
                 // No delegated token: every tool asks for the sign-in.

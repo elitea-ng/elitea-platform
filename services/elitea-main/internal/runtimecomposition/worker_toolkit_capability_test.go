@@ -19,8 +19,8 @@ func TestPinnedWorkerToolkitCapabilityLoads(t *testing.T) {
 	if err != nil {
 		t.Fatalf("load rust capability: %v", err)
 	}
-	if rust.Implementation() != "rust" || len(rust.SupportedNames()) != 61 {
-		t.Errorf("rust implementation=%q supported=%d, want rust and 61",
+	if rust.Implementation() != "rust" || len(rust.SupportedNames()) != 62 {
+		t.Errorf("rust implementation=%q supported=%d, want rust and 62",
 			rust.Implementation(), len(rust.SupportedNames()))
 	}
 	// The Python worker was removed: its name, like any other, is refused.

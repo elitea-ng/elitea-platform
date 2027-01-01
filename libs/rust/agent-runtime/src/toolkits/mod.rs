@@ -176,6 +176,8 @@ mod microsoft_mock;
 #[cfg(all(test, feature = "toolkit-office"))]
 mod office_test_support;
 #[cfg(test)]
+mod onedrive_tests;
+#[cfg(test)]
 mod openapi_bounds_tests;
 #[cfg(test)]
 mod openapi_tests;

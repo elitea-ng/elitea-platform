@@ -131,6 +131,7 @@ var rustNativeToolTypes = []string{
 	"k8s",
 	"keycloak",
 	"memory",
+	"onedrive",
 	"openapi",
 	"outlook",
 	"outlook_calendar",

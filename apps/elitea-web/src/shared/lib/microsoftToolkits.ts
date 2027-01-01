@@ -5,6 +5,7 @@
  * SharePoint keeps its own flow.
  */
 const MICROSOFT_LOGIN_TOOLKITS: ReadonlySet<string> = new Set([
+  'onedrive',
   'outlook',
   'outlook_calendar',
   'teams',

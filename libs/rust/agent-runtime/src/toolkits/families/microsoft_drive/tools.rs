@@ -10,6 +10,24 @@ use crate::toolkits::families::office_host::{OfficeFailure, SharedOfficeToolHost
 
 const MAX_RESULTS: usize = 50;
 
+/// How the arguments explain a path of the toolkit's drives.
+pub(in crate::toolkits) struct PathWords {
+    pub(in crate::toolkits) item: &'static str,
+    pub(in crate::toolkits) search_folder: &'static str,
+    pub(in crate::toolkits) new_folder: &'static str,
+    pub(in crate::toolkits) move_folder: &'static str,
+    pub(in crate::toolkits) copy_folder: &'static str,
+}
+
+/// The paths of a site: a document library first.
+pub(in crate::toolkits) const SITE_PATHS: PathWords = PathWords {
+    item: "Path of the file or folder, as search_files and get_file_info return it: the document library first, then the folders, e.g. 'Shared Documents/Reports/plan.docx'.",
+    search_folder: "Library or folder to search in, e.g. 'Shared Documents/Reports'. Leave it out to search everywhere this toolkit works.",
+    new_folder: "Path of the new folder, e.g. 'Shared Documents/Reports/2026'.",
+    move_folder: "Path of the existing folder to move it to, in the same library. Leave it out to rename only.",
+    copy_folder: "Path of the existing folder to copy it to.",
+};
+
 /// A file tool that every drive toolkit has.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::toolkits) enum FileTool {
@@ -23,6 +41,16 @@ pub(in crate::toolkits) enum FileTool {
 }
 
 impl FileTool {
+    pub(in crate::toolkits) const ALL: [Self; 7] = [
+        Self::Search,
+        Self::Info,
+        Self::Save,
+        Self::CreateFolder,
+        Self::Move,
+        Self::Copy,
+        Self::Delete,
+    ];
+
     pub(in crate::toolkits) const fn name(self) -> &'static str {
         match self {
             Self::Search => "search_files",
@@ -69,7 +97,7 @@ impl FileTool {
     pub(in crate::toolkits) const fn description(self) -> &'static str {
         match self {
             Self::Search => {
-                "Find files and folders by words in their name or content. folder limits the search to one library or folder. Returns for each its path, kind, size, dates, who changed it and link; more is true when there are more hits than limit. A new file can take some minutes to be found."
+                "Find files and folders by words in their name or content. folder limits the search to one folder. Returns for each its path, kind, size, dates, who changed it and link; more is true when there are more hits than limit. A new file can take some minutes to be found."
             }
             Self::Info => {
                 "Get the facts of one file or folder: path, kind, size, media type, dates, who created and changed it, link, and for a folder the number of its direct children. The returned path is the one the tools that change something take."
@@ -92,51 +120,47 @@ impl FileTool {
         }
     }
 
-    pub(in crate::toolkits) fn schema(self) -> Value {
-        const PATH: &str = "Path of the file or folder, as search_files and get_file_info return it: the document library first, then the folders, e.g. 'Shared Documents/Reports/plan.docx'.";
+    pub(in crate::toolkits) fn schema(self, words: &PathWords) -> Value {
         let text = |description: &str| json!({"type": "string", "minLength": 1, "maxLength": 8192, "description": description});
         let optional = |description: &str| json!({"anyOf": [{"type": "string", "minLength": 1, "maxLength": 8192}, {"type": "null"}], "default": null, "description": description});
         let (properties, required) = match self {
             Self::Search => (
                 json!({
                     "query": text("Words to look for in names and content."),
-                    "folder": optional("Library or folder to search in, e.g. 'Shared Documents/Reports'. Leave it out to search everywhere this toolkit works."),
+                    "folder": optional(words.search_folder),
                     "limit": {"type": "integer", "minimum": 1, "maximum": MAX_RESULTS, "default": 20, "description": "The most results to return."}
                 }),
                 json!(["query"]),
             ),
-            Self::Info => (json!({"path": text(PATH)}), json!(["path"])),
+            Self::Info => (json!({"path": text(words.item)}), json!(["path"])),
             Self::Save => (
                 json!({
-                    "path": text(PATH),
+                    "path": text(words.item),
                     "bucket": text("Bucket of the project's files to save to. It must exist."),
                     "filename": optional("Name to save the file under. Leave it out to keep its name.")
                 }),
                 json!(["path", "bucket"]),
             ),
-            Self::CreateFolder => (
-                json!({"path": text("Path of the new folder, e.g. 'Shared Documents/Reports/2026'.")}),
-                json!(["path"]),
-            ),
+            Self::CreateFolder => (json!({"path": text(words.new_folder)}), json!(["path"])),
             Self::Move => (
                 json!({
-                    "path": text(PATH),
-                    "destination_folder": optional("Path of the existing folder to move it to, in the same library. Leave it out to rename only."),
+                    "path": text(words.item),
+                    "destination_folder": optional(words.move_folder),
                     "new_name": optional("New name, with its extension. Leave it out to keep the name.")
                 }),
                 json!(["path"]),
             ),
             Self::Copy => (
                 json!({
-                    "path": text(PATH),
-                    "destination_folder": text("Path of the existing folder to copy it to."),
+                    "path": text(words.item),
+                    "destination_folder": text(words.copy_folder),
                     "new_name": optional("Name of the copy, with its extension. Leave it out to keep the name.")
                 }),
                 json!(["path", "destination_folder"]),
             ),
             Self::Delete => (
                 json!({
-                    "path": text(PATH),
+                    "path": text(words.item),
                     "is_folder": {"type": "boolean", "description": "True when path is a folder: all that is in it is deleted too."},
                     "direct_children": {"type": "integer", "minimum": 0, "description": "How many files and folders are directly in the folder, as get_file_info says. 0 for a file."}
                 }),
@@ -155,9 +179,8 @@ impl FileTool {
         self,
         space: &dyn DriveSpace,
         host: Option<&SharedOfficeToolHost>,
-        given: &Value,
+        arguments: &Arguments,
     ) -> Result<Value, Failure> {
-        let arguments = Arguments::read(&self.schema(), given).map_err(refusal)?;
         if self == Self::Search {
             let query = arguments.required("query").map_err(refusal)?;
             let limit = arguments.count("limit");
@@ -190,7 +213,7 @@ impl FileTool {
     }
 }
 
-fn no_project_files() -> Failure {
+pub(in crate::toolkits::families) fn no_project_files() -> Failure {
     let error = AttachmentError::Host(Step::Write, OfficeFailure::AccessRefused);
     Failure::Tool(error.into_adk())
 }

@@ -10,7 +10,9 @@ use crate::toolkits::delegated_auth::{
     DelegatedAuthorizationCatalog, DelegatedAuthorizationRequirement, delegated_authorization_error,
 };
 use crate::toolkits::families::integer_like::integer_like;
-use crate::toolkits::families::microsoft_drive::tools::FileTool;
+use crate::toolkits::families::microsoft_delegated::arguments::Arguments;
+use crate::toolkits::families::microsoft_drive::files::refusal;
+use crate::toolkits::families::microsoft_drive::tools::{FileTool, SITE_PATHS};
 use crate::toolkits::families::microsoft_graph_common::missing_permission_hint;
 use crate::toolkits::families::office_host::{
     MAX_OFFICE_OBJECT_BYTES, OfficeFailure, OfficeHostError, SharedOfficeToolHost,
@@ -860,9 +862,13 @@ impl Tool for SharePointTool {
                 }
                 SharePointToolKind::Files(tool) => {
                     let given = Value::Object(arguments.clone());
-                    let outcome = tool
-                        .run(self.client.files(), self.host.as_ref(), &given)
-                        .await;
+                    let outcome = match Arguments::read(&tool.schema(&SITE_PATHS), &given) {
+                        Ok(given) => {
+                            tool.run(self.client.files(), self.host.as_ref(), &given)
+                                .await
+                        }
+                        Err(sentence) => Err(refusal(sentence)),
+                    };
                     self.finish(tool.action(), outcome)
                 }
             }
@@ -1166,7 +1172,7 @@ fn with_notice(result: Value, unapplied: &[&'static str]) -> Value {
 )]
 fn schema_for(kind: SharePointToolKind) -> Value {
     let (properties, required) = match kind {
-        SharePointToolKind::Files(tool) => return tool.schema(),
+        SharePointToolKind::Files(tool) => return tool.schema(&SITE_PATHS),
         SharePointToolKind::ReadList => (
             json!({
                 "list_title":{"type":"string","minLength":1,"maxLength":8192,"description":"Name of the SharePoint list to read."},
@@ -1755,7 +1761,7 @@ pub(in crate::toolkits) fn added_tool_schemas() -> Vec<(&'static str, Value)> {
     SharePointToolKind::ALL
         .iter()
         .filter_map(|kind| match kind {
-            SharePointToolKind::Files(tool) => Some((tool.name(), tool.schema())),
+            SharePointToolKind::Files(tool) => Some((tool.name(), tool.schema(&SITE_PATHS))),
             _ => None,
         })
         .collect()

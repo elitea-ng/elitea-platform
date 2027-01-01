@@ -87,9 +87,10 @@ fn taken(at: &Located) -> Failure {
 pub(super) async fn create_folder(space: &dyn DriveSpace, path: &str) -> Result<Value, Failure> {
     let at = locate(space, path, Spelling::Readable).await?;
     let Some((parent, name)) = at.split() else {
-        return Err(refusal(
-            "the path names a document library; add the name of the new folder",
-        ));
+        return Err(refusal(format!(
+            "the path names {}; add the name of the new folder",
+            at.top()
+        )));
     };
     checked_name("the last part of path", name)?;
     let folder = existing_folder(space, &parent).await?;
@@ -116,13 +117,14 @@ pub(super) async fn create_folder(space: &dyn DriveSpace, path: &str) -> Result<
 async fn source(space: &dyn DriveSpace, path: &str) -> Result<(Located, Item), Failure> {
     let at = locate(space, path, Spelling::Readable).await?;
     if at.relative.is_empty() {
-        return Err(refusal(
-            "the path names a whole document library, which cannot be moved, copied or deleted",
-        ));
+        return Err(refusal(format!(
+            "the path names {}, which cannot be moved, copied or deleted",
+            at.top()
+        )));
     }
     let item = existing(space, &at).await?;
     if item.is_root {
-        return Err(refusal("a whole document library cannot be changed"));
+        return Err(refusal(format!("{} cannot be changed", at.top())));
     }
     if item.kind == Kind::Other {
         return Err(refusal(format!(
@@ -335,4 +337,39 @@ pub(super) async fn delete_file(
         "deleted": true,
         "note": "Microsoft moved it to the recycle bin. Whether and how long a person can restore it depends on the settings there.",
     }))
+}
+
+/// What a new file is made of.
+pub(in crate::toolkits::families) struct NewFile<'a> {
+    pub(in crate::toolkits::families) folder: &'a str,
+    pub(in crate::toolkits::families) name: &'a str,
+    pub(in crate::toolkits::families) bytes: Vec<u8>,
+    /// Take the place of a file of that name. Without it such a file stays.
+    pub(in crate::toolkits::families) replace: bool,
+}
+
+pub(in crate::toolkits::families) async fn upload_file(
+    space: &dyn DriveSpace,
+    file: NewFile<'_>,
+) -> Result<Value, Failure> {
+    checked_name("filename", file.name)?;
+    let folder = locate(space, file.folder, Spelling::Readable).await?;
+    existing_folder(space, &folder).await?;
+    let target = folder.child(file.name);
+    match find(space, &target).await? {
+        Some(there) if !file.replace || there.kind != Kind::File => return Err(taken(&target)),
+        _ => {}
+    }
+    let mut answer = space
+        .wire()
+        .upload(
+            &folder.place.drive_id,
+            &folder.relative,
+            file.name,
+            file.bytes,
+            file.replace,
+        )
+        .await?;
+    answer["path"] = json!(target.path());
+    Ok(answer)
 }

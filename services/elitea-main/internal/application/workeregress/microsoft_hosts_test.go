@@ -44,3 +44,11 @@ func TestMicrosoftToolkitsOpenGraphAndTheDataverseOrgOnly(t *testing.T) {
 		t.Fatalf("refusal = %v", err)
 	}
 }
+
+// Graph sends the bytes of a OneDrive file to and from the tenant's own host.
+func TestOneDriveOpensGraphAndTheTenantHosts(t *testing.T) {
+	hosts, err := HostsForToolkit("onedrive", []byte(`{"outlook_configuration":{"oauth_discovery_endpoint":"https://login.microsoftonline.com/tenant","client_id":"c"}}`))
+	if err != nil || !slices.Equal(hosts, []string{"graph.microsoft.com", "*.sharepoint.com"}) {
+		t.Fatalf("%v %v", hosts, err)
+	}
+}

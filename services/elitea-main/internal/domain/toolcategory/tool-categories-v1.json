@@ -422,6 +422,19 @@
       "get_memory": "read",
       "search_memory": "read"
     },
+    "onedrive": {
+      "copy_file": "write",
+      "create_folder": "write",
+      "delete_file": "delete",
+      "get_file_info": "read",
+      "list_files": "read",
+      "move_file": "write",
+      "read_file": "read",
+      "save_file_to_artifacts": "write",
+      "search_files": "read",
+      "search_shared_files": "read",
+      "upload_file": "write"
+    },
     "outlook": {
       "check_new_messages": "read",
       "delete_message": "delete",

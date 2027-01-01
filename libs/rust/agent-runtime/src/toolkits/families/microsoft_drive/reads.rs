@@ -3,17 +3,23 @@
 
 use adk_core::AdkError;
 use futures::{FutureExt as _, StreamExt as _};
+use reqwest::{Method, Url};
 use serde_json::{Map, Value, json};
 
 use super::files::{
-    DriveSpace, Failure, Item, Kind, Located, Look, Place, Spelling, existing, existing_folder,
-    locate, look, refusal,
+    DriveSpace, Failure, ITEM_FIELDS, Item, Kind, Located, Look, Opened, Place, SHARED_PREFIX,
+    Spelling, existing_folder, locate, look, open, refusal, shared_path,
 };
-use super::transfer::validate_file_name;
-use super::wire::{DriveError, graph_url, required_values, set_query, validate_output};
+use super::text;
+use super::transfer::{json_object, validate_file_name};
+use super::wire::{
+    DriveError, GraphCall, graph_url, invalid_response, require_success, required_values,
+    set_query, validate_output,
+};
 use crate::toolkits::families::attachment_host::{
     AttachmentError, AttachmentHost, MAX_ATTACH_BYTES, detect_media_type,
 };
+use crate::toolkits::families::office_host::SharedOfficeToolHost;
 
 /// How many libraries, or found items, are asked for at once.
 const CONCURRENCY: usize = 8;
@@ -33,6 +39,9 @@ fn facts(path: &str, item: &Item) -> Value {
         who.get("displayName").or_else(|| who.get("email")).cloned()
     };
     put("path", Some(json!(path)));
+    if path.starts_with(SHARED_PREFIX) {
+        put("name", text("name"));
+    }
     put(
         "kind",
         Some(json!(match item.kind {
@@ -59,18 +68,9 @@ fn facts(path: &str, item: &Item) -> Value {
     Value::Object(shown)
 }
 
-/// The path with the item's own spelling of its name.
-fn spelled(at: &Located, item: &Item) -> String {
-    match at.split() {
-        Some((parent, _)) if !item.name.is_empty() => parent.child(&item.name).path(),
-        _ => at.path(),
-    }
-}
-
 pub(super) async fn file_info(space: &dyn DriveSpace, path: &str) -> Result<Value, Failure> {
-    let at = locate(space, path, Spelling::Any).await?;
-    let item = existing(space, &at).await?;
-    Ok(facts(&spelled(&at, &item), &item))
+    let opened = open(space, path).await?;
+    Ok(facts(&opened.path, &opened.item))
 }
 
 /// A folder path of Graph as a person reads it. Graph documents it as
@@ -223,6 +223,16 @@ pub(super) async fn search_files(
     Ok(answer)
 }
 
+fn content_url(opened: &Opened) -> Result<Url, DriveError> {
+    graph_url(&[
+        "drives",
+        &opened.drive_id,
+        "items",
+        &opened.item.id,
+        "content",
+    ])
+}
+
 /// Copy the original bytes of a file into the project's files.
 pub(super) async fn save_file(
     space: &dyn DriveSpace,
@@ -231,12 +241,12 @@ pub(super) async fn save_file(
     bucket: &str,
     filename: Option<&str>,
 ) -> Result<Value, Failure> {
-    let at = locate(space, path, Spelling::Any).await?;
-    let item = existing(space, &at).await?;
+    let opened = open(space, path).await?;
+    let item = &opened.item;
     if item.kind != Kind::File {
         return Err(refusal(format!(
             "'{}' is not a file; only a file can be saved",
-            at.path()
+            opened.path
         )));
     }
     let size = item.facts.get("size").and_then(Value::as_u64);
@@ -246,7 +256,7 @@ pub(super) async fn save_file(
     let name = filename.unwrap_or(&item.name);
     validate_file_name(name).map_err(|_| refusal("filename is not a name that a file can have"))?;
     let cap = usize::try_from(MAX_ATTACH_BYTES).unwrap_or(usize::MAX);
-    let content = graph_url(&["drives", &at.place.drive_id, "items", &item.id, "content"])?;
+    let content = content_url(&opened)?;
     let bytes = space.wire().fetch_content(content, cap).await?;
     let media_type = detect_media_type(&bytes, name);
     let stored = host
@@ -257,6 +267,196 @@ pub(super) async fn save_file(
         "filepath": format!("/{}/{}", stored.bucket, stored.key),
         "size": stored.byte_length,
         "media_type": media_type,
-        "source": spelled(&at, &item),
+        "source": opened.path,
     }))
+}
+
+/// What is directly in a folder, by name.
+pub(in crate::toolkits::families) async fn list_folder(
+    space: &dyn DriveSpace,
+    folder: &str,
+    limit: usize,
+) -> Result<Value, Failure> {
+    let opened = open(space, folder).await?;
+    if opened.item.kind != Kind::Folder {
+        return Err(refusal(format!("'{}' is not a folder", opened.path)));
+    }
+    let mut url = graph_url(&[
+        "drives",
+        &opened.drive_id,
+        "items",
+        &opened.item.id,
+        "children",
+    ])?;
+    set_query(
+        &mut url,
+        &[
+            ("$top", limit.to_string().as_str()),
+            ("$orderby", "name"),
+            ("$select", ITEM_FIELDS),
+        ],
+    );
+    let answer = space.wire().get_json(url).await?;
+    let mut entries = Vec::new();
+    for entry in required_values(&answer)? {
+        let entry = entry.as_object().ok_or_else(invalid_response)?;
+        if let Some(shown) = listed(space, &opened, entry)? {
+            entries.push(shown);
+        }
+    }
+    let more = answer.contains_key("@odata.nextLink") || entries.len() > limit;
+    entries.truncate(limit);
+    let answer = json!({"folder": opened.path, "entries": entries, "more": more});
+    validate_output(&answer)?;
+    Ok(answer)
+}
+
+/// One entry of a folder. A shortcut shows what it leads to, which is a file
+/// or folder of another drive.
+fn listed(
+    space: &dyn DriveSpace,
+    folder: &Opened,
+    entry: &Map<String, Value>,
+) -> Result<Option<Value>, DriveError> {
+    if let Some(remote) = entry.get("remoteItem").and_then(Value::as_object) {
+        let Some(home) = home_drive(remote).filter(|_| space.opens_shared()) else {
+            return Ok(None);
+        };
+        let mut target = remote.clone();
+        // The shortcut has the name that the person sees in the folder.
+        if let Some(name) = entry.get("name") {
+            target.insert("name".to_owned(), name.clone());
+        }
+        let item = Item::of(target)?;
+        return Ok(Some(facts(&shared_path(home, &item.id), &item)));
+    }
+    let item = Item::of(entry.clone())?;
+    let path = match &folder.at {
+        Some(at) => at.child(&item.name).path(),
+        None => shared_path(&folder.drive_id, &item.id),
+    };
+    Ok(Some(facts(&path, &item)))
+}
+
+fn home_drive(item: &Map<String, Value>) -> Option<&str> {
+    item.get("parentReference")?
+        .get("driveId")?
+        .as_str()
+        .filter(|id| !id.is_empty())
+}
+
+/// The text of a file, or of some of its lines.
+pub(in crate::toolkits::families) async fn read_file(
+    space: &dyn DriveSpace,
+    host: &SharedOfficeToolHost,
+    path: &str,
+    lines: (Option<usize>, Option<usize>),
+) -> Result<Value, Failure> {
+    let opened = open(space, path).await?;
+    let name = &opened.item.name;
+    if opened.item.kind != Kind::File {
+        return Err(refusal(format!("'{}' is not a file", opened.path)));
+    }
+    if text::is_blocked_binary(name) {
+        return Err(refusal(text::UNSUPPORTED_BLOCKED));
+    }
+    // The reader and the size are checked before a byte is downloaded.
+    text::check_readable(host, name)?;
+    let size = opened.item.facts.get("size").and_then(Value::as_u64);
+    if size.is_some_and(|size| size > text::MAX_READ_BYTES as u64) {
+        return Err(refusal(
+            "the file is larger than the 20 MB this tool reads; save_file_to_artifacts takes up to 50 MB",
+        ));
+    }
+    let bytes = space
+        .wire()
+        .fetch_content(content_url(&opened)?, text::MAX_READ_BYTES)
+        .await?;
+    let full = text::extract(host, name, bytes).await?;
+    Ok(text::bound_text(&full, &opened.path, lines.0, lines.1)?)
+}
+
+/// The words of a query as Microsoft Search takes them: each one quoted, so
+/// none is read as an operator or a property.
+fn search_words(query: &str) -> String {
+    let plain = |c: char| c.is_alphanumeric() || matches!(c, '-' | '_' | '.' | '\'' | '&' | '+');
+    query
+        .split(|c| !plain(c))
+        .filter(|word| word.chars().any(char::is_alphanumeric))
+        .map(|word| format!("\"{word}\""))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Find files that the person may open and that are not in the toolkit's own
+/// drives: what other people and sites share. Microsoft retired the list
+/// "shared with me" and names no other one, so this is a search.
+pub(in crate::toolkits::families) async fn search_shared_files(
+    space: &dyn DriveSpace,
+    query: &str,
+    limit: usize,
+) -> Result<Value, Failure> {
+    let words = search_words(query);
+    if words.is_empty() {
+        return Err(refusal("query must have at least one word"));
+    }
+    let own = space.places().await?;
+    let body = json!({"requests": [{
+        "entityTypes": ["driveItem"],
+        "query": {"queryString": format!("({words}) AND isDocument=true")},
+        "from": 0,
+        // The person's own files are found too and are left out here.
+        "size": (limit * 2).min(100),
+    }]});
+    let bytes = serde_json::to_vec(&body).map_err(|_| invalid_response())?;
+    let call = GraphCall::new(
+        Method::POST,
+        graph_url(&["search", "query"])?,
+        "application/json",
+    )
+    .body("application/json", bytes);
+    let response = space.wire().send(call).await?;
+    require_success(response.status)?;
+    let answer = json_object(&response)?;
+    let container = required_values(&answer)?
+        .first()
+        .and_then(|answer| answer.get("hitsContainers"))
+        .and_then(Value::as_array)
+        .and_then(|containers| containers.first())
+        .ok_or_else(invalid_response)?;
+    let mut more = container
+        .get("moreResultsAvailable")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let mut results = Vec::new();
+    let hits = container.get("hits").and_then(Value::as_array);
+    for hit in hits.into_iter().flatten() {
+        let Some(found) = hit.get("resource").and_then(Value::as_object) else {
+            continue;
+        };
+        let Some(home) = home_drive(found)
+            .filter(|home| own.iter().all(|place| place.drive_id != *home))
+            .map(str::to_owned)
+        else {
+            continue;
+        };
+        let mut found = found.clone();
+        // The id of a hit is the id of its item; not every hit repeats it.
+        if !found.contains_key("id") {
+            found.insert(
+                "id".to_owned(),
+                hit.get("hitId").cloned().unwrap_or_default(),
+            );
+        }
+        // Only documents were asked for, and a hit does not say so.
+        found.entry("file").or_insert_with(|| json!({}));
+        if let Ok(item) = Item::of(found) {
+            results.push(facts(&shared_path(&home, &item.id), &item));
+        }
+    }
+    more |= results.len() > limit;
+    results.truncate(limit);
+    let answer = json!({"results": results, "more": more});
+    validate_output(&answer)?;
+    Ok(answer)
 }
