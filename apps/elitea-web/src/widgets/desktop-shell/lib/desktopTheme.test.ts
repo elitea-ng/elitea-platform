@@ -38,3 +38,10 @@ describe('the desktop type ladder', () => {
     expect(desktop.typography.labelStrong.fontWeight).toBe(600);
   });
 });
+
+describe('the desktop switch', () => {
+  it('has the look of the web switch: the knob inside the track', () => {
+    expect(web.components?.MuiSwitch?.styleOverrides?.sizeSmall).toBeDefined();
+    expect(desktop.components?.MuiSwitch?.styleOverrides).toBe(web.components?.MuiSwitch?.styleOverrides);
+  });
+});
