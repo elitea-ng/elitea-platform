@@ -37,6 +37,8 @@ pub(in crate::toolkits) struct GraphAccount {
     access_token: Zeroizing<String>,
     mailbox: Option<Box<str>>,
     transport: Arc<dyn GraphTransport>,
+    /// Whether every request asks for ids that stay valid (mail only).
+    immutable_ids: bool,
 }
 
 impl GraphAccount {
@@ -55,7 +57,14 @@ impl GraphAccount {
             access_token: account.access_token,
             mailbox: account.mailbox,
             transport,
+            immutable_ids: true,
         }
+    }
+
+    /// Leave out the header that only mail and calendar items know.
+    pub(in crate::toolkits) const fn without_immutable_ids(mut self) -> Self {
+        self.immutable_ids = false;
+        self
     }
 
     pub(in crate::toolkits) fn mailbox(&self) -> Option<&str> {
@@ -67,10 +76,11 @@ impl GraphAccount {
     }
 
     fn client_over(&self, transport: Arc<dyn GraphTransport>, preferences: &[&str]) -> GraphClient {
-        let mut prefer = IMMUTABLE_IDS.to_owned();
-        for preference in preferences {
-            prefer.push_str(", ");
-            prefer.push_str(preference);
+        let ids = self.immutable_ids.then_some(IMMUTABLE_IDS);
+        let prefer: Vec<&str> = ids.into_iter().chain(preferences.iter().copied()).collect();
+        let mut default_headers = Vec::new();
+        if !prefer.is_empty() {
+            default_headers.push(("Prefer".to_owned(), prefer.join(", ")));
         }
         GraphClient::with_transport(
             Endpoint::graph(),
@@ -78,7 +88,7 @@ impl GraphAccount {
             None,
             transport,
             GraphClientOptions {
-                default_headers: vec![("Prefer".to_owned(), prefer)],
+                default_headers,
                 ..GraphClientOptions::default()
             },
         )
@@ -91,21 +101,11 @@ impl GraphAccount {
         segments: &[&str],
         query: &[(&str, &str)],
     ) -> Result<Url, Failure> {
-        let invalid = || Failure::Input("the request address is not valid".to_owned());
-        let mut url = Url::parse(GRAPH_ORIGIN).map_err(|_| invalid())?;
-        {
-            let mut path = url.path_segments_mut().map_err(|()| invalid())?;
-            path.clear().push("v1.0");
-            match self.mailbox() {
-                Some(mailbox) => path.extend(["users", mailbox]),
-                None => path.push("me"),
-            };
-            path.extend(segments);
-        }
-        if !query.is_empty() {
-            url.query_pairs_mut().extend_pairs(query);
-        }
-        Ok(url)
+        let account = match self.mailbox() {
+            Some(mailbox) => vec!["users", mailbox],
+            None => vec!["me"],
+        };
+        graph_url(&[&account, segments].concat(), query)
     }
 
     /// A refused request, with what the person can do about it. `needed` is
@@ -214,6 +214,26 @@ impl GraphAccount {
     }
 }
 
+/// The address of `segments` below the version, for what is not part of an
+/// account (`/teams/…`, `/chats/…`). Each one is one path segment, whatever it
+/// holds; an id from outside goes through [`path_id`] first.
+pub(in crate::toolkits) fn graph_url(
+    segments: &[&str],
+    query: &[(&str, &str)],
+) -> Result<Url, Failure> {
+    let invalid = || Failure::Input("the request address is not valid".to_owned());
+    let mut url = Url::parse(GRAPH_ORIGIN).map_err(|_| invalid())?;
+    url.path_segments_mut()
+        .map_err(|()| invalid())?
+        .clear()
+        .push("v1.0")
+        .extend(segments);
+    if !query.is_empty() {
+        url.query_pairs_mut().extend_pairs(query);
+    }
+    Ok(url)
+}
+
 /// The error without the general hint of its kind.
 fn without_hint(error: &GraphError) -> String {
     let text = error.to_string();
@@ -242,6 +262,24 @@ pub(in crate::toolkits) fn when_unclear(failure: Failure, sentence: &str) -> Fai
 pub(in crate::toolkits) fn item_id<'a>(name: &str, value: &'a str) -> Result<&'a str, Failure> {
     let value = value.trim();
     if is_id(value) {
+        Ok(value)
+    } else {
+        Err(Failure::Input(format!(
+            "{name} is not a Microsoft Graph id: pass the id exactly as another tool returned it"
+        )))
+    }
+}
+
+/// An id that holds more than [`item_id`] takes: a chat or channel id has
+/// `:`, `@` and `.` in it. It can never be more, or less, than one segment.
+pub(in crate::toolkits) fn path_id<'a>(name: &str, value: &'a str) -> Result<&'a str, Failure> {
+    let value = value.trim();
+    let one_segment = !matches!(value, "" | "." | "..")
+        && value.len() <= MAX_ID_BYTES
+        && !value.chars().any(|c| {
+            c.is_control() || c.is_whitespace() || matches!(c, '/' | '\\' | '?' | '#' | '%')
+        });
+    if one_segment {
         Ok(value)
     } else {
         Err(Failure::Input(format!(
@@ -330,4 +368,42 @@ pub(in crate::toolkits) fn cut(text: &str, limit: usize) -> (String, bool) {
 /// A field of a Graph item, `null` when it is absent.
 pub(in crate::toolkits) fn field(item: &Value, name: &str) -> Value {
     item.get(name).cloned().unwrap_or(Value::Null)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_id_from_outside_stays_one_segment_of_its_path() {
+        for id in ["19:a_b-c=+@thread.v2", "19:x@unq.gbl.spaces", "é"] {
+            let id = path_id("chat", id).expect("an id");
+            let url = graph_url(&["chats", id, "messages"], &[]).expect("a url");
+            assert_eq!(url.host_str(), Some("graph.microsoft.com"));
+            assert_eq!(url.path_segments().map(Iterator::count), Some(4), "{url}");
+            assert!(url.path().starts_with("/v1.0/chats/"), "{url}");
+            assert!(url.path().ends_with("/messages"), "{url}");
+        }
+        for id in [
+            "",
+            " ",
+            ".",
+            "..",
+            "19:a/../../me",
+            "19:a\\b",
+            "19:a?x=1",
+            "19:a#b",
+            "19:a%2Fb",
+            "%2e%2e",
+            "19:a\nb",
+            "19:a b",
+            &"x".repeat(MAX_ID_BYTES + 1),
+        ] {
+            assert!(path_id("chat", id).is_err(), "{id:?}");
+        }
+        // Even an id nobody checked cannot leave its place.
+        let url = graph_url(&["chats", "../../me?x#y"], &[]).expect("a url");
+        assert_eq!(url.path(), "/v1.0/chats/..%2F..%2Fme%3Fx%23y");
+        assert_eq!((url.query(), url.fragment()), (None, None));
+    }
 }

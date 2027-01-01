@@ -811,7 +811,7 @@ The categories of the built-in tools are declared in one contract, [`libs/proto/
 
 | Category | Tools |
 | --- | --- |
-| `external_send` | GitHub `comment_on_issue`; GitLab and GitLab Org `comment_on_issue`, `create_pr_change_comment`; GitLab `comment_on_pr`; Bitbucket `add_pull_request_comment`; Azure DevOps Repos `comment_on_pull_request`; Aha! `add_comment`; Jira `add_comments`, `update_comment_with_file`; Figma `post_file_comment`; Slack `send_message`; Outlook `send_mail`, `reply_to_message`; Calendar `create_event`, `update_event`, `respond_to_event`, `cancel_event`; Gmail (`yagmail`) `send_gmail_message` |
+| `external_send` | GitHub `comment_on_issue`; GitLab and GitLab Org `comment_on_issue`, `create_pr_change_comment`; GitLab `comment_on_pr`; Bitbucket `add_pull_request_comment`; Azure DevOps Repos `comment_on_pull_request`; Aha! `add_comment`; Jira `add_comments`, `update_comment_with_file`; Figma `post_file_comment`; Slack `send_message`; Outlook `send_mail`, `reply_to_message`; Calendar `create_event`, `update_event`, `respond_to_event`, `cancel_event`; Teams `send_chat_message`, `send_channel_message`; Gmail (`yagmail`) `send_gmail_message` |
 | `delete` | Every `delete_*` tool, `remove_index` and OneNote `onenote_delete_page` |
 | `code_execution` | Data Analysis `pandas_analyze_data`, `run_analysis_code`; Sandbox `pyodide_sandbox`, `stateful_pyodide_sandbox`; the Code sandbox internal tool `run_code`; SQL `execute_sql`; BigQuery `execute` |
 | `payment` | No built-in tool yet |
@@ -824,7 +824,7 @@ A tool call needs a human approval when one of these rules applies:
 
 - **Platform rule.** The administrator's sensitive action tools name the tool. This is the list under [Sensitive action authorization](/how-tos/chat-conversations/sensitive-action-authorization-guardrail). It applies at every tier.
 - **Policy rule.** The approval policy names the tool's category for the risk tier of the run's agent.
-- **Personal account rule.** The tool sends to other people or deletes in the Microsoft account of the person: Outlook `send_mail`, `reply_to_message` and `delete_message`, and every Calendar tool that changes an event. It applies at every tier.
+- **Personal account rule.** The tool sends to other people or deletes in the Microsoft account of the person: Outlook `send_mail`, `reply_to_message` and `delete_message`, every Calendar tool that changes an event, `delete_file` of SharePoint and OneDrive, and Teams `send_chat_message` and `send_channel_message`. It applies at every tier.
 - **Read untrusted, then act.** The tool's category is `delete`, `external_send` or `payment`, the rule is on for the risk tier of the run's agent, and a tool returned a result earlier in the same turn. A tool result can contain an injected instruction, so an action after a read stops at a person. The rule is on by default at the `high` and `critical` tiers. See [Untrusted content](/console/enterprise-controls/content-controls#untrusted-content).
 
 The rules only add approvals. An agent author cannot remove an approval that a rule requires. A toolkit setting cannot move a declared tool to another category.

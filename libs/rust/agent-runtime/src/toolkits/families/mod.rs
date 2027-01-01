@@ -49,6 +49,7 @@ pub(crate) mod index_tools;
 pub(crate) mod jira;
 pub(crate) mod keycloak;
 pub(crate) mod microsoft_delegated;
+pub(crate) mod microsoft_drive;
 // The Outlook family (#2258) uses its client; the Teams, ms_graph and Dataverse
 // families (#2257 to #2260) are the callers of its rules and batch;
 // `SharePoint` uses its token lookup and requirement.
@@ -65,6 +66,7 @@ pub mod memory;
 pub(crate) mod memory;
 // Public only to the worker's composition suites (`test-support`).
 pub(crate) mod integer_like;
+pub(crate) mod onedrive;
 #[cfg(any(test, feature = "test-support"))]
 pub mod openapi;
 #[cfg(not(any(test, feature = "test-support")))]
@@ -85,6 +87,7 @@ pub(crate) mod slack;
 pub(crate) mod sonar;
 #[cfg(feature = "toolkit-sql")]
 pub(crate) mod sql;
+pub(crate) mod teams;
 pub(crate) mod testio;
 pub(crate) mod testrail;
 pub(crate) mod vcs_text;
@@ -342,6 +345,21 @@ fn rust_only_types() -> serde_json::Value {
             office_common::catalogue_schema(name, schema),
         );
     }
+    // The file tools of SharePoint are this platform's own (#5064).
+    types.insert(
+        "sharepoint".to_owned(),
+        serde_json::Value::Object(
+            sharepoint::tools::added_tool_schemas()
+                .into_iter()
+                .map(|(name, schema)| {
+                    (
+                        name.to_owned(),
+                        office_common::catalogue_schema(name, schema),
+                    )
+                })
+                .collect(),
+        ),
+    );
     // The list of repositories or projects (#4594) of each family with
     // targets is this family's own tool too, but for `ado_repos`, whose
     // `list_repositories` is the SDK's post-pin tool.
@@ -548,6 +566,7 @@ fn optional_default_overrides() -> serde_json::Value {
 /// - The optional `allowed_targets` list of every family that has targets
 ///   (ADR-0044 amendment 2, #4582): the repositories or projects a toolkit may
 ///   reach. An empty list is no restriction; `toolkits::target_scope` reads it.
+/// - The Access setting of `SharePoint` (#5064).
 #[cfg(all(test, feature = "toolkit-office"))]
 fn rust_only_settings_overrides() -> serde_json::Value {
     let mut overrides = optional_default_overrides();
@@ -608,6 +627,17 @@ fn rust_only_settings_overrides() -> serde_json::Value {
                 }),
             );
     }
+    // The Access setting of an SDK type (#5064); a type of this platform has
+    // it in its own settings.
+    object.insert(
+        "sharepoint".to_owned(),
+        serde_json::json!({
+            "added_properties": {
+                "access": crate::toolkits::toolkit_access::settings_property("sharepoint")
+                    .expect("SharePoint has the Access setting"),
+            }
+        }),
+    );
     overrides
 }
 
@@ -628,6 +658,7 @@ pub(crate) fn rust_only_catalogue_document() -> serde_json::Value {
             // snapshot (the worked example of docs/contributing/adding-types.md),
             // built by `web::tavily_toolkit` (#2261).
             "tavily": web::tavily_catalogue::tavily_type_entry(),
+            "teams": teams::catalogue::teams_type_entry(),
             // The Jira analysis toolkit (#2263), authored here: its upstream
             // wrapper is not public (see `analyse_jira::catalogue`).
             "analyse_jira": analyse_jira::catalogue::analyse_jira_type_entry(),
@@ -636,6 +667,8 @@ pub(crate) fn rust_only_catalogue_document() -> serde_json::Value {
             "outlook": outlook::catalogue::outlook_type_entry(),
             // The calendar of the same person (#5058), a type of this platform.
             "outlook_calendar": outlook_calendar::catalogue::outlook_calendar_type_entry(),
+            // The files of the same person (#5065), a type of this platform.
+            "onedrive": onedrive::catalogue::onedrive_type_entry(),
         },
     })
 }

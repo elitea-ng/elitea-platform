@@ -11,8 +11,13 @@ export const READ_ONLY = 'read_only';
 export const READ_WRITE = 'read_write';
 type Access = typeof READ_ONLY | typeof READ_WRITE;
 
-/** The access a stored value gives: anything but read and write is read only, as the worker reads it. */
-export function accessOf(value: unknown): Access {
+/**
+ * The access a stored value gives, as the worker reads it. No value means what
+ * the type says (`absent`): SharePoint toolkits are older than the setting and
+ * keep read and write. Any other value but read and write is read only.
+ */
+export function accessOf(schema: ToolPropertySchema, stored: unknown): Access {
+  const value = stored ?? schema.absent;
   return value === READ_WRITE ? READ_WRITE : READ_ONLY;
 }
 
@@ -34,6 +39,6 @@ export function toolsWithinAccess(
   tools: readonly string[],
 ): readonly string[] {
   const access = schema.properties?.['access'];
-  if (access?.ui_component !== 'toolkit_access' || accessOf(settings['access']) === READ_WRITE) return tools;
+  if (access?.ui_component !== 'toolkit_access' || accessOf(access, settings['access']) === READ_WRITE) return tools;
   return withoutChangeTools(access, tools);
 }

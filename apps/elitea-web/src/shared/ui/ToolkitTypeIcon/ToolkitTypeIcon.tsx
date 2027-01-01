@@ -48,6 +48,7 @@ import { ConfluenceIcon } from '../icons/confluence-icon';
 import { DialIcon } from '../icons/dial-icon';
 import { EmbeddingsIcon } from '../icons/embeddings-icon';
 import { FigmaIcon } from '../icons/figma-icon';
+import { FileIcon } from '../icons/file-icon';
 import { FlowIcon } from '../icons/flow-icon';
 import { GithubIcon } from '../icons/github-icon';
 import { GitlabIcon } from '../icons/gitlab-icon';
@@ -72,6 +73,7 @@ import { SharepointIcon } from '../icons/sharepoint-icon';
 import { SlackIcon } from '../icons/slack-icon';
 import { SonarIcon } from '../icons/sonar-icon';
 import { SqlIcon } from '../icons/sql-icon';
+import { TeamsIcon } from '../icons/teams-icon';
 import { TestioIcon } from '../icons/testio-icon';
 import { TestrailIcon } from '../icons/testrail-icon';
 import { ToolIcon } from '../icons/tool-icon';
@@ -109,6 +111,7 @@ const TOOLKIT_TYPE_ICONS: Readonly<Record<string, SvgIconComponent>> = {
   ollama: OllamaIcon,
   open_api: CodeIcon,
   openapi: CodeIcon,
+  onedrive: FileIcon,
   outlook: MailIcon,
   outlook_calendar: CalendarIcon,
   pipeline: FlowIcon,
@@ -123,6 +126,7 @@ const TOOLKIT_TYPE_ICONS: Readonly<Record<string, SvgIconComponent>> = {
   slack: SlackIcon,
   sonar: SonarIcon,
   sql: SqlIcon,
+  teams: TeamsIcon,
   testio: TestioIcon,
   testrail: TestrailIcon,
   vertex_ai: GoogleIcon,

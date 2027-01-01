@@ -422,6 +422,19 @@
       "get_memory": "read",
       "search_memory": "read"
     },
+    "onedrive": {
+      "copy_file": "write",
+      "create_folder": "write",
+      "delete_file": "delete",
+      "get_file_info": "read",
+      "list_files": "read",
+      "move_file": "write",
+      "read_file": "read",
+      "save_file_to_artifacts": "write",
+      "search_files": "read",
+      "search_shared_files": "read",
+      "upload_file": "write"
+    },
     "outlook": {
       "check_new_messages": "read",
       "delete_message": "delete",
@@ -532,11 +545,16 @@
       "get_incidents": "read"
     },
     "sharepoint": {
+      "copy_file": "write",
+      "create_folder": "write",
       "create_list_item": "write",
+      "delete_file": "delete",
+      "get_file_info": "read",
       "get_files_list": "read",
       "get_list_columns": "read",
       "get_lists": "read",
       "list_indexes": "read",
+      "move_file": "write",
       "onenote_create_notebook": "write",
       "onenote_create_page": "write",
       "onenote_create_section": "write",
@@ -555,6 +573,8 @@
       "read_file_from_sharing_link": "read",
       "read_list": "read",
       "remove_index": "delete",
+      "save_file_to_artifacts": "write",
+      "search_files": "read",
       "search_index": "read",
       "stepback_search_index": "read",
       "stepback_summary_index": "read",
@@ -573,6 +593,15 @@
     "sql": {
       "execute_sql": "code_execution",
       "list_tables_and_columns": "read"
+    },
+    "teams": {
+      "find_chat_messages": "read",
+      "list_channels": "read",
+      "list_chats": "read",
+      "list_teams": "read",
+      "search_teams_messages": "read",
+      "send_channel_message": "external_send",
+      "send_chat_message": "external_send"
     },
     "testio": {
       "get_exploratory_test": "read",

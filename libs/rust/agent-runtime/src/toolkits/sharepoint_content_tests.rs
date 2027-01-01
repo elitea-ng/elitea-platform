@@ -30,14 +30,22 @@ use super::families::sharepoint::config::SharePointToolkitConfig;
 use super::families::sharepoint::tools::test_build_with_api;
 use super::sharepoint_tests::{SITE_URL, context, policy, settings, tokens};
 
-const SITE: &str = "graph.microsoft.com/v1.0/sites/tenant.sharepoint.com,site-id,web-id";
-const SITE_LOOKUP: &str = "graph.microsoft.com/v1.0/sites/tenant.sharepoint.com:/teams/project";
+pub(super) const SITE: &str = "graph.microsoft.com/v1.0/sites/tenant.sharepoint.com,site-id,web-id";
+pub(super) const SITE_LOOKUP: &str =
+    "graph.microsoft.com/v1.0/sites/tenant.sharepoint.com:/teams/project";
+
+/// `SharePoint` hosts that are not of the organization of [`SITE`].
+pub(super) const OTHER_TENANTS: [&str; 3] = [
+    "other.sharepoint.com",
+    "tenantx.sharepoint.com",
+    "a.tenant.sharepoint.com",
+];
 
 // ---------------------------------------------------------------- fake Graph
 
 /// What a route answers: a stored HTTP answer or a transport failure.
 #[derive(Clone)]
-enum Reply {
+pub(super) enum Reply {
     Http {
         status: u16,
         content_type: Option<&'static str>,
@@ -53,7 +61,7 @@ enum Reply {
 }
 
 impl Reply {
-    fn json(status: u16, body: &Value) -> Self {
+    pub(super) fn json(status: u16, body: &Value) -> Self {
         Self::Http {
             status,
             content_type: Some("application/json; charset=utf-8"),
@@ -62,7 +70,7 @@ impl Reply {
         }
     }
 
-    fn status(status: u16) -> Self {
+    pub(super) fn status(status: u16) -> Self {
         Self::Http {
             status,
             content_type: None,
@@ -71,7 +79,7 @@ impl Reply {
         }
     }
 
-    fn html(body: &str) -> Self {
+    pub(super) fn html(body: &str) -> Self {
         Self::Http {
             status: 200,
             content_type: Some("text/html; charset=utf-8"),
@@ -80,7 +88,7 @@ impl Reply {
         }
     }
 
-    fn bytes(body: &[u8]) -> Self {
+    pub(super) fn bytes(body: &[u8]) -> Self {
         Self::Http {
             status: 200,
             content_type: Some("application/octet-stream"),
@@ -89,7 +97,7 @@ impl Reply {
         }
     }
 
-    fn redirect(to: &str) -> Self {
+    pub(super) fn redirect(to: &str) -> Self {
         Self::Http {
             status: 302,
             content_type: None,
@@ -99,28 +107,33 @@ impl Reply {
     }
 }
 
-struct Seen {
-    method: Method,
-    key: String,
-    url: Url,
-    headers: HeaderMap,
-    body: Vec<u8>,
+pub(super) struct Seen {
+    pub(super) method: Method,
+    pub(super) key: String,
+    pub(super) url: Url,
+    pub(super) headers: HeaderMap,
+    pub(super) body: Vec<u8>,
 }
 
 #[derive(Default)]
-struct FakeGraph {
+pub(super) struct FakeGraph {
     routes: Mutex<Vec<(Method, String, VecDeque<Reply>)>>,
-    seen: Mutex<Vec<Seen>>,
+    pub(super) seen: Mutex<Vec<Seen>>,
 }
 
 impl FakeGraph {
-    fn new() -> Arc<Self> {
+    pub(super) fn new() -> Arc<Self> {
         Arc::new(Self::default())
     }
 
     /// Answers `method` `key` (`host` + encoded path) with `replies` in turn;
     /// the last one repeats.
-    fn on(self: &Arc<Self>, method: Method, key: &str, replies: Vec<Reply>) -> &Arc<Self> {
+    pub(super) fn on(
+        self: &Arc<Self>,
+        method: Method,
+        key: &str,
+        replies: Vec<Reply>,
+    ) -> &Arc<Self> {
         self.routes
             .lock()
             .expect("routes")
@@ -130,7 +143,7 @@ impl FakeGraph {
 
     /// The routes every tool that resolves the site, the libraries or the
     /// default library needs.
-    fn with_site(self: &Arc<Self>) -> &Arc<Self> {
+    pub(super) fn with_site(self: &Arc<Self>) -> &Arc<Self> {
         self.on(
             Method::GET,
             SITE_LOOKUP,
@@ -157,7 +170,7 @@ impl FakeGraph {
         )
     }
 
-    fn with_list(self: &Arc<Self>) -> &Arc<Self> {
+    pub(super) fn with_list(self: &Arc<Self>) -> &Arc<Self> {
         self.on(
             Method::GET,
             &format!("{SITE}/lists"),
@@ -168,7 +181,7 @@ impl FakeGraph {
         )
     }
 
-    fn requests(&self) -> Vec<(Method, String)> {
+    pub(super) fn requests(&self) -> Vec<(Method, String)> {
         self.seen
             .lock()
             .expect("seen")
@@ -177,7 +190,7 @@ impl FakeGraph {
             .collect()
     }
 
-    fn count(&self, method: &Method, key: &str) -> usize {
+    pub(super) fn count(&self, method: &Method, key: &str) -> usize {
         self.requests()
             .iter()
             .filter(|(m, k)| m == method && k == key)
@@ -185,7 +198,7 @@ impl FakeGraph {
     }
 
     /// The one request made with `method` to `key`.
-    fn only(&self, method: &Method, key: &str) -> Seen {
+    pub(super) fn only(&self, method: &Method, key: &str) -> Seen {
         let seen = self.seen.lock().expect("seen");
         let mut matching = seen
             .iter()
@@ -206,7 +219,7 @@ impl FakeGraph {
         }
     }
 
-    fn touched(&self, host: &str) -> bool {
+    pub(super) fn touched(&self, host: &str) -> bool {
         self.seen
             .lock()
             .expect("seen")
@@ -241,8 +254,23 @@ impl SharePointTransport for FakeGraph {
             let mut routes = self.routes.lock().expect("routes");
             let route = routes
                 .iter_mut()
-                .find(|(method, route_key, _)| method == request.method() && *route_key == key)
-                .unwrap_or_else(|| panic!("unrouted {} {key}", request.method()));
+                .find(|(method, route_key, _)| method == request.method() && *route_key == key);
+            // Nothing is where a file goes to, unless a test says so.
+            let looks_for_a_file = request
+                .url()
+                .query_pairs()
+                .any(|(name, value)| name == "$select" && value == "id,file");
+            if route.is_none() && looks_for_a_file {
+                return Ok(SharePointHttpResponse {
+                    status: StatusCode::NOT_FOUND,
+                    content_type: None,
+                    location: None,
+                    oversize: false,
+                    body_lost: None,
+                    body: Vec::new(),
+                });
+            }
+            let route = route.unwrap_or_else(|| panic!("unrouted {} {key}", request.method()));
             if route.2.len() > 1 {
                 route.2.pop_front().expect("a reply")
             } else {
@@ -276,7 +304,7 @@ impl SharePointTransport for FakeGraph {
     }
 }
 
-fn client(graph: &Arc<FakeGraph>) -> Arc<dyn SharePointApi> {
+pub(super) fn client(graph: &Arc<FakeGraph>) -> Arc<dyn SharePointApi> {
     let config = SharePointToolkitConfig::parse(
         "Project SharePoint",
         &settings(&["get_lists"]),
@@ -313,12 +341,22 @@ impl FakeHost {
         })
     }
 
-    fn with_object(self: &Arc<Self>, bucket: &str, name: &str, bytes: &[u8]) -> &Arc<Self> {
+    pub(super) fn with_object(
+        self: &Arc<Self>,
+        bucket: &str,
+        name: &str,
+        bytes: &[u8],
+    ) -> &Arc<Self> {
         self.objects
             .lock()
             .expect("objects")
             .insert((bucket.to_owned(), name.to_owned()), bytes.to_vec());
         self
+    }
+
+    pub(super) fn object(&self, bucket: &str, name: &str) -> Option<Vec<u8>> {
+        let key = (bucket.to_owned(), name.to_owned());
+        self.objects.lock().expect("objects").get(&key).cloned()
     }
 
     pub(super) fn shared(self: &Arc<Self>) -> SharedOfficeToolHost {
@@ -349,13 +387,25 @@ impl OfficeToolHost for FakeHost {
 
     async fn write_object(
         &self,
-        _: &str,
-        _: &str,
-        _: &str,
-        _: Vec<u8>,
-        _: bool,
+        bucket: &str,
+        name: &str,
+        media_type: &str,
+        bytes: Vec<u8>,
+        overwrite: bool,
     ) -> Result<OfficeObjectWritten, OfficeHostError> {
-        Err(OfficeHostError::new(OfficeFailure::Unreachable, "unused"))
+        let mut objects = self.objects.lock().expect("objects");
+        let key = (bucket.to_owned(), name.to_owned());
+        if !overwrite && objects.contains_key(&key) {
+            return Err(OfficeHostError::new(OfficeFailure::AlreadyExists, "taken"));
+        }
+        let byte_length = bytes.len() as u64;
+        objects.insert(key, bytes);
+        Ok(OfficeObjectWritten {
+            bucket: bucket.to_owned(),
+            name: name.to_owned(),
+            media_type: media_type.to_owned(),
+            byte_length,
+        })
     }
 
     async fn complete(&self, _: OfficeModelRequest) -> Result<String, OfficeHostError> {
@@ -415,7 +465,7 @@ async fn call(
     tools[0].execute(context(), arguments).await
 }
 
-async fn ok(
+pub(super) async fn ok(
     api: &Arc<dyn SharePointApi>,
     host: Option<&SharedOfficeToolHost>,
     tool: &str,
@@ -427,7 +477,7 @@ async fn ok(
 }
 
 /// A call that fails as an ERROR (an invalid argument, a rejected token).
-async fn err(
+pub(super) async fn err(
     api: &Arc<dyn SharePointApi>,
     host: Option<&SharedOfficeToolHost>,
     tool: &str,
@@ -441,7 +491,7 @@ async fn err(
 /// A call whose failure the tool words itself: an error that carries a
 /// sentence, so the model reads the cause (the runtime keeps the sentence of
 /// a family-visible error and reduces any other to its category).
-async fn refused(
+pub(super) async fn refused(
     api: &Arc<dyn SharePointApi>,
     host: Option<&SharedOfficeToolHost>,
     tool: &str,
@@ -459,13 +509,13 @@ fn assert_invalid_arguments(error: &AdkError) {
 
 // One fragment per cause the client can name.
 const INVALID: &str = "rejected the request as invalid";
-const FORBIDDEN: &str = "did not authorize the request";
+pub(super) const FORBIDDEN: &str = "did not authorize the request";
 const MISSING: &str = "was not found";
-const CONFLICT: &str = "conflicts with the current state";
+pub(super) const CONFLICT: &str = "conflicts with the current state";
 const TOO_BIG: &str = "exceeds its approved limit";
-const RATE_LIMITED: &str = "rate limited";
+pub(super) const RATE_LIMITED: &str = "rate limited";
 const UNAVAILABLE: &str = "Microsoft Graph is unavailable";
-const UNKNOWN: &str = "may or may not have been applied";
+pub(super) const UNKNOWN: &str = "may or may not have been applied";
 const BAD_ANSWER: &str = "invalid SharePoint response";
 
 /// Each cause in its own words: no two of these may share a sentence.
@@ -543,7 +593,8 @@ async fn create_list_item_names_each_cause_and_never_retries() {
         (Reply::status(409), CONFLICT),
         (Reply::status(413), TOO_BIG),
         (Reply::status(429), RATE_LIMITED),
-        (Reply::status(503), UNAVAILABLE),
+        // A busy service does not promise that it did nothing (#5063).
+        (Reply::status(503), UNKNOWN),
         (Reply::status(500), UNKNOWN),
         (Reply::status(502), UNKNOWN),
         (Reply::status(504), UNKNOWN),
@@ -733,7 +784,8 @@ async fn upload_file_puts_text_into_the_library_folder_and_replaces_by_default()
             "webUrl":"https://tenant.sharepoint.com/teams/project/Shared%20Documents/Reports/a%20b.txt",
             "path":"/drives/drive-docs/root:/Reports/a b.txt",
             "size":5,
-            "mime_type":"text/plain"
+            "mime_type":"text/plain",
+            "replaced":false
         })
     );
     let put = graph.only(&Method::PUT, UPLOAD_ITEM);
@@ -743,6 +795,32 @@ async fn upload_file_puts_text_into_the_library_folder_and_replaces_by_default()
         Some("@microsoft.graph.conflictBehavior=replace")
     );
     assert_eq!(put.headers[CONTENT_TYPE], "text/plain");
+}
+
+/// Graph answers a new file and a replaced one with the same status.
+#[tokio::test]
+async fn upload_file_says_that_it_replaced_a_file() {
+    let graph = FakeGraph::new();
+    graph
+        .with_site()
+        .on(
+            Method::GET,
+            "graph.microsoft.com/v1.0/drives/drive-docs/root:/Reports/a%20b.txt",
+            vec![Reply::json(200, &json!({"id": "01ABC", "file": {}}))],
+        )
+        .on(
+            Method::PUT,
+            UPLOAD_ITEM,
+            vec![Reply::json(201, &uploaded_item())],
+        );
+    let answer = ok(
+        &client(&graph),
+        None,
+        "upload_file",
+        json!({"folder_path":"/teams/project/Shared Documents/Reports","filedata":"hello","filename":"a b.txt"}),
+    )
+    .await;
+    assert_eq!(answer["replaced"], true);
 }
 
 #[tokio::test]
@@ -997,9 +1075,11 @@ async fn upload_file_failures_name_each_cause_and_a_lost_answer_is_unknown() {
         (Reply::status(403), FORBIDDEN),
         (Reply::status(404), MISSING),
         (Reply::status(409), CONFLICT),
-        (Reply::status(423), CONFLICT),
+        (Reply::status(412), "somebody changed the item in between"),
+        (Reply::status(423), "the item is locked"),
         (Reply::status(413), TOO_BIG),
         (Reply::status(429), RATE_LIMITED),
+        (Reply::status(503), UNKNOWN),
         (Reply::status(504), UNKNOWN),
         (Reply::Fail(SharePointClientErrorCode::Timeout), UNKNOWN),
         (
@@ -1182,6 +1262,9 @@ async fn an_upload_url_off_sharepoint_is_never_sent_the_file() {
         "https://sharepoint.com/upload",
         "https://user:pw@tenant.sharepoint.com/upload",
         "https://tenant.sharepoint.com:8443/upload",
+        "https://other.sharepoint.com/upload",
+        "https://tenantx.sharepoint.com/upload",
+        "https://a.tenant.sharepoint.com/upload",
     ] {
         let graph = FakeGraph::new();
         graph.with_site().on(
@@ -1198,7 +1281,12 @@ async fn an_upload_url_off_sharepoint_is_never_sent_the_file() {
             json!({"folder_path":"/teams/project/Shared Documents/Reports","filepath":"/bucket/big.bin"}),
         )
         .await;
-        assert!(sentence.contains(BAD_ANSWER), "{upload_url}: {sentence}");
+        let cause = if OTHER_TENANTS.iter().any(|host| upload_url.contains(host)) {
+            "another organization"
+        } else {
+            BAD_ANSWER
+        };
+        assert!(sentence.contains(cause), "{upload_url}: {sentence}");
         assert!(
             graph
                 .requests()
@@ -1674,6 +1762,9 @@ async fn a_redirect_off_sharepoint_is_not_followed_and_the_cap_is_enforced() {
         "https://tenant.sharepoint.com.evil.example/d",
         "https://tenant.sharepoint.com:8443/d",
         "https://u:p@tenant.sharepoint.com/d",
+        "https://other.sharepoint.com/d",
+        "https://tenantx.sharepoint.com/d",
+        "https://a.tenant.sharepoint.com/d",
     ] {
         let graph = FakeGraph::new();
         graph.with_site();
@@ -1691,7 +1782,15 @@ async fn a_redirect_off_sharepoint_is_not_followed_and_the_cap_is_enforced() {
             json!({"path":"/drives/drive-docs/root:/a.txt"}),
         )
         .await;
-        assert!(sentence.contains(BAD_ANSWER), "{target}: {sentence}");
+        let cause = if OTHER_TENANTS.iter().any(|host| target.contains(host)) {
+            "another organization"
+        } else {
+            BAD_ANSWER
+        };
+        assert!(sentence.contains(cause), "{target}: {sentence}");
+        for host in OTHER_TENANTS {
+            assert!(!graph.touched(host), "{target}");
+        }
         assert!(
             graph
                 .requests()
@@ -2192,7 +2291,8 @@ async fn every_onenote_change_names_its_causes_and_is_never_retried() {
         (Reply::status(404), MISSING),
         (Reply::status(409), CONFLICT),
         (Reply::status(429), RATE_LIMITED),
-        (Reply::status(503), UNAVAILABLE),
+        // A busy service does not promise that it did nothing (#5063).
+        (Reply::status(503), UNKNOWN),
         (Reply::status(500), UNKNOWN),
         (Reply::Fail(SharePointClientErrorCode::Timeout), UNKNOWN),
         (
@@ -2753,7 +2853,10 @@ async fn a_page_over_the_size_limit_is_refused_and_over_the_text_limit_is_cut() 
 async fn only_the_changes_are_not_read_only_and_none_of_them_runs_in_parallel() {
     let graph = FakeGraph::new();
     let api = client(&graph);
-    let names = super::sdk_conformance::sdk_tool_names("sharepoint");
+    let names: Vec<String> = super::sharepoint_tool_names()
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
     let toolset = test_build_with_api(
         "Project SharePoint",
         SITE_URL,
@@ -2774,8 +2877,14 @@ async fn only_the_changes_are_not_read_only_and_none_of_them_runs_in_parallel() 
         "onenote_update_page",
         "onenote_replace_page_content",
         "onenote_delete_page",
+        // Changes nothing in the site; it writes to the project's files.
+        "save_file_to_artifacts",
+        "create_folder",
+        "move_file",
+        "copy_file",
+        "delete_file",
     ];
-    assert_eq!(tools.len(), 22);
+    assert_eq!(tools.len(), 29);
     for tool in &tools {
         let effect = effects.contains(&tool.name());
         assert_eq!(tool.is_read_only(), !effect, "{}", tool.name());
@@ -3652,7 +3761,7 @@ fn the_family_says_which_tools_use_the_office_host() {
         sharepoint_tool_names, sharepoint_tool_reads_text, sharepoint_tool_uses_office_host,
     };
     let names = sharepoint_tool_names();
-    assert_eq!(names.len(), 22);
+    assert_eq!(names.len(), 29);
     let readers = [
         "read_document",
         "read_file_from_sharing_link",
@@ -3665,7 +3774,7 @@ fn the_family_says_which_tools_use_the_office_host() {
         assert_eq!(sharepoint_tool_reads_text(name), reads, "{name}");
         assert_eq!(
             sharepoint_tool_uses_office_host(name),
-            reads || *name == "upload_file",
+            reads || ["upload_file", "save_file_to_artifacts"].contains(name),
             "{name}"
         );
     }

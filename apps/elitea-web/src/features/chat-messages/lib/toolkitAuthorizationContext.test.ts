@@ -108,4 +108,9 @@ describe('toolkit authorization context', () => {
     expect(buildToolkitAuthorizationMessage(null, 'custom')).toBe('custom');
     expect(buildToolkitAuthorizationMessage(null)).toBe('Toolkit authorization is required.');
   });
+
+  it('names Microsoft Teams', () => {
+    const context = getToolkitAuthorizationContext({ toolMeta: { toolkit_type: 'teams' } });
+    expect(context.toolkitType).toBe('Microsoft Teams');
+  });
 });

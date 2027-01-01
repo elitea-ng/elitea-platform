@@ -1436,6 +1436,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		// Before the validator, so it resolves the map that will actually be
 		// stored: a defaulted key is part of the saved settings, not an
 		// afterthought applied behind the check (#978).
+		settleAccess(createdType, nil, settings)
 		h.applyCatalogueSettingsDefaults(r, "create_toolkit", createdType, settings)
 		if h.refuseUnresolvableToolkitSettings(w, r, newToolkitSave(r, "create_toolkit", body), createdType, settings) {
 			return
@@ -1723,6 +1724,11 @@ func (h *Handler) keepStoredValues(w http.ResponseWriter, r *http.Request, proje
 		return false
 	}
 	if hasSettings {
+		if storedType, _ := stored["type"].(string); bodyType == "" || bodyType == storedType {
+			settleAccess(storedType, settingsOf(stored), kept)
+		} else {
+			settleAccess(bodyType, nil, kept)
+		}
 		body["settings"] = kept
 	}
 	return true

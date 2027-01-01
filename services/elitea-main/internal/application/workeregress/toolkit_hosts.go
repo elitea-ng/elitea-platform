@@ -25,8 +25,12 @@ import (
 //   - figma: families/figma/client.rs API_ROOT
 //   - google_places: families/google_places/client.rs GOOGLE_MAPS_ORIGIN,
 //     GOOGLE_PLACES_ORIGIN
-//   - sharepoint: families/sharepoint/client.rs GRAPH_BASE (the token is a
+//   - sharepoint: families/microsoft_drive/wire.rs GRAPH_BASE (the token is a
 //     delegated one Main redeems; the worker calls no token endpoint)
+//   - onedrive: the same GRAPH_BASE, and the SharePoint Online host of the
+//     person's tenant: Graph sends the bytes of a file, an upload session and
+//     the progress of a copy there. The credential does not name the tenant's
+//     host, so it is every SharePoint Online one.
 //   - outlook, outlook_calendar, teams, ms_graph: families/microsoft_graph_common.rs
 //     GRAPH_ORIGIN (ADR-0057 decision 10; likewise a delegated token, and
 //     `login.microsoftonline.com` is a Main-only host, not a worker one)
@@ -61,6 +65,7 @@ var toolkitImplicitHosts = map[string][]string{
 	"figma":            {"api.figma.com"},
 	"google_places":    {"maps.googleapis.com", "places.googleapis.com"},
 	"sharepoint":       {"graph.microsoft.com"},
+	"onedrive":         {"graph.microsoft.com", "*.sharepoint.com"},
 	"outlook":          {"graph.microsoft.com"},
 	"outlook_calendar": {"graph.microsoft.com"},
 	"teams":            {"graph.microsoft.com"},
@@ -160,7 +165,7 @@ func bareLabelHost(toolkitType, key, value string) (string, bool) {
 }
 
 // microsoftFieldHosts applies ADR-0057 decision 10 to one settings field of a
-// delegated Microsoft toolkit (outlook, outlook_calendar, teams, ms_graph,
+// delegated Microsoft toolkit (outlook, outlook_calendar, onedrive, teams, ms_graph,
 // dataverse). It
 // reports whether the field names no worker host, and a refusal when the
 // field is a Dataverse environment URL that is not an

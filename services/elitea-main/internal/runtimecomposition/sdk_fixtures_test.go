@@ -69,6 +69,7 @@ func TestNativeToolkitTypesMatchTheirCapturedUpstreamFixtures(t *testing.T) {
 		}
 		withoutPlatformAccess(t, fixture.Type, entry.Settings)
 		withoutPlatformArguments(t, fixture.Type, entry.ArgsSchemas)
+		withoutPlatformTargets(t, fixture, entry.ArgsSchemas)
 		if diffs := fixture.DiffToolkit(entry.Settings, entry.ArgsSchemas); len(diffs) != 0 {
 			t.Errorf("%s drifted from %s@%s:\n%s", fixture.Type, fixture.Upstream.Repo,
 				fixture.Upstream.Commit[:8], strings.Join(diffs, "\n"))
@@ -122,6 +123,40 @@ func withoutPlatformArguments(t *testing.T, toolkitType string, schemas map[stri
 		}
 		if schemas[tool] != nil {
 			schemas[tool]["required"] = required
+		}
+	}
+}
+
+// platformTargets are the arguments that name the target of a Teams send to the
+// person who approves it, by tool. true: an optional argument that this platform
+// adds. false: an SDK argument whose description this platform writes, because
+// it now also names a chat given by its ID, or takes only emails.
+var platformTargets = map[string]map[string]map[string]bool{
+	"teams": {
+		"send_chat_message":    {"chat": false, "topic": false, "recipients": false, "mentions": false},
+		"send_channel_message": {"team_name": true, "channel_name": true, "mentions": false},
+	},
+}
+
+// withoutPlatformTargets removes the added platformTargets of a type and gives
+// the others the description of the SDK. Each of them must be served.
+func withoutPlatformTargets(t *testing.T, fixture sdkfixture.Fixture, schemas map[string]map[string]any) {
+	t.Helper()
+	for tool, names := range platformTargets[fixture.Type] {
+		properties, _ := schemas[tool]["properties"].(map[string]any)
+		upstream, _ := fixture.Tools[tool]["properties"].(map[string]any)
+		for name, added := range names {
+			served, ok := properties[name].(map[string]any)
+			if !ok {
+				t.Errorf("%s.%s does not serve the argument %s", fixture.Type, tool, name)
+				continue
+			}
+			if added {
+				delete(properties, name)
+				continue
+			}
+			original, _ := upstream[name].(map[string]any)
+			served["description"] = original["description"]
 		}
 	}
 }

@@ -58,7 +58,7 @@ func TestMicrosoftCreateKeepsOnlyTheTypesFieldsAndNeverARefreshToken(t *testing.
 
 func TestMicrosoftCreateNormalizesScopesWithTheDescriptorFunctions(t *testing.T) {
 	data, err := normalizeMicrosoft(t, "outlook", CurrentConfigurationNormalizationCreate, map[string]any{
-		"client_id": "a", "client_secret": "b", "scopes": []any{"mail.send", "https://graph.microsoft.com/Mail.Read", "Files.Read"},
+		"client_id": "a", "client_secret": "b", "scopes": []any{"mail.send", "https://graph.microsoft.com/Mail.Read", "Sites.Read.All"},
 	})
 	if err != nil || !reflect.DeepEqual(data["scopes"], []any{"Mail.Read", "Mail.Send"}) {
 		t.Fatalf("outlook scopes = %v, %v", data["scopes"], err)
@@ -186,7 +186,7 @@ func TestMicrosoftNativeTypesAreServedWithTheirDefaultsAndCheckboxes(t *testing.
 	}
 	schema, _ := catalog.DataSchemaByType("outlook")
 	scopes, _ := schema["properties"].(map[string]any)["scopes"].(map[string]any)
-	if scopes["ui_component"] != "checkbox_list" || len(scopes["checkbox_options"].([]any)) != 10 {
+	if scopes["ui_component"] != "checkbox_list" || len(scopes["checkbox_options"].([]any)) != 13 {
 		t.Errorf("outlook scopes = %v", scopes)
 	}
 	schema, _ = catalog.DataSchemaByType("ms_graph")

@@ -38,11 +38,11 @@ The page prints every value below for your deployment, so an Entra administrator
 
     | Credential type | API | Permissions the credential can ask for | Default |
     |---|---|---|---|
-    | Outlook | Microsoft Graph | `Mail.Read`, `Mail.ReadWrite`, `Mail.Send`, `Mail.Read.Shared`, `Mail.ReadWrite.Shared`, `Mail.Send.Shared`, and for the [Calendar toolkit](/integrations/toolkits/calendar_toolkit) `Calendars.Read`, `Calendars.ReadWrite`, `Calendars.Read.Shared`, `Calendars.ReadWrite.Shared` | `Mail.Read` |
+    | Outlook | Microsoft Graph | `Mail.Read`, `Mail.ReadWrite`, `Mail.Send`, `Mail.Read.Shared`, `Mail.ReadWrite.Shared`, `Mail.Send.Shared`, for the [Calendar toolkit](/integrations/toolkits/calendar_toolkit) `Calendars.Read`, `Calendars.ReadWrite`, `Calendars.Read.Shared`, `Calendars.ReadWrite.Shared`, and for the [OneDrive toolkit](/integrations/toolkits/onedrive_toolkit) `Files.Read`, `Files.ReadWrite`, `Files.Read.All` | `Mail.Read` |
     | Teams | Microsoft Graph | `User.ReadBasic.All`, `Chat.Read`, `ChatMessage.Send`, `Chat.Create`, `Team.ReadBasic.All`, `Channel.ReadBasic.All`, `ChannelMessage.Send`, `ChannelMessage.Read.All` | `User.ReadBasic.All`, `Chat.Read`, `Team.ReadBasic.All`, `Channel.ReadBasic.All` |
     | Microsoft Graph | Microsoft Graph | any Graph delegated permission name | `User.Read` |
     | Dataverse | Dynamics CRM | `user_impersonation` | `user_impersonation` |
-    | SharePoint | Microsoft Graph | any Graph delegated permission name | `Sites.Read.All` |
+    | SharePoint | Microsoft Graph | any Graph delegated permission name. A [toolkit](/integrations/toolkits/sharepoint_toolkit#access) with **Read and write** needs `Sites.ReadWrite.All` | `Sites.Read.All` |
 
     The app's own **permission ceiling** (below) says which of these it may ask for, so add only the permissions that ceiling lists. The app's page shows the exact list.
   </Step>

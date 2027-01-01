@@ -460,6 +460,21 @@
       "label": "Memory"
     }
   },
+  "onedrive": {
+    "metadata": {
+      "categories": [
+        "office"
+      ],
+      "extra_categories": [
+        "microsoft",
+        "cloud storage",
+        "files",
+        "documents"
+      ],
+      "icon_url": "onedrive.svg",
+      "label": "OneDrive"
+    }
+  },
   "openapi": {
     "metadata": {
       "categories": [
@@ -693,6 +708,22 @@
       ],
       "icon_url": null,
       "label": "Tavily"
+    }
+  },
+  "teams": {
+    "metadata": {
+      "categories": [
+        "office"
+      ],
+      "extra_categories": [
+        "microsoft",
+        "teams",
+        "chat",
+        "messaging",
+        "communication"
+      ],
+      "icon_url": "teams.svg",
+      "label": "Teams"
     }
   },
   "testio": {

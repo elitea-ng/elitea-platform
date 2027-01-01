@@ -137,8 +137,8 @@ func ClassifyProbe(status int) ProbeResult {
 
 // ProbeRequest builds the check read for a credential and a token, exactly as
 // the SDK's own checks make it: Outlook reads one mail folder
-// (/me/mailFolders?$top=1, or the shared mailbox's), or one calendar when the
-// credential asks for calendar permissions only, Teams the joined teams
+// (/me/mailFolders?$top=1, or the shared mailbox's), or one calendar or the
+// person's OneDrive when the credential asks for no mail permission, Teams the joined teams
 // (/me/joinedTeams?$top=1), Microsoft Graph /me, Dataverse WhoAmI on the
 // credential's own validated org. The read proves the token AND the permission
 // the toolkit needs; it asks for one item at most and nothing of it is kept.
@@ -181,19 +181,29 @@ var mailboxPattern = regexp.MustCompile(`^[A-Za-z0-9._%+'-]+@[A-Za-z0-9.-]+$`)
 // ErrMailbox refuses a mailbox that is not an address.
 var ErrMailbox = errors.New("the mailbox must be an email address")
 
-// calendarOnly reports an Outlook credential that asks for no mail permission: a
-// read of its mail would be refused although the credential is good.
-func calendarOnly(data map[string]any) bool {
+// outlookNeeds is the permission that the check of an Outlook credential needs:
+// of the mail, else of the calendar, else of the files. A read of the mail of a
+// credential without a mail permission would be refused although it is good.
+func outlookNeeds(data map[string]any) string {
 	selected, _ := scopes.Outlook.Normalize(data[FieldScopes])
-	return !slices.ContainsFunc(selected, func(name string) bool { return strings.HasPrefix(name, "Mail.") })
+	for _, area := range []string{"Mail.", "Calendars.", "Files."} {
+		if slices.ContainsFunc(selected, func(name string) bool { return strings.HasPrefix(name, area) }) {
+			return area + "Read"
+		}
+	}
+	return "Mail.Read"
 }
 
 func (d Descriptor) graphProbePath(data map[string]any) (string, error) {
 	switch d.configType {
 	case Outlook:
 		read := "/mailFolders?$top=1"
-		if calendarOnly(data) {
+		switch outlookNeeds(data) {
+		case "Calendars.Read":
 			read = "/calendars?$top=1"
+		case "Files.Read":
+			// The files are always the person's own, also with a mailbox.
+			return "/v1.0/me/drive?$select=id", nil
 		}
 		mailbox := text(data, FieldMailbox)
 		if mailbox == "" {
@@ -216,11 +226,8 @@ func (d Descriptor) graphProbePath(data map[string]any) (string, error) {
 func (d Descriptor) ForbiddenMessage(data map[string]any) string {
 	switch d.configType {
 	case Outlook:
-		needed := "Mail.Read"
-		if calendarOnly(data) {
-			needed = "Calendars.Read"
-		}
-		if mailbox := text(data, FieldMailbox); mailbox != "" {
+		needed := outlookNeeds(data)
+		if mailbox := text(data, FieldMailbox); mailbox != "" && needed != "Files.Read" {
 			return "Access to mailbox '" + mailbox + "' is forbidden - you need Full Access to it " +
 				"and the " + needed + ".Shared scope. Tick it in the credential scopes and sign in again."
 		}

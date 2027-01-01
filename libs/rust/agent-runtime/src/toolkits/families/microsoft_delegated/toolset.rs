@@ -46,6 +46,10 @@ pub(in crate::toolkits) enum Failure {
     Input(String),
     /// The thing the call names does not exist.
     NotFound(String),
+    /// The token was rejected.
+    SignIn,
+    /// The family says itself what is wrong.
+    Ready(AdkError),
 }
 
 impl From<GraphError> for Failure {
@@ -64,7 +68,7 @@ impl Failure {
     pub(in crate::toolkits) const fn graph_kind(&self) -> Option<GraphErrorKind> {
         match self {
             Self::Graph(error) => Some(error.kind()),
-            Self::Input(_) | Self::NotFound(_) => None,
+            Self::Input(_) | Self::NotFound(_) | Self::SignIn | Self::Ready(_) => None,
         }
     }
 }
@@ -210,7 +214,9 @@ impl DelegatedTool {
             Failure::Graph(error) if error.kind() == GraphErrorKind::AuthorizationRequired => {
                 return delegated_authorization_error(&self.shared.requirement);
             }
+            Failure::SignIn => return delegated_authorization_error(&self.shared.requirement),
             Failure::Graph(error) => error.into_adk(None),
+            Failure::Ready(error) => error,
             Failure::Input(sentence) => AdkError::new(
                 ErrorComponent::Tool,
                 ErrorCategory::InvalidInput,

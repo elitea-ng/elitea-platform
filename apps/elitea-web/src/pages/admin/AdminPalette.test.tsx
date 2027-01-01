@@ -189,6 +189,8 @@ describe('opening the palette', () => {
   });
 
   it('is a combobox over a listbox: it names the highlighted option, moves with the arrows and announces the count', async () => {
+    // Every list answers empty: a late answer would add rows under the arrows.
+    countLists();
     await mountAdmin(consoleGolden('super_admin'));
     const input = await openPalette();
     expect(input).toHaveAttribute('role', 'combobox');

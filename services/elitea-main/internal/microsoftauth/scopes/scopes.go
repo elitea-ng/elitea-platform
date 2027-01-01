@@ -50,8 +50,8 @@ func (l List) Names() []string {
 func (l List) Defaults() []string { return append([]string(nil), l.defaults...) }
 
 // Outlook is the Outlook permission list. Mail.Read is the default. The calendar
-// permissions are this platform's addition to the SDK's list: the Calendar
-// toolkit uses the Outlook credential.
+// and file permissions are this platform's addition to the SDK's list: the
+// Calendar and OneDrive toolkits use the Outlook credential.
 var Outlook = List{
 	options: []Option{
 		{"Mail.Read", "Read your mail: list, get, search and check new messages, read threads, list folders."},
@@ -64,6 +64,9 @@ var Outlook = List{
 		{"Calendars.ReadWrite", "Change your calendars with the Calendar toolkit: create, update and cancel events, answer invitations."},
 		{"Calendars.Read.Shared", "Read calendars shared with you (when Mailbox is another person's address)."},
 		{"Calendars.ReadWrite.Shared", "Change calendars shared with you."},
+		{"Files.Read", "Read your OneDrive with the OneDrive toolkit: list, search, read and save files."},
+		{"Files.ReadWrite", "Change your OneDrive with the OneDrive toolkit: upload, create folders, move, copy and delete."},
+		{"Files.Read.All", "Read files that other people and sites share with you (OneDrive toolkit)."},
 	},
 	defaults: []string{"Mail.Read"},
 }

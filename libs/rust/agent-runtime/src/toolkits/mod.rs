@@ -176,6 +176,8 @@ mod microsoft_mock;
 #[cfg(all(test, feature = "toolkit-office"))]
 mod office_test_support;
 #[cfg(test)]
+mod onedrive_tests;
+#[cfg(test)]
 mod openapi_bounds_tests;
 #[cfg(test)]
 mod openapi_tests;
@@ -212,6 +214,8 @@ mod service_now_tests;
 #[cfg(test)]
 mod sharepoint_content_tests;
 #[cfg(test)]
+mod sharepoint_files_tests;
+#[cfg(test)]
 mod sharepoint_tests;
 #[cfg(test)]
 mod slack_tests;
@@ -223,6 +227,8 @@ mod sonar_tests;
 mod sql_tests;
 #[cfg(test)]
 mod tavily_tests;
+#[cfg(test)]
+mod teams_tests;
 #[cfg(test)]
 mod testio_tests;
 #[cfg(test)]

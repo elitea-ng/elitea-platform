@@ -8,9 +8,10 @@
 //! family does not run on an app-only credential at all.
 
 use super::{
-    GraphCall, Map, Method, SharePointClient, SharePointClientError, Url, Value, content,
-    graph_url, invalid_input, json, require_effect_success, resource_exhausted,
+    GraphCall, Map, Method, SharePointClient, SharePointClientError, Url, Value, graph_url,
+    invalid_input, json, require_effect_success, resource_exhausted,
 };
+use crate::toolkits::families::microsoft_drive::transfer::confirmed_echo;
 
 /// The most HTML a new or replaced page may carry.
 pub(in crate::toolkits) const MAX_PAGE_HTML_BYTES: usize = 1_024 * 1_024;
@@ -36,6 +37,7 @@ impl SharePointClient {
     ) -> Result<Value, SharePointClientError> {
         let url = self.onenote_url(tail).await?;
         let response = self
+            .wire
             .send(
                 GraphCall::new(Method::POST, url, "application/json")
                     .body(content_type, body)
@@ -44,7 +46,7 @@ impl SharePointClient {
             .await
             .map_err(SharePointClientError::for_effect)?;
         require_effect_success(response.status)?;
-        Ok(content::confirmed_echo(&response, project))
+        Ok(confirmed_echo(&response, project))
     }
 
     pub(super) async fn onenote_create_notebook_impl(
@@ -128,6 +130,7 @@ impl SharePointClient {
         }
         let url = self.onenote_url(&["pages", page_id, "content"]).await?;
         let response = self
+            .wire
             .send(
                 GraphCall::new(Method::PATCH, url, "application/json")
                     .body("application/json", body)
@@ -144,6 +147,7 @@ impl SharePointClient {
     ) -> Result<(), SharePointClientError> {
         let url = self.onenote_url(&["pages", page_id]).await?;
         let response = self
+            .wire
             .send(GraphCall::new(Method::DELETE, url, "application/json").tolerate_oversize())
             .await
             .map_err(SharePointClientError::for_effect)?;
@@ -158,7 +162,8 @@ impl SharePointClient {
         let url = self
             .onenote_url(&["resources", resource_id, "content"])
             .await?;
-        self.fetch_content(url, max_bytes.min(MAX_RESOURCE_BYTES))
+        self.wire
+            .fetch_content(url, max_bytes.min(MAX_RESOURCE_BYTES))
             .await
     }
 }

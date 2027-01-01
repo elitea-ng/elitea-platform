@@ -139,8 +139,10 @@ var table = map[string]declaration{
 
 	// The access token is a delegated one; Main alone calls the sign-in host.
 	"outlook":          {fields: []string{"oauth_discovery_endpoint"}, fixed: []string{"graph.microsoft.com", "login.microsoftonline.com"}},
+	"onedrive":         {fields: []string{"oauth_discovery_endpoint"}, fixed: []string{"graph.microsoft.com", "login.microsoftonline.com"}},
 	"outlook_calendar": {fields: []string{"oauth_discovery_endpoint"}, fixed: []string{"graph.microsoft.com", "login.microsoftonline.com"}},
 	"sharepoint":       {fields: []string{"site_url", "oauth_discovery_endpoint"}, fixed: []string{"graph.microsoft.com", "login.microsoftonline.com"}},
+	"teams":            {fields: []string{"oauth_discovery_endpoint"}, fixed: []string{"graph.microsoft.com", "login.microsoftonline.com"}},
 	// The OpenAPI document may name its own servers: with no base address in
 	// the settings the destination is read from a document, so none is
 	// declared.
