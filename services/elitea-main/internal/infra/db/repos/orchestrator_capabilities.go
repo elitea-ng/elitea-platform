@@ -28,6 +28,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
 	scope "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executionchildscope"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/guardrails"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/toolkitlaunch"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 )
 
@@ -99,6 +100,7 @@ type OrchestratorCapabilitiesRepository struct {
 	clock           func() time.Time
 	suspensions     SuspensionChecker
 	toolkits        *chatdiscoveryapp.ToolkitRules
+	credentials     CredentialScope
 }
 
 // WithToolkitRules makes toolkits findable in the mode that has them. Without
@@ -379,7 +381,10 @@ func (r *OrchestratorCapabilitiesRepository) AdmitDelegatedLaunch(
 	// The kill switch, live: a stopped agent is not started as a child. The
 	// refusal comes before any other check, so the launch of a stopped agent
 	// answers the same whatever else is wrong with it.
-	launchSubject := safety.Subject{ProjectID: req.ProjectID, ApplicationID: objectids.ApplicationID(req.ID)}
+	launchSubject := safety.Subject{ProjectID: req.ProjectID}
+	if req.Kind != toolkitlaunch.Kind { // the id of a toolkit is no agent's
+		launchSubject.ApplicationID = objectids.ApplicationID(req.ID)
+	}
 	if refused, err := r.checkLaunchSuspension(ctx, launchSubject); err != nil {
 		return agentexecutionapp.AdmitDelegatedLaunchOutcome{}, err
 	} else if refused != nil {
@@ -420,8 +425,24 @@ func (r *OrchestratorCapabilitiesRepository) AdmitDelegatedLaunch(
 	if err != nil {
 		return agentexecutionapp.AdmitDelegatedLaunchOutcome{}, err
 	}
-	var rule findableApplications
-	if req.Mode.Governed() {
+	var (
+		rule     findableApplications
+		toolkits toolkitLaunches
+	)
+	switch {
+	case req.Kind == toolkitlaunch.Kind:
+		if !req.Mode.Toolkits() {
+			return agentexecutionapp.AdmitDelegatedLaunchOutcome{}, agentexecutionapp.ErrCapabilityNotFound
+		}
+		if refused, err := toolkitLaunchNotReady(ctx, r.pool); err != nil {
+			return agentexecutionapp.AdmitDelegatedLaunchOutcome{}, err
+		} else if refused != nil {
+			return *refused, nil
+		}
+		if toolkits, err = newToolkitLaunches(ctx, r.toolkits, r.credentials, schema, req.ProjectID, req.ActorUserID, access, req.Mode); err != nil {
+			return agentexecutionapp.AdmitDelegatedLaunchOutcome{}, err
+		}
+	case req.Mode.Governed():
 		if rule, err = r.findable(ctx, schema, req.ProjectID, access); err != nil {
 			return agentexecutionapp.AdmitDelegatedLaunchOutcome{}, err
 		}
@@ -579,7 +600,7 @@ func (r *OrchestratorCapabilitiesRepository) AdmitDelegatedLaunch(
 				derivedAncestors = append(derivedAncestors, directParent.ApplicationID)
 			}
 			replayed := false
-			if asked.Mode.Governed() {
+			if asked.Mode.Governed() && asked.Kind != toolkitlaunch.Kind {
 				launchID := ""
 				if hasReceiptRequest {
 					launchID = delegatedLaunchID(
@@ -594,152 +615,19 @@ func (r *OrchestratorCapabilitiesRepository) AdmitDelegatedLaunch(
 				// The query below reads exactly this version.
 				req.VersionID, replayed = objectids.ObjectID(version), repeated
 			}
-			var (
-				appID     objectids.ApplicationID
-				versionID objectids.ApplicationVersionID
-				name      string
-				agentType string
-				metaJSON  []byte
-			)
-			query := fmt.Sprintf(`
-SELECT a.id, av.id, a.name, av.agent_type, COALESCE(av.meta, '{}'::jsonb)
-FROM %[1]s.applications AS a
-JOIN %[1]s.application_versions AS av ON av.application_id = a.id
-WHERE a.id = $1
-  AND COALESCE(a.meta->>'system', '') = ''
-  AND ($2::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR av.id = $2::uuid)`, schema)
-			args := []any{req.ID, req.VersionID}
-			if access.FolderRestrictions {
-				args = append(args, access.ActorID)
-				query += fmt.Sprintf(`
-  AND NOT EXISTS (
-      SELECT 1
-      FROM %[1]s.social_folder_items AS item
-      JOIN %[1]s.folder_access_overrides AS access ON access.folder_id = item.folder_id
-      WHERE item.entity IN ('agent', 'pipeline', 'application')
-        AND item.entity_id = a.id
-        AND access.user_id = $3
-        AND access.access_level = 'no_access'
-  )`, schema)
-			}
-			query += " ORDER BY (CASE WHEN av.name = 'latest' THEN 0 ELSE 1 END), av.created_at DESC, av.id DESC LIMIT 1"
-			if err := tx.QueryRow(ctx, query, args...).Scan(&appID, &versionID, &name, &agentType, &metaJSON); err != nil {
-				if errors.Is(err, pgx.ErrNoRows) {
-					return agentexecutionapp.ErrCapabilityNotFound
-				}
-				return err
-			}
-			kind := "agent"
-			if agentType == "pipeline" {
-				kind = "pipeline"
-			}
-			if kind != req.Kind {
-				return agentexecutionapp.ErrCapabilityNotFound
-			}
-			if slices.Contains(req.ActiveAncestorIDs, appID) || slices.Contains(derivedAncestors, appID) {
-				outcome = agentexecutionapp.AdmitDelegatedLaunchOutcome{
-					Admitted:       false,
-					RefusalCode:    agentexecutionapp.LaunchRefusalCompositionInvalid,
-					RefusalMessage: applicationcomposition.RuntimeMessage,
-				}
-				return nil
-			}
-			// Check retired state in elitea_lifecycle.agent_registry (fail closed on DB errors).
-			retired, retErr := r.checkRetired(ctx, req.ProjectID, []objectids.ApplicationID{appID})
-			if retErr != nil {
-				return fmt.Errorf("check retired status for capability %s: %w", appID, retErr)
-			}
-			if retired[appID] {
-				outcome = agentexecutionapp.AdmitDelegatedLaunchOutcome{
-					Admitted:       false,
-					RefusalCode:    agentexecutionapp.LaunchRefusalRetired,
-					RefusalMessage: "The target agent or pipeline is retired and cannot be launched.",
-				}
-				return nil
-			}
-			// Composition cycle and depth check using dynamic MaxAgentTiers.
-			compSource := newCompositionSource(tx, schema)
-			compIdentity := applicationcomposition.Identity{ApplicationID: appID, VersionID: versionID}
-			if err := applicationcomposition.Check(ctx, compSource, compIdentity, nil); err != nil {
-				var boundErr *applicationcomposition.Violation
-				if errors.As(err, &boundErr) {
-					outcome = agentexecutionapp.AdmitDelegatedLaunchOutcome{
-						Admitted:       false,
-						RefusalCode:    agentexecutionapp.LaunchRefusalCompositionInvalid,
-						RefusalMessage: applicationcomposition.RuntimeMessage,
-					}
-					return nil
-				}
-				return err
-			}
-			// The agents this launch puts into the run: the agent and the saved
-			// agents attached below it. A stop of any of them stops the run.
-			nestedApps, nestedComplete, nestedErr := launchNestedAgents(ctx, compSource, compIdentity)
-			if nestedErr != nil {
-				return nestedErr
-			}
-			if !nestedComplete {
-				outcome = agentexecutionapp.AdmitDelegatedLaunchOutcome{
-					Admitted:       false,
-					RefusalCode:    agentexecutionapp.LaunchRefusalCompositionInvalid,
-					RefusalMessage: applicationcomposition.RuntimeMessage,
-				}
-				return nil
-			}
-			if hasReceiptRequest {
-				tiers, err := applicationcomposition.SubtreeTiers(ctx, compSource, []applicationcomposition.Identity{compIdentity})
-				if err != nil {
-					return err
-				}
-				effectiveMaxDepth := min(uint32(maxDelegationDepth), uint32(maxDelegatedLaunchDepth))
-				if len(tiers) != 1 || tiers[0] == applicationcomposition.UnknownTiers ||
-					(derivedDepth-1)+uint32(tiers[0]) > effectiveMaxDepth {
-					outcome = agentexecutionapp.AdmitDelegatedLaunchOutcome{
-						Admitted:       false,
-						RefusalCode:    agentexecutionapp.LaunchRefusalCompositionInvalid,
-						RefusalMessage: applicationcomposition.RuntimeMessage,
-					}
-					return nil
-				}
-			}
-			// Load frozen application version details via sqlcgen.
-			detailsQueries, ok := tx.(orchestratorVersionDetailsQuerier)
-			if !ok {
-				return errors.New("current application version details query is unavailable")
-			}
-			detailsRow, err := detailsQueries.ResolveCurrentApplicationVersionDetails(ctx, sqlcgen.ResolveCurrentApplicationVersionDetailsParams{
-				ApplicationVersionID: versionID,
-				ApplicationID:        appID,
+			target, targetRefusal, err := r.launchTarget(ctx, tx, launchTargetRequest{
+				AdmitDelegatedLaunchRequest: req, schema: schema, access: access, ancestors: derivedAncestors, depth: derivedDepth,
+				maxDepth: uint32(maxDelegationDepth), hasReceipt: hasReceiptRequest, toolkits: toolkits,
 			})
 			if err != nil {
-				if errors.Is(err, pgx.ErrNoRows) {
-					return agentexecutionapp.ErrCapabilityNotFound
-				}
 				return err
 			}
-			// Check if any attached toolkit of the target is hidden from the actor.
-			requiredTypes, toolkitRefusal, err := verifyAttachedToolkitsAccessibleTx(
-				ctx, tx, schema, access, []byte(detailsRow.ApplicationVersionDetailsJson),
-			)
-			if err != nil {
-				return err
-			}
-			if toolkitRefusal != nil {
-				outcome = *toolkitRefusal
+			if targetRefusal != nil {
+				outcome = *targetRefusal
 				return nil
 			}
-			var meta struct {
-				DataClasses []string `json:"data_classes"`
-			}
-			_ = json.Unmarshal(metaJSON, &meta)
-			grantJSON, grantDigest, grantRefusal, err := loadCalleeDelegationGrantsTx(ctx, tx, schema, req.ProjectID, appID, versionID, hasReceiptRequest)
-			if err != nil {
-				return err
-			}
-			if grantRefusal != nil {
-				outcome = *grantRefusal
-				return nil
-			}
+			appID, versionID, kind, name := target.applicationID, target.versionID, target.kind, target.name
+			grantJSON, grantDigest := target.grantJSON, target.grantDigest
 			if !hasReceiptRequest {
 				if refusal, err := conversationLaunchRefusal(ctx, tx, req); err != nil || refusal != nil {
 					if refusal != nil {
@@ -771,7 +659,7 @@ RETURNING used_child_spawns, epoch`, rootExecID, req.ProjectID, r.nowUTC()).Scan
 				}
 				if req.ParentGeneration > 0 {
 					if err := recordNestedAgents(ctx, tx, strings.TrimSpace(req.ParentExecutionID),
-						int64(req.ParentGeneration), req.ProjectID, nestedApps); err != nil {
+						int64(req.ParentGeneration), req.ProjectID, target.nested); err != nil {
 						return err
 					}
 				}
@@ -781,10 +669,10 @@ RETURNING used_child_spawns, epoch`, rootExecID, req.ProjectID, r.nowUTC()).Scan
 					VersionID:             versionID,
 					Kind:                  kind,
 					Name:                  name,
-					FrozenApplicationJSON: []byte(detailsRow.ApplicationVersionDetailsJson),
+					FrozenApplicationJSON: target.definition,
 					GrantJSON:             grantJSON,
-					RequiredToolkitTypes:  requiredTypes,
-					RequiredDataClasses:   meta.DataClasses,
+					RequiredToolkitTypes:  target.toolkitTypes,
+					RequiredDataClasses:   target.dataClasses,
 				}
 				return nil
 			}
@@ -1023,7 +911,7 @@ FOR SHARE`, rootExecID, req.ProjectID, r.nowUTC()).Scan(&budgetEpoch); err != ni
 				if err := insertDelegatedLaunchReceiptTx(ctx, tx, receipt); err != nil {
 					return err
 				}
-				if err := recordNestedAgents(ctx, tx, claim.ExecutionID, int64(claim.Generation), req.ProjectID, nestedApps); err != nil {
+				if err := recordNestedAgents(ctx, tx, claim.ExecutionID, int64(claim.Generation), req.ProjectID, target.nested); err != nil {
 					return err
 				}
 				replayOut, ok := replayOutcomeFromStoredDef(
@@ -1058,7 +946,7 @@ FOR SHARE`, rootExecID, req.ProjectID, r.nowUTC()).Scan(&budgetEpoch); err != ni
 			}
 			sort.Strings(allowedPurposes)
 
-			sourceBytes := []byte(detailsRow.ApplicationVersionDetailsJson)
+			sourceBytes := target.definition
 			frozenBytes, freezeErr := storage.FreezeHTTPChildVersion(appID, versionID, sourceBytes)
 			if freezeErr != nil {
 				outcome = agentexecutionapp.AdmitDelegatedLaunchOutcome{
@@ -1134,7 +1022,7 @@ RETURNING used_child_spawns, epoch`, rootExecID, req.ProjectID, r.nowUTC()).Scan
 			if err := insertDelegatedLaunchReceiptTx(ctx, tx, receipt); err != nil {
 				return err
 			}
-			if err := recordNestedAgents(ctx, tx, claim.ExecutionID, int64(claim.Generation), req.ProjectID, nestedApps); err != nil {
+			if err := recordNestedAgents(ctx, tx, claim.ExecutionID, int64(claim.Generation), req.ProjectID, target.nested); err != nil {
 				return err
 			}
 			outcome = agentexecutionapp.AdmitDelegatedLaunchOutcome{
@@ -1145,8 +1033,8 @@ RETURNING used_child_spawns, epoch`, rootExecID, req.ProjectID, r.nowUTC()).Scan
 				Name:                   name,
 				FrozenApplicationJSON:  frozenBytes,
 				GrantJSON:              grantJSON,
-				RequiredToolkitTypes:   requiredTypes,
-				RequiredDataClasses:    meta.DataClasses,
+				RequiredToolkitTypes:   target.toolkitTypes,
+				RequiredDataClasses:    target.dataClasses,
 				LaunchID:               receipt.LaunchID,
 				LaunchDigestSHA256:     receipt.DigestSHA256,
 				DefinitionSHA256:       receipt.DefinitionSHA256,
@@ -1402,7 +1290,7 @@ WHERE current_run.execution_id = $1
 	}
 	return &agentexecutionapp.AdmitDelegatedLaunchOutcome{
 		RefusalCode: agentexecutionapp.LaunchRefusalBudgetExceeded,
-		RefusalMessage: agentexecutionapp.LimitReached + "this conversation can start no more agents or pipelines. " +
+		RefusalMessage: agentexecutionapp.LimitReached + "this conversation can start no more " + agentexecutionapp.LaunchNoun(req.Mode) + ". " +
 			"Answer with what you have, or tell the person to start a new conversation.",
 	}, nil
 }

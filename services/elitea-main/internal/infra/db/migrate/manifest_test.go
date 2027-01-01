@@ -2131,7 +2131,10 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	//
 	// 470: shared/0470_tenant_clone_recipe.sql, the recipe that a new project is
 	// copied from, so its creation does not read the whole catalog (issue 5011).
-	require.EqualValues(t, 470, Head(shared))
+	//
+	// 475: shared/0475_toolkit_launch_receipts.sql, the kind toolkit in the receipts
+	// of delegated launches (ADR-0080, issue 5041).
+	require.EqualValues(t, 475, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

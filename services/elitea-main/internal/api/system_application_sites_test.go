@@ -100,12 +100,13 @@ var reviewedApplicationQuerySites = map[string]int{
 	"internal/infra/db/repos/eval_runs.go": 1,
 	// The watch statement refuses the scorer, so it is never in monitored_agents
 	// and the other statements, which follow that list, cannot reach it.
-	"internal/infra/db/repos/monitoring_watch.go":          7,
-	"internal/infra/db/repos/orchestrator_capabilities.go": 3,
-	"internal/infra/db/repos/permission_trimming.go":       2,
-	"internal/infra/db/repos/scheduled_evaluations.go":     1,
-	"internal/marketplace/backfill.go":                     1,
-	"internal/marketplace/snapshot.go":                     1,
+	"internal/infra/db/repos/monitoring_watch.go":           7,
+	"internal/infra/db/repos/orchestrator_capabilities.go":  2,
+	"internal/infra/db/repos/orchestrator_launch_target.go": 1,
+	"internal/infra/db/repos/permission_trimming.go":        2,
+	"internal/infra/db/repos/scheduled_evaluations.go":      1,
+	"internal/marketplace/backfill.go":                      1,
+	"internal/marketplace/snapshot.go":                      1,
 }
 
 func TestEveryApplicationsQuerySiteHasBeenReviewedForTheSystemApplication(t *testing.T) {

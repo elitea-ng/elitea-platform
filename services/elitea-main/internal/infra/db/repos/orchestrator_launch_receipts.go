@@ -15,6 +15,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	scope "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executionchildscope"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/toolkitlaunch"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 )
 
@@ -159,7 +160,7 @@ func validateDelegatedLaunchReceipt(r delegatedLaunchReceipt) bool {
 	if !scope.ValidDigest(r.LaunchID) || !scope.ValidDigest(r.DigestSHA256) ||
 		!r.ResourceProjectID.Valid() || !r.ProjectionProjectID.Valid() || !r.ActorID.Valid() ||
 		!scope.ValidDigest(r.RootInputSHA256) || !r.ApplicationID.Valid() || !r.VersionID.Valid() ||
-		(r.Kind != "agent" && r.Kind != "pipeline") ||
+		(r.Kind != "agent" && r.Kind != "pipeline" && r.Kind != toolkitlaunch.Kind) ||
 		r.Depth < 1 || r.Depth > maxDelegatedLaunchDepth ||
 		!scope.ValidDigest(r.DefinitionSHA256) ||
 		(r.GrantDigest != "" && !scope.ValidDigest(r.GrantDigest)) ||

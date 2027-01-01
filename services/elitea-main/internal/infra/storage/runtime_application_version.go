@@ -115,6 +115,31 @@ type RuntimeApplicationVersionService struct {
 	dataClasses       ApplicationDataClassReader
 	dbActionRules     dbaction.RuleLoader
 	suspensions       SuspensionChecker
+	startedToolkits   StartedToolkitReader
+}
+
+// StartedToolkit is the agent that Main generates for a toolkit which a chat
+// started (ADR-0080): its definition with the stored settings of the toolkit, and
+// the digest of the definition that the receipt of the launch names.
+type StartedToolkit struct {
+	VersionDetails   json.RawMessage
+	DefinitionSHA256 string
+}
+
+// StartedToolkitReader reads it for the run that started it. It answers false for
+// a pair that is no started toolkit of the run, and ErrContentNotFound when the
+// run may not use it, or when its settings changed since the start.
+type StartedToolkitReader interface {
+	ReadStartedToolkit(context.Context, ContentClaim, objectids.ProjectID, objectids.UserID, objectids.ApplicationID, objectids.ApplicationVersionID) (StartedToolkit, bool, error)
+}
+
+// WithStartedToolkits makes the service answer the toolkits that a run started.
+// Without it such a pair is not found.
+func (service *RuntimeApplicationVersionService) WithStartedToolkits(reader StartedToolkitReader) *RuntimeApplicationVersionService {
+	if service != nil && reader != nil {
+		service.startedToolkits = reader
+	}
+	return service
 }
 
 // SuspensionChecker is the kill switch's live check (*safety.Gate).
@@ -244,6 +269,13 @@ func (service *RuntimeApplicationVersionService) Resolve(
 			)
 		}
 	}
+	if service.startedToolkits != nil {
+		if answer, ok, err := service.resolveStartedToolkit(
+			ctx, claim, authorization.ResourceProjectID, actorID, applicationID, versionID,
+		); ok || err != nil {
+			return answer, err
+		}
+	}
 	record, frozen, err := freezeSavedApplicationVersion(
 		ctx,
 		service.versions,
@@ -353,6 +385,49 @@ func (service *RuntimeApplicationVersionService) Resolve(
 		FrozenDefinitionSHA256: definitionSHA256,
 		DataClasses:            dataClasses,
 	}, nil
+}
+
+// resolveStartedToolkit answers a toolkit that the run started. The definition was
+// frozen with the receipt of the launch. What is frozen here has the settings of
+// the toolkit, so it is not stored a second time.
+func (service *RuntimeApplicationVersionService) resolveStartedToolkit(
+	ctx context.Context, claim ContentClaim, projectID objectids.ProjectID, actorID objectids.UserID,
+	applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID,
+) (RuntimeApplicationVersionContext, bool, error) {
+	refuse := func(err error, stage string) (RuntimeApplicationVersionContext, bool, error) {
+		if contextErr := ctx.Err(); contextErr != nil {
+			return RuntimeApplicationVersionContext{}, true, contextErr
+		}
+		if errors.Is(err, ErrContentNotFound) {
+			return RuntimeApplicationVersionContext{}, true, ErrContentNotFound
+		}
+		return RuntimeApplicationVersionContext{}, true, runtimeContextUnavailable(stage)
+	}
+	started, ok, err := service.startedToolkits.ReadStartedToolkit(ctx, claim, projectID, actorID, applicationID, versionID)
+	if err != nil {
+		return refuse(err, runtimeContextStageNestedVersionRead)
+	}
+	if !ok {
+		return RuntimeApplicationVersionContext{}, false, nil
+	}
+	frozen, err := service.freezer.FreezeCurrentApplicationVersion(ctx, agentexecutionapp.CurrentApplicationVersionFreezeRequest{
+		ProjectID: projectID, ActorUserID: actorID, VersionDetails: started.VersionDetails,
+		ParentExecutionID: claim.ExecutionID, Delegated: true,
+	})
+	if err != nil {
+		return refuse(err, runtimeContextStageNestedVersionFreeze)
+	}
+	frozen, err = service.materializer.MaterializeCurrentApplicationVersion(ctx, projectID, actorID, applicationID, versionID, frozen)
+	if err != nil {
+		return refuse(err, runtimeContextStageNestedVersionFreeze)
+	}
+	if frozen, err = agentexecutionapp.WithoutResolvedModel(frozen); err != nil {
+		return refuse(err, runtimeContextStageNestedVersionFreeze)
+	}
+	return RuntimeApplicationVersionContext{
+		SchemaVersion: RuntimeApplicationVersionSchemaVersion, ProjectID: projectID, ApplicationID: applicationID, VersionID: versionID,
+		VersionDetails: frozen, FrozenDefinitionSHA256: started.DefinitionSHA256,
+	}, true, nil
 }
 
 func stripSavedChildActionSnapshots(raw json.RawMessage) (json.RawMessage, error) {

@@ -3,6 +3,7 @@ package agentexecution
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -84,6 +85,28 @@ func TestLaunchLimitsByMode(t *testing.T) {
 		if err != nil || out.RefusalMessage != tt.wantMessage || backend.seen.MaxConversationLaunches != tt.conversation {
 			t.Errorf("%s: %+v, %d, %v", tt.mode, out, backend.seen.MaxConversationLaunches, err)
 		}
+	}
+}
+
+// A toolkit starts only in the mode that finds toolkits; the older modes answer
+// what an unknown item answers, and nothing reaches the store.
+func TestAToolkitStartsOnlyInTheModeThatFindsToolkits(t *testing.T) {
+	t.Parallel()
+	launch := AdmitDelegatedLaunchRequest{
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(3),
+		ParentExecutionID: "root", Kind: "toolkit", ID: objectids.ObjectIDFromTestNumber(4), DiscoveryFloorSupported: true,
+	}
+	for _, mode := range []chatdiscovery.Mode{chatdiscovery.ModeLegacy, chatdiscovery.ModeGoverned} {
+		backend := &limitsBackendStub{}
+		if _, err := limitsService(t, backend, mode).AdmitDelegatedLaunch(context.Background(), launch); !errors.Is(err, ErrCapabilityNotFound) || backend.seen.Kind != "" {
+			t.Errorf("%s: %v, asked %+v", mode, err, backend.seen)
+		}
+	}
+	backend := &limitsBackendStub{refusal: AdmitDelegatedLaunchOutcome{RefusalCode: LaunchRefusalBudgetExceeded}}
+	out, err := limitsService(t, backend, chatdiscovery.ModeGovernedToolkits).AdmitDelegatedLaunch(context.Background(), launch)
+	if err != nil || backend.seen.Kind != "toolkit" || backend.seen.Mode != chatdiscovery.ModeGovernedToolkits ||
+		out.RefusalMessage != LimitReached+"this turn can start no more agents, pipelines or toolkits. Answer with what you have." {
+		t.Errorf("%+v, %v, asked %+v", out, err, backend.seen)
 	}
 }
 

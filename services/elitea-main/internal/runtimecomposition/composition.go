@@ -1260,7 +1260,11 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 		if codeSources != nil {
 			orchestratorCapRepo.WithAllowedPurposes(codeSources.AllowedPurposes())
 		}
-		orchestratorCapRepo.WithSuspensionGate(launchGate).WithToolkitRules(dependencies.DiscoveryToolkits)
+		toolkitCredentials, scopeErr := credentialScope(dependencies)
+		if scopeErr != nil {
+			return nil, scopeErr
+		}
+		orchestratorCapRepo.WithSuspensionGate(launchGate).WithToolkitRules(dependencies.DiscoveryToolkits).WithCredentialScope(toolkitCredentials)
 		agentStart.WithOrchestratorCapabilities(orchestratorCapRepo)
 		orchestratorCapabilities, orchCapErr = agentexecutionapp.NewOrchestratorCapabilityService(orchestratorCapRepo)
 		if orchCapErr != nil {
@@ -2317,6 +2321,15 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 			return nil, gateErr
 		}
 		nestedApplicationVersions.WithSuspensionGate(servingGate)
+	}
+	if nestedApplicationVersions != nil {
+		toolkitCredentials, scopeErr := credentialScope(dependencies)
+		if scopeErr != nil {
+			return nil, scopeErr
+		}
+		if started := repos.NewStartedToolkits(dependencies.AdmissionPool, dependencies.DiscoveryToolkits, toolkitCredentials); started != nil {
+			nestedApplicationVersions.WithStartedToolkits(started)
+		}
 	}
 	if nestedApplicationVersions != nil && dbActionCreds != nil {
 		nestedApplicationVersions.WithDBActionRules(dbActionCreds)

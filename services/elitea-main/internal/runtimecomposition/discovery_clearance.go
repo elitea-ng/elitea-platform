@@ -13,18 +13,28 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
 
+// credentialScope finds the projects that the credentials of a toolkit are in. It
+// answers nil without the public project.
+func credentialScope(dependencies Dependencies) (repos.CredentialScope, error) {
+	if dependencies.CurrentConfigurations == nil || !dependencies.CurrentConfigurations.publicProjectID.Valid() {
+		return nil, nil
+	}
+	scope, err := repos.NewCurrentExpansionScopeRepository(dependencies.AdmissionPool, dependencies.CurrentConfigurations.publicProjectID)
+	if err != nil {
+		return nil, fmt.Errorf("construct the scope of toolkit credentials: %w", err)
+	}
+	return scope, nil
+}
+
 // newDiscoveryClearances builds the check of the calls of found tools over the
 // live state of the platform (ADR-0080, issue 5040). It answers nil without the
 // public project, which a credential of a toolkit is resolved with.
 func newDiscoveryClearances(dependencies Dependencies, connectors *connectorapproval.Gate) (*repos.DiscoveryClearanceStore, error) {
-	if dependencies.CurrentConfigurations == nil || !dependencies.CurrentConfigurations.publicProjectID.Valid() {
-		return nil, nil
+	scope, err := credentialScope(dependencies)
+	if err != nil || scope == nil {
+		return nil, err
 	}
 	pool := dependencies.AdmissionPool
-	scope, err := repos.NewCurrentExpansionScopeRepository(pool, dependencies.CurrentConfigurations.publicProjectID)
-	if err != nil {
-		return nil, fmt.Errorf("construct discovery clearance scope: %w", err)
-	}
 	suspensions, err := repos.NewExecutionSuspensionRepository(pool)
 	if err != nil {
 		return nil, fmt.Errorf("construct discovery clearance suspensions: %w", err)

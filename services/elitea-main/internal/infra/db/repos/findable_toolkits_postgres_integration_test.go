@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	chatdiscoveryapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/chatdiscovery"
@@ -33,21 +35,26 @@ func (b blockedTools) GuardrailPolicy(context.Context) (guardrails.Policy, error
 // other item than the toolkits seeded after it.
 func (w *findableWorld) withToolkits(governed bool, suspended ...safety.Suspension) {
 	w.t.Helper()
-	connectors, _, err := ComposeConnectorGate(w.pool, false)
-	if err != nil {
-		w.t.Fatal(err)
-	}
-	runs, err := NewRunGovernance(w.pool)
-	if err != nil {
-		w.t.Fatal(err)
-	}
-	rules := chatdiscoveryapp.NewToolkitRules(chatdiscoveryapp.ToolkitSources{
-		Worker: workerOf{"jira", "github", "mcp", "memory", "web"}, Guardrails: blockedTools{"github": {"create_branch"}},
-		Types: toolkitcatalogue.NewStore(w.pool), Connectors: connectors, Suspensions: fixedSuspensions{active: suspended}, Runs: runs,
-		GovernedNow: func(context.Context) bool { return governed },
-	})
+	rules := toolkitRulesOver(w.t, w.pool, governed, suspended...)
 	w.repo.WithToolkitRules(rules)
 	w.probe.WithToolkitRules(rules)
+}
+
+func toolkitRulesOver(t *testing.T, pool *pgxpool.Pool, governed bool, suspended ...safety.Suspension) *chatdiscoveryapp.ToolkitRules {
+	t.Helper()
+	connectors, _, err := ComposeConnectorGate(pool, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runs, err := NewRunGovernance(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return chatdiscoveryapp.NewToolkitRules(chatdiscoveryapp.ToolkitSources{
+		Worker: workerOf{"jira", "github", "mcp", "memory", "web"}, Guardrails: blockedTools{"github": {"create_branch"}},
+		Types: toolkitcatalogue.NewStore(pool), Connectors: connectors, Suspensions: fixedSuspensions{active: suspended}, Runs: runs,
+		GovernedNow: func(context.Context) bool { return governed },
+	})
 }
 
 func (w *findableWorld) toolkit(number uint64, toolkitType, name, description, settings, meta string) objectids.ObjectID {

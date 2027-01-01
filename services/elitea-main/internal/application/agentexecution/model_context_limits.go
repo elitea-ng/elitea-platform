@@ -77,3 +77,18 @@ func currentFrozenModelContextLimits(version map[string]any) (*runtimev1.ModelCo
 	}
 	return &limits, nil
 }
+
+// WithoutResolvedModel takes the model that the freeze resolved out of a version.
+// A nested agent without a model of its own runs on the model of its caller; a
+// toolkit that a chat starts (ADR-0080) always does.
+func WithoutResolvedModel(frozen json.RawMessage) (json.RawMessage, error) {
+	var version map[string]json.RawMessage
+	if err := json.Unmarshal(frozen, &version); err != nil || version == nil {
+		return nil, unsupportedStart("the frozen version is not an object")
+	}
+	for _, key := range []string{currentModelReasoningKey, "model_context_limits", currentModelSupportsVisionKey, "model_fallback"} {
+		delete(version, key)
+	}
+	version["llm_settings"] = json.RawMessage(`{}`)
+	return json.Marshal(version)
+}
