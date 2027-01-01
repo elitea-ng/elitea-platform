@@ -8,7 +8,7 @@ import type { RuntimeCapabilities } from '@/shared/api/generated/model';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { server } from '@/test/setup';
 
-import { hiddenToolkitTypes, isInternalToolAvailable, useRuntimeCapabilities } from './runtimeCapabilities';
+import { hiddenToolkitTypes, isChatDiscoveryAvailable, isInternalToolAvailable, useRuntimeCapabilities } from './runtimeCapabilities';
 
 const RUST: RuntimeCapabilities = {
   worker: 'rust',
@@ -25,6 +25,17 @@ const RUST: RuntimeCapabilities = {
   },
   hidden_toolkit_types: ['jira', 'confluence', 'testio'],
 };
+
+describe('isChatDiscoveryAvailable', () => {
+  it('offers Auto-discovery until the server says otherwise, for every reason it gives', () => {
+    expect(isChatDiscoveryAvailable(undefined)).toBe(true);
+    expect(isChatDiscoveryAvailable(RUST)).toBe(true);
+    expect(isChatDiscoveryAvailable({ ...RUST, chat_discovery: { available: true } })).toBe(true);
+    for (const reason of ['platform_forbidden', 'project_off', 'nothing_to_find'] as const) {
+      expect(isChatDiscoveryAvailable({ ...RUST, chat_discovery: { available: false, reason } })).toBe(false);
+    }
+  });
+});
 
 describe('isInternalToolAvailable', () => {
   it('reports false for a tool the Rust worker still skips on a Rust deployment (#866)', () => {

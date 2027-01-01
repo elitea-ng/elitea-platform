@@ -154,6 +154,26 @@ type WorkspaceStorePurger interface {
 	PurgeOrphanedProjects(ctx context.Context, limit int) ([]objectids.ProjectID, error)
 }
 
+// ProjectContentPurger deletes the objects of a project that no bucket row names
+// (icons, avatars, agent media, skill files, run evidence, code frames and
+// sandbox packages), and everything else under its prefix. It is satisfied by
+// storage.ProjectContentPurger.
+type ProjectContentPurger interface {
+	PurgeProjectContent(ctx context.Context, projectID objectids.ProjectID) error
+}
+
+// KeyShredder destroys the keys of the encryption of private files of a deleted
+// project, and records it (StepKeyShred). It is satisfied by objectkeys.Shredder.
+type KeyShredder interface {
+	// ShredProject destroys the keys of the project, writes the record of the
+	// destruction in the database and outside it, and says how many versions it
+	// destroyed and how many records it wrote. It is repeatable, and it destroys
+	// nothing while a project row has the id.
+	ShredProject(ctx context.Context, projectID objectids.ProjectID) (destroyed, recorded int, err error)
+	// FinishSettled marks the destructions whose settle time is over as finished.
+	FinishSettled(ctx context.Context) (int64, error)
+}
+
 // ProjectVaultBootstrapper creates and removes a project's secrets vault. It is
 // satisfied by internal/api/v2/secrets.Handler.
 //
@@ -200,6 +220,12 @@ type Provisioner struct {
 	// workspace purges the project's workspace segments on delete; nil where
 	// no workspace store is composed (cleanupWorkspaceStore).
 	workspace WorkspaceStorePurger
+	// content purges what no bucket row names on delete (StepProjectContent);
+	// nil where no object store is composed.
+	content ProjectContentPurger
+	// shredder destroys the project keys as the last step of a delete that
+	// recorded keys (StepKeyShred); nil where no keys can exist.
+	shredder KeyShredder
 	// commit ends the deciding transaction of a delete. Nil is tx.Commit; a test
 	// replaces it to simulate a commit that reports an error.
 	commit        func(context.Context, pgx.Tx) error
@@ -259,6 +285,21 @@ func WithArtifactBuckets(buckets ArtifactBootstrapper) Option {
 // objects leaves the workspace_store step pending (#3853).
 func WithWorkspaceStore(purger WorkspaceStorePurger) Option {
 	return func(p *Provisioner) { p.workspace = purger }
+}
+
+// WithProjectContent supplies the purger of the content that has no bucket row.
+// Without it a delete has no project_content step, as a deployment with no
+// object store has nothing to purge.
+func WithProjectContent(purger ProjectContentPurger) Option {
+	return func(p *Provisioner) { p.content = purger }
+}
+
+// WithKeyShredder supplies the destroyer of the project keys. A delete that
+// finds keys of the project records the step on its journal row whether or not a
+// replica has this; a replica without it leaves the step pending, so the row
+// cannot complete over a key.
+func WithKeyShredder(shredder KeyShredder) Option {
+	return func(p *Provisioner) { p.shredder = shredder }
 }
 
 // WithProjectVault supplies the secrets-vault bootstrapper (#373). It is an
@@ -375,10 +416,14 @@ func (p *Provisioner) Provision(ctx context.Context, request Request) (Result, e
 
 	state := &provisionState{request: request}
 	result := Result{}
+	started := time.Now()
+	stepTimes := make([]any, 0, len(createSteps()))
 
 	for _, step := range createSteps() {
 		status := StepStatus{Step: step.name, Initialized: true}
+		stepStarted := time.Now()
 		err := step.create(ctx, p, state)
+		stepTimes = append(stepTimes, slog.Int64(step.name, time.Since(stepStarted).Milliseconds()))
 		if err != nil {
 			status.setFailed(safeStepMessage(step.name))
 			result.Steps = append(result.Steps, status)
@@ -410,6 +455,12 @@ func (p *Provisioner) Provision(ctx context.Context, request Request) (Result, e
 	}
 
 	result.ProjectID = state.projectID
+	// One line per created project, with the time of each step, so that an
+	// operator who sees slow first sign-ins can tell which step takes it.
+	p.logger.InfoContext(ctx, "project provisioned",
+		"project_id", state.projectID,
+		"elapsed_ms", time.Since(started).Milliseconds(),
+		slog.Group("step_ms", stepTimes...))
 	return result, nil
 }
 

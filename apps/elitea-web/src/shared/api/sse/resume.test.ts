@@ -47,8 +47,17 @@ describe('streamReconnectDelayMs', () => {
 
   it('never waits less than a Retry-After it was given, whatever the draw', () => {
     expect(streamReconnectDelayMs(1, 7, () => 0)).toBe(7_000);
-    expect(streamReconnectDelayMs(4, 7, () => 0.999_999)).toBe(8_000);
-    expect(streamReconnectDelayMs(2, 0, () => 0)).toBe(0);
+    expect(streamReconnectDelayMs(4, 7, () => 0.999_999)).toBe(15_000);
+    // 0, or a date already past (read as 0), is still a second: not an instant retry.
+    expect(streamReconnectDelayMs(2, 0, () => 0)).toBe(1_000);
+  });
+
+  it('spreads clients that were all told the same Retry-After above it, not onto the same second', () => {
+    const random = seeded(23);
+    const draws = Array.from({ length: 500 }, () => streamReconnectDelayMs(3, 7, random) ?? -1);
+    expect(Math.min(...draws)).toBeGreaterThanOrEqual(7_000);
+    expect(Math.max(...draws)).toBeLessThanOrEqual(7_000 + 4_000);
+    expect(new Set(draws).size).toBeGreaterThan(100);
   });
 
   it('gives up on a nonsensical attempt number rather than retrying immediately', () => {
@@ -66,6 +75,7 @@ describe('outageRetryDelayMs', () => {
     expect(Math.max(...draws)).toBeGreaterThan(25_000);
     expect(Math.min(...draws)).toBeLessThan(5_000);
     expect(outageRetryDelayMs(45, () => 0)).toBe(45_000);
+    expect(outageRetryDelayMs(45, () => 0.999_999)).toBe(45_000 + OUTAGE_RETRY_MS);
   });
 });
 

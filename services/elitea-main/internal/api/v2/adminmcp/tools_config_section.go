@@ -112,6 +112,7 @@ var ConfigSectionDecl = WriteDecl{
 		configEntry("break_glass", plans.LevelCritical),
 		configEntry("browser", plans.LevelNone),
 		configEntry("catalogue", plans.LevelNone),
+		configEntry("chat_discovery", plans.LevelNone),
 		configEntry("circuit_breaker", plans.LevelNone),
 		configEntry("client_telemetry", plans.LevelNone),
 		configEntry("cloud_executor", plans.LevelNone),

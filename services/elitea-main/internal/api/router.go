@@ -100,6 +100,7 @@ import (
 	v2predict "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/predict"
 	v2projectauditexport "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/projectauditexport"
 	v2projectbackups "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/projectbackups"
+	v2projectchatdiscovery "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/projectchatdiscovery"
 	v2projectcloudexecutor "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/projectcloudexecutor"
 	v2projectinfo "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/projectinfo"
 	v2projects "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/projects"
@@ -127,6 +128,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/webedge"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/webhook"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/artifactbootstrap"
+	chatdiscoveryapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/chatdiscovery"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/cleanupjournal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/connectorapproval"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/conversationactivity"
@@ -162,11 +164,13 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identityrepo"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage/encstore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/vectorclient"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/keys"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpregistry"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/objectkeys"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/projectbackup"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/material"
@@ -744,6 +748,12 @@ type RouterConfig struct {
 	// `workspace_store` cleanup-journal step. Unassigned, a delete leaves that
 	// step pending for a project that holds segment objects.
 	WorkspaceStore projectprovisioning.WorkspaceStorePurger
+	// RunStepsExportSinks and RunStepsExportGrace are the run_steps export the
+	// step retention pass reads (auditexport.Config.RunStepsSinks and
+	// ExpiryGrace). The delete of a project keeps the content of a run that an
+	// enabled sink has not received, the way the retention pass does.
+	RunStepsExportSinks []string
+	RunStepsExportGrace time.Duration
 	// MemoryData pays a memory toolkit's cleanup (the toolkit's namespace in
 	// elitea-vector) and a user's personal-memory cleanup; MemoryDataRecorded
 	// says whether a toolkit delete decided here owes the vector store a
@@ -1044,6 +1054,9 @@ type RouterConfig struct {
 	// hold a secret in plain text, per project (issue 3719). Nil leaves the
 	// posture check saying it did not look.
 	PosturePlaintextCredentials func(context.Context) ([]adminaccess.PlaintextCredentialCount, error)
+	// ObjectEncryptionOn says whether ELITEA_OBJECT_ENCRYPTION is on, for the
+	// access posture (ADR-0063). Nil: the posture does not say.
+	ObjectEncryptionOn func() bool
 	// SealedCredentials reads the sealed credential list of the console
 	// (ADR-0059 R2.17). Nil reads it from Pool; a test router with an
 	// unconnected pool sets a lister of its own.
@@ -1418,6 +1431,10 @@ func newProjectProvisioner(cfg RouterConfig, auditRecorder audit.Recorder) (*pro
 		options = append(options, projectprovisioning.WithWorkspaceStore(cfg.WorkspaceStore))
 	}
 	if cfg.ObjectStore != nil {
+		// The objects that no bucket row names (#4516).
+		if purger, purgerErr := newProjectContentPurger(cfg); purgerErr == nil {
+			options = append(options, projectprovisioning.WithProjectContent(purger))
+		}
 		bucketsRepo, bucketsErr := dbrepos.NewArtifactBucketsRepository(cfg.Pool)
 		objectsRepo, objectsErr := dbrepos.NewArtifactObjectsRepository(cfg.Pool)
 		if bucketsErr == nil && objectsErr == nil {
@@ -1434,6 +1451,12 @@ func newProjectProvisioner(cfg RouterConfig, auditRecorder audit.Recorder) (*pro
 		// the owner pool runs the tenant DDL and nothing else.
 		options = append(options, projectprovisioning.WithTenantOwner(
 			cfg.TenantOwnerPool, migrate.New(cfg.TenantOwnerPool, platformmigrations.Files), auditRecorder))
+	}
+	// The destruction of the project keys, the last step of a delete whose project
+	// had keys (ADR-0063, issue 4522). A delete of a project without keys never
+	// reaches it.
+	if shredder, shredErr := objectkeys.NewShredder(cfg.Pool, keyShredEvidence{store: cfg.ObjectStore, recorder: auditRecorder}, objectkeys.DefaultTTL); shredErr == nil {
+		options = append(options, projectprovisioning.WithKeyShredder(shredder))
 	}
 	return projectprovisioning.New(
 		cfg.Pool,
@@ -1978,6 +2001,14 @@ func newToolkitHandler(
 		options = append(options, v2toolkits.WithAllowProjectOwnLLMs(*cfg.AllowProjectOwnLLMs))
 	}
 	options = append(options, v2toolkits.WithCodeSandbox(cfg.CodeSandboxLanguages))
+	if cfg.Pool != nil {
+		// Whether the chat's Auto-discovery is available for the project
+		// (ADR-0080): the installation, the project's switch, and whether the
+		// project has anything to find.
+		if gate := newChatDiscoveryGate(cfg.Pool); gate != nil {
+			options = append(options, v2toolkits.WithChatDiscovery(gate))
+		}
+	}
 	if cfg.Pool != nil {
 		// The save-time thinking rule (ADR-0038) reads the catalogue the
 		// agent editor and the chat participants read.
@@ -3705,6 +3736,11 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					InitialGlobalAdmins:  append([]string(nil), cfg.PostureInitialGlobalAdmins...),
 					BreakGlass:           cfg.PostureBreakGlass,
 					PlaintextCredentials: cfg.PosturePlaintextCredentials,
+					ReservedBucketNames:  encstore.ReservedBucketNames(),
+					ReservedBucketPrefix: encstore.ReservedBucketPrefix,
+				}
+				if cfg.ObjectEncryptionOn != nil {
+					postureSources.ObjectEncryption = cfg.ObjectEncryptionOn
 				}
 				if mailer := cfg.Mailer; mailer != nil && postureSources.BreakGlass.MailerConfigured == nil {
 					postureSources.BreakGlass.MailerConfigured = mailer.Configured
@@ -6780,6 +6816,9 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// (internal/api/v2/configurations/project_settings_access.go),
 				// so there is no personal-project exception here.
 				projectCloudExecutor := newProjectCloudExecutorHandler(cfg.Pool)
+				// The project's own Auto-discovery switch (ADR-0080): read by
+				// any member, written by the project admin.
+				projectChatDiscovery := newProjectChatDiscoveryHandler(cfg.Pool)
 				// The project admin's kill switch (ADR-0041 decision 1):
 				// one agent of the project, or the whole project. Resolved
 				// in the project, so the project admin's safety.suspend
@@ -6818,6 +6857,9 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				r.With(requireProjectContextView).Get(v2projectcloudexecutor.ProjectPath, projectCloudExecutor.Get)
 				r.With(projectPermission(v2configs.ProjectSettingsEditPermission)).
 					Put(v2projectcloudexecutor.ProjectPath, projectCloudExecutor.Put)
+				r.With(requireProjectContextView).Get(v2projectchatdiscovery.ProjectPath, projectChatDiscovery.Get)
+				r.With(projectPermission(v2configs.ProjectSettingsEditPermission)).
+					Put(v2projectchatdiscovery.ProjectPath, projectChatDiscovery.Put)
 				r.With(requireProjectContextView).
 					Get("/project_info/prompt_lib/{projectID}/project-info", coreHandler.ProjectInfo)
 				r.With(requireProjectSettingsEdit).
@@ -7871,6 +7913,33 @@ func newProjectCloudExecutorHandler(pool *pgxpool.Pool) *v2projectcloudexecutor.
 		return v2projectcloudexecutor.NewHandler(nil)
 	}
 	return v2projectcloudexecutor.NewHandler(service)
+}
+
+// newChatDiscoveryGate is the router's Auto-discovery gate over the pool: the
+// installation setting, the project's switch and the "anything to find" probe.
+// Nil when the pool or the repository is missing.
+func newChatDiscoveryGate(pool *pgxpool.Pool) *chatdiscoveryapp.Gate {
+	if pool == nil {
+		return nil
+	}
+	repo, err := dbrepos.NewChatDiscoverySwitchRepository(pool)
+	if err != nil {
+		return nil
+	}
+	return chatdiscoveryapp.NewGate(platformconfig.NewCachedSection(
+		func(ctx context.Context) (platformconfig.ChatDiscoverySettings, error) {
+			return platformconfig.LoadChatDiscoverySettings(ctx, pool)
+		}, platformconfig.ChatDiscoverySettingsTTL)).WithProjects(repo).WithFindable(repo)
+}
+
+// newProjectChatDiscoveryHandler serves a project's Auto-discovery switch.
+// Without a database every call answers 503.
+func newProjectChatDiscoveryHandler(pool *pgxpool.Pool) *v2projectchatdiscovery.Handler {
+	gate := newChatDiscoveryGate(pool)
+	if gate == nil {
+		return v2projectchatdiscovery.NewHandler(nil)
+	}
+	return v2projectchatdiscovery.NewHandler(gate)
 }
 
 // newSecurityContentHandler serves a project's excerpt switch over the

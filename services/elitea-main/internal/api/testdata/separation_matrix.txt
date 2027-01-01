@@ -289,6 +289,7 @@ allowed allowed refused refused refused refused allowed    allowed    allowed  a
 allowed allowed refused refused refused refused allowed    allowed    refused  allowed  read    GET /api/v2/console/plugin_config_values/console/{plugin} section break_glass
 allowed allowed refused refused refused refused allowed    allowed    allowed  allowed  read    GET /api/v2/console/plugin_config_values/console/{plugin} section browser
 allowed allowed refused refused refused refused allowed    allowed    allowed  allowed  read    GET /api/v2/console/plugin_config_values/console/{plugin} section catalogue
+allowed allowed refused refused refused refused allowed    allowed    allowed  allowed  read    GET /api/v2/console/plugin_config_values/console/{plugin} section chat_discovery
 allowed allowed allowed refused refused refused allowed    allowed    allowed  allowed  read    GET /api/v2/console/plugin_config_values/console/{plugin} section circuit_breaker
 allowed allowed refused refused refused refused allowed    allowed    allowed  allowed  read    GET /api/v2/console/plugin_config_values/console/{plugin} section client_telemetry
 allowed allowed refused refused refused refused allowed    allowed    allowed  allowed  read    GET /api/v2/console/plugin_config_values/console/{plugin} section cloud_executor
@@ -340,6 +341,7 @@ allowed allowed refused refused refused refused allowed    allowed    allowed  r
 allowed allowed refused refused refused refused restricted restricted refused  refused  write   PUT /api/v2/console/plugin_config_values/console/{plugin} section break_glass
 allowed allowed refused refused refused refused allowed    allowed    allowed  refused  write   PUT /api/v2/console/plugin_config_values/console/{plugin} section browser
 allowed allowed refused refused refused refused allowed    allowed    allowed  refused  write   PUT /api/v2/console/plugin_config_values/console/{plugin} section catalogue
+allowed allowed refused refused refused refused allowed    allowed    allowed  refused  write   PUT /api/v2/console/plugin_config_values/console/{plugin} section chat_discovery
 allowed allowed allowed refused refused refused allowed    allowed    allowed  refused  write   PUT /api/v2/console/plugin_config_values/console/{plugin} section circuit_breaker
 allowed allowed refused refused refused refused allowed    allowed    allowed  refused  write   PUT /api/v2/console/plugin_config_values/console/{plugin} section client_telemetry
 allowed allowed refused refused refused refused allowed    allowed    allowed  refused  write   PUT /api/v2/console/plugin_config_values/console/{plugin} section cloud_executor

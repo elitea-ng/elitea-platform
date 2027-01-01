@@ -77,6 +77,20 @@ export const RuntimeCapabilities = zod
       .describe(
         "About how many tokens the tool definitions of each built-in module add to a model request (ADR-0073), by the names of `internal_tools`. A module without a measured size is left out. The estimate is the size of the definitions in bytes times 3/8; the server is the only place that computes it.\n",
       ),
+    chat_discovery: zod
+      .object({
+        available: zod.boolean(),
+        reason: zod
+          .enum(["platform_forbidden", "project_off", "nothing_to_find"])
+          .optional()
+          .describe(
+            "Why it is not available. `platform_forbidden`: an administrator ended it for the installation. `project_off`: the project administrator switched it off. `nothing_to_find`: the project has no agent, pipeline, toolkit or skill to find (only when the installation's release guard is past `legacy`). Absent when available.\n",
+          ),
+      })
+      .optional()
+      .describe(
+        "Client contract 2.7. Whether the chat's Auto-discovery (the Orchestrator toggle) is available for the request's project, or for the installation alone without a project. Absent when the deployment states no answer; a client then keeps offering it.\n",
+      ),
     allow_project_own_llms: zod
       .boolean()
       .optional()

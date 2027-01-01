@@ -285,6 +285,10 @@ pub struct PageGenerator<S: PageSearch + 'static> {
     pub settings: PageSettings,
     pub stop: StopSignal,
     pub thinking: Option<Thinking>,
+    /// The model service not admitting this workload, across the pages: a
+    /// page asks again after a delay, and the build ends at the third in a
+    /// row.
+    pub admission: crate::llm::refusal_text::AdmissionStreak,
 }
 
 /// The pages, in structure order, and the error lines.
@@ -296,12 +300,51 @@ pub struct GeneratedPages {
     /// records for it. Carried by id, not recovered from `errors`, because
     /// a page title may itself contain ": " or prefix another title.
     pub page_errors: HashMap<String, String>,
+    /// Set when a refusal that no retry can change cut the build short: the
+    /// sentence the person reads. The pages written before it are kept, the
+    /// others are failed. A build cut short never replaces a complete wiki
+    /// (see [`replaces_complete_wiki`]).
+    pub cut_short: Option<String>,
 }
 
 impl<S: PageSearch + 'static> PageGenerator<S> {
     fn think(&self, text: String) {
         if let Some(sink) = &self.thinking {
             sink(text);
+        }
+    }
+
+    /// [`Self::draft`], asked again after a delay while the model service does
+    /// not admit this workload, and ended by the third refusal in a row (of
+    /// all the pages, not of this one).
+    async fn draft_asking_again(
+        self: &Arc<Self>,
+        page: &PageSpec,
+        repo_context: &Arc<String>,
+    ) -> Result<String, EngineError> {
+        use crate::llm::refusal_text::AdmissionStep;
+        loop {
+            match Arc::clone(self).draft(page, Arc::clone(repo_context)).await {
+                Ok(content) => {
+                    self.admission.succeeded();
+                    return Ok(content);
+                }
+                Err(error) if self.stop.is_requested() => return Err(error),
+                Err(error) => match self.admission.failed(&error) {
+                    AdmissionStep::Other => return Err(error),
+                    AdmissionStep::Final(last) => return Err(last),
+                    AdmissionStep::Again => {
+                        self.think(format!(
+                            "I am on phase page_generation\nThe model service did not admit this workload; asking again for page: {}",
+                            page.page_name
+                        ));
+                        tokio::select! {
+                            () = tokio::time::sleep(self.admission.delay()) => {}
+                            () = self.stop.stopped() => return Err(EngineError::cancelled()),
+                        }
+                    }
+                },
+            }
         }
     }
 
@@ -317,7 +360,7 @@ impl<S: PageSearch + 'static> PageGenerator<S> {
             "I am on phase page_generation\nDrafting page: {}\nReasoning: Converting structural intent into detailed narrative leveraging repository signals.\nNext: Retrieve relevant symbols/files then invoke LLM.",
             page.page_name
         ));
-        match Arc::clone(&self).draft(&page, repo_context).await {
+        match self.draft_asking_again(&page, &repo_context).await {
             Ok(content) => Ok((
                 WikiPage {
                     page_id,
@@ -328,6 +371,9 @@ impl<S: PageSearch + 'static> PageGenerator<S> {
                 None,
             )),
             Err(error) if self.stop.is_requested() => Err(error),
+            // A refusal by the budget or the model provider is the same for
+            // every other page: the build ends here, and no page asks again.
+            Err(error) if crate::llm::refusal_text::halts(&error) => Err(error),
             Err(error) => {
                 self.think(format!(
                     "I am on phase page_generation\nPage failed: {}\nError: {}",
@@ -426,7 +472,10 @@ async fn blocking<T: Send + 'static>(
 ///
 /// # Errors
 ///
-/// Only a stop request; a failing page is a failed page.
+/// A stop request, or a refusal that no retry can change (the budget or the
+/// model provider's quota is spent, the credential was refused): the build
+/// ends at the first one, and no other page asks the model again. Any other
+/// failing page is a failed page.
 pub async fn generate_pages<S: PageSearch + 'static>(
     generator: Arc<PageGenerator<S>>,
     structure: &WikiStructureSpec,
@@ -443,16 +492,25 @@ pub async fn generate_pages<S: PageSearch + 'static>(
         work.len()
     ));
     let total = work.len();
+    // The id and the title of each page by slot, for the pages a refusal
+    // leaves undrafted.
+    let titles: Vec<(String, String)> = work
+        .iter()
+        .map(|(id, page)| (id.clone(), page.page_name.clone()))
+        .collect();
     generator.think(page_progress_event(total, 0, 0, None));
     let (mut done_count, mut failed_count) = (0, 0);
     let repo_context = Arc::new(repo_context.to_owned());
     let mut slots: Vec<Option<(WikiPage, Option<String>)>> = vec![None; work.len()];
     let mut tasks: JoinSet<(usize, PageResult)> = JoinSet::new();
     let mut pending = work.into_iter().enumerate();
-    // No new page starts after a stop request.
+    // The first refusal that no retry can change. No new page starts after
+    // it or after a stop request.
+    let mut refusal: Option<EngineError> = None;
     let spawn = |tasks: &mut JoinSet<_>,
-                 pending: &mut dyn Iterator<Item = (usize, (String, PageSpec))>| {
-        if generator.stop.is_requested() {
+                 pending: &mut dyn Iterator<Item = (usize, (String, PageSpec))>,
+                 refused: bool| {
+        if generator.stop.is_requested() || refused {
             return;
         }
         if let Some((slot, (page_id, page))) = pending.next() {
@@ -467,7 +525,7 @@ pub async fn generate_pages<S: PageSearch + 'static>(
         }
     };
     for _ in 0..MAX_CONCURRENCY {
-        spawn(&mut tasks, &mut pending);
+        spawn(&mut tasks, &mut pending, false);
     }
     while let Some(joined) = tasks.join_next().await {
         let (slot, result) = joined.map_err(|e| {
@@ -490,17 +548,76 @@ pub async fn generate_pages<S: PageSearch + 'static>(
                 ));
                 slots[slot] = Some(done);
             }
+            Err(error)
+                if !generator.stop.is_requested() && crate::llm::refusal_text::halts(&error) =>
+            {
+                // The pages that are drafting finish; none starts after this.
+                refusal.get_or_insert(error);
+            }
             Err(error) => {
                 tasks.abort_all();
                 return Err(error);
             }
         }
-        spawn(&mut tasks, &mut pending);
+        spawn(&mut tasks, &mut pending, refusal.is_some());
     }
     if generator.stop.is_requested() {
         return Err(EngineError::cancelled());
     }
-    Ok(gather(slots.into_iter().flatten()))
+    if let Some(error) = &refusal {
+        keep_written_pages(&mut slots, titles, error)?;
+    }
+    let mut generated = gather(slots.into_iter().flatten());
+    generated.cut_short = refusal.as_ref().map(crate::llm::refusal_text::described);
+    Ok(generated)
+}
+
+/// Whether a build with these pages may replace the wiki that is published
+/// for its source. A build cut short by a refusal ([`GeneratedPages::cut_short`])
+/// does not replace a wiki that is already there: that wiki is complete or
+/// is the last one a build finished, and a build with pages missing would
+/// make its search, its answers and its tools lose them. The first build of a
+/// source is published as it is, with its failed pages listed.
+#[must_use]
+pub const fn replaces_complete_wiki(pages: &GeneratedPages, wiki_exists: bool) -> bool {
+    pages.cut_short.is_none() || !wiki_exists
+}
+
+/// What a refusal that no retry can change leaves of a build. Pages drafted
+/// before the refusal are kept, as they were when a refused page was only a
+/// failed page; every other page is failed with the sentence, and none asks the
+/// model again. A build that drafted nothing ends with the refusal.
+///
+/// # Errors
+///
+/// `error`, when no page was drafted.
+fn keep_written_pages(
+    slots: &mut [Option<(WikiPage, Option<String>)>],
+    titles: Vec<(String, String)>,
+    error: &EngineError,
+) -> Result<(), EngineError> {
+    if !slots
+        .iter()
+        .flatten()
+        .any(|(page, _)| page.status == PageStatus::Completed)
+    {
+        return Err(error.clone());
+    }
+    let message = crate::llm::refusal_text::described(error);
+    for (slot, (page_id, title)) in titles.into_iter().enumerate() {
+        if slots[slot].is_none() {
+            slots[slot] = Some((
+                WikiPage {
+                    page_id,
+                    title,
+                    content: String::new(),
+                    status: PageStatus::Failed,
+                },
+                Some(message.clone()),
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// The drafted pages, in order, with each failed page's error line and its
@@ -542,6 +659,28 @@ mod tests {
 
     /// A failed page's message is kept by page id (#3985), so titles that
     /// prefix one another or hold ": " cannot take each other's error.
+    #[test]
+    fn a_build_cut_short_replaces_no_published_wiki() {
+        let whole = GeneratedPages::default();
+        let cut = GeneratedPages {
+            cut_short: Some("Your budget is spent.".into()),
+            ..GeneratedPages::default()
+        };
+        assert!(
+            replaces_complete_wiki(&whole, true),
+            "a whole build replaces"
+        );
+        assert!(replaces_complete_wiki(&whole, false));
+        assert!(
+            !replaces_complete_wiki(&cut, true),
+            "a build cut short keeps the published wiki"
+        );
+        assert!(
+            replaces_complete_wiki(&cut, false),
+            "the first build of a source is published as it is"
+        );
+    }
+
     #[test]
     fn a_failed_pages_error_is_kept_by_its_page_id() {
         let generated = gather([

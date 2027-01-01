@@ -24,10 +24,13 @@ import (
 // without mutual TLS or without a client allowlist: the listener is the only
 // way to the /llm surface, so either gap is a misconfiguration main() stops on.
 //
+// models answers ResolveModelRows; nil answers "not known" (a gateway with
+// no database).
+//
 // signals publishes the allowlist's refusals as edge identity refusals
 // (ADR-0058 E2.4c, #2362); nil publishes nothing.
-func newGatewayGRPC(cfg config.Config, llm, status http.Handler, signals *signalpub.Publisher, logger *slog.Logger) (*grpcapi.Server, error) {
-	service, err := grpcapi.NewService(grpcapi.Config{LLM: llm, Status: status, Logger: logger})
+func newGatewayGRPC(cfg config.Config, llm, status http.Handler, models grpcapi.ModelRows, signals *signalpub.Publisher, logger *slog.Logger) (*grpcapi.Server, error) {
+	service, err := grpcapi.NewService(grpcapi.Config{LLM: llm, Status: status, Models: models, Logger: logger})
 	if err != nil {
 		return nil, err
 	}

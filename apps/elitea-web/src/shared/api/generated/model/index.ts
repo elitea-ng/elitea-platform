@@ -1285,6 +1285,8 @@ export * from "./projectBudget.zod";
 export * from "./projectBudgetListing.zod";
 export * from "./projectBudgetRow.zod";
 export * from "./projectBudgetWrite.zod";
+export * from "./projectChatDiscovery.zod";
+export * from "./projectChatDiscoveryUpdate.zod";
 export * from "./projectCloudExecutorSwitch.zod";
 export * from "./projectCloudExecutorSwitchUpdate.zod";
 export * from "./projectContext.zod";

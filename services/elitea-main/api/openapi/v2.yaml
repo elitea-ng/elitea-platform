@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "2.5"
+  x-elitea-client-contract: "2.7"
   x-elitea-client-retired:
     "GET /admin/security_signals/{signal_id}": { since: "2.2", reason: "moved to a neutral address: GET /security_signals/{signal_id}" }
   description: |
@@ -7214,6 +7214,29 @@ components:
           type: boolean
           nullable: true
           description: true or false sets the project's value; null goes back to the platform default.
+    ProjectChatDiscovery:
+      type: object
+      description: >-
+        A project's own Auto-discovery switch (client contract 2.7): whether
+        the chat's Orchestrator may search the project for agents, pipelines,
+        toolkits and skills. A project that never saved a value is on. The
+        installation's setting is separate and wins: see
+        `chat_discovery` of getRuntimeCapabilities.
+        NOTE(W2): internal/application/chatdiscovery/gate.go (ProjectState).
+      required: [project_id, enabled]
+      properties:
+        project_id: { type: string, format: uuid }
+        enabled:
+          type: boolean
+          description: The project's own value. False keeps every chat in the project from searching or starting anything through the Orchestrator.
+    ProjectChatDiscoveryUpdate:
+      type: object
+      required: [enabled]
+      additionalProperties: false
+      properties:
+        enabled:
+          type: boolean
+          description: true or false.
     WorkspaceHandoffLimits:
       type: object
       description: The effective caps of the send.
@@ -23643,6 +23666,27 @@ components:
             A module without a measured size is left out. The estimate is the
             size of the definitions in bytes times 3/8; the server is the only
             place that computes it.
+        chat_discovery:
+          type: object
+          description: >
+            Client contract 2.7. Whether the chat's Auto-discovery (the
+            Orchestrator toggle) is available for the request's project, or for
+            the installation alone without a project. Absent when the
+            deployment states no answer; a client then keeps offering it.
+          required: [available]
+          properties:
+            available:
+              type: boolean
+            reason:
+              type: string
+              enum: [platform_forbidden, project_off, nothing_to_find]
+              description: >
+                Why it is not available. `platform_forbidden`: an administrator
+                ended it for the installation. `project_off`: the project
+                administrator switched it off. `nothing_to_find`: the project
+                has no agent, pipeline, toolkit or skill to find (only when the
+                installation's release guard is past `legacy`). Absent when
+                available.
         allow_project_own_llms:
           type: boolean
           description: >
@@ -24047,6 +24091,22 @@ components:
             gateway serves another model, or none, for that id, for example
             when the project's own model has the same id. Join the two lists on this field,
             not on `name`: two models can have the same `name`.
+        shadowed_by:
+          type: object
+          required: [name, shared]
+          description: >
+            `reviewed` only (client contract 2.6, issue 4905). Present when
+            another model has the same name and the gateway uses that one, never
+            this one. It names the model that is used. Absent when this model is
+            used, when the gateway does not say (for example an older gateway),
+            and when the model that is used is not in this list.
+          properties:
+            name:
+              type: string
+              description: The name of the model that is used (the same text as `name`).
+            shared:
+              type: boolean
+              description: True when the model that is used belongs to the platform's public project, not to the project asked about.
         display_name:
           type: string
           nullable: true
@@ -24293,6 +24353,7 @@ components:
                 - Internal
                 - DigestMismatch
                 - MediaTypeMismatch
+                - multipart_not_available
             message: { type: string }
             details:
               type: object
@@ -51294,6 +51355,90 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /elitea_core/project_chat_discovery/prompt_lib/{project_id}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      operationId: getProjectChatDiscovery
+      summary: Read a project's Auto-discovery switch
+      description: |
+        The project settings page (client contract 2.7). Whether chats in the
+        project may use the Orchestrator's search: a project that never saved a
+        value is on. The installation's own setting is read from
+        getRuntimeCapabilities. Requires `models.project_context.view` in the
+        project. NOTE(W2): internal/api/v2/projectchatdiscovery/handler.go.
+      tags: [settings]
+      responses:
+        '200':
+          description: The switch.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectChatDiscovery'
+        '400':
+          description: A bad project id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: No such project.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: No database.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    put:
+      operationId: setProjectChatDiscovery
+      summary: Turn a project's Auto-discovery on or off
+      description: |
+        The project settings page (client contract 2.7). Stores `enabled` as
+        the project's `chat_discovery` setting. Off takes effect at once for
+        every chat in the project: the next turn is a plain model chat, and
+        an answer that is already running finds and starts nothing new
+        (what it already started goes on). Requires `models.project_settings.edit`
+        in the project (the project admin). NOTE(W2): internal/api/v2/projectchatdiscovery/handler.go.
+      tags: [settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectChatDiscoveryUpdate'
+      responses:
+        '200':
+          description: The switch after the write.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectChatDiscovery'
+        '400':
+          description: A bad project id, or a body that is not one `enabled` of true or false.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: No such project.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: No database.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /elitea_core/security_content/prompt_lib/{project_id}:
     parameters:
       - $ref: '#/components/parameters/ProjectId'
@@ -67986,6 +68131,16 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '413':
+          description: >
+            `max_bytes` is more than Elitea accepts for the file. This is the answer
+            for a private file of a project whose files are encrypted: it is sent
+            through Elitea, which accepts at most the project's limit for one
+            object, so the grant is refused here and not after the file was sent.
+            The error code is `TooLarge`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
         '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
 
   /artifacts/grants/{projectID}/{grantID}:commit:
@@ -68101,7 +68256,13 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '409':
-          description: The grant was already committed or aborted
+          description: >
+            The grant was already committed or aborted, or the file cannot be
+            uploaded in parts. A private file of a project whose files are
+            encrypted is never uploaded in parts: the error code is
+            `multipart_not_available`. Create a new transfer grant and send the
+            whole file to the `url` that it returns; a client that reads this code
+            falls back to that upload and shows no error to the person.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -68169,7 +68330,10 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '409':
-          description: Digest or media-type mismatch, or the grant was already consumed
+          description: >
+            Digest or media-type mismatch, or the grant was already consumed, or
+            the file cannot be uploaded in parts (the error code is
+            `multipart_not_available`, see presignUploadPart)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }

@@ -4031,6 +4031,21 @@ main:
     # throttles, and the boot logs a WARN.
     ELITEA_TRUSTED_PROXY_CIDRS: ""
 
+    # ELITEA_SSO_ATTEMPTS_PER_MINUTE is how many OpenID Connect or SAML
+    # sign-in starts, and how many answers of the identity provider, one
+    # client address may make in a minute (each of the four counted apart).
+    # Empty: 120. A whole number from 30 to 6000; any other value stops
+    # elitea-main at boot. Raise it when the people of one company reach the
+    # platform through one or a few addresses and more than 120 of them sign
+    # in within a minute (a person who meets the limit sees a page that tries
+    # again by itself). It is a protection against abuse, so raise it only as
+    # far as the sign-ins you expect. The limit keys on the real address of
+    # the person, which elitea-main learns from X-Forwarded-For only from the
+    # proxies in ELITEA_TRUSTED_PROXY_CIDRS (global.trustedProxyCidrs); with
+    # none listed the limit is not applied at all. The counter
+    # elitea_auth_signin_throttled_total counts the refusals.
+    ELITEA_SSO_ATTEMPTS_PER_MINUTE: ""
+
     # ELITEA_IMAGE_GENERATION_MODEL is the gateway image model the agents'
     # image_generation internal tool calls (a global shared model). Empty:
     # filled from global.imageGenerationModel; empty there too, the chat
@@ -4388,6 +4403,14 @@ main:
     # the copies again. Turn "copy" on only when you prepare the switch. See
     # Operations, "Prepare the object store for GUIDs".
     STORAGE_GUID_COPIES: ""
+    # Encryption of private files by Elitea, with a key per project (ADR-0063).
+    # "off" (also empty) writes files as before. "on" encrypts every new private
+    # file before it reaches the bucket; it needs the vault key ring
+    # (vault.keyring). Any other value stops the start. Once a project key
+    # exists, "off" starts, reads encrypted files, and refuses new private files
+    # (they are never written in plain text); "on" writes again. A file that was
+    # written before stays readable, encrypted or not, whatever this says.
+    ELITEA_OBJECT_ENCRYPTION: ""
     # The cloud executor's sandbox limits (ADR-0034 decision 11). Empty takes
     # the service defaults (one hour of wall time per turn; the sandbox
     # backend's own CPU, memory and disk defaults).
@@ -6348,16 +6371,25 @@ web:
   probes:
     # There is no `location /` in spa.conf, so the container root returns 404 —
     # probing "/" would fail a perfectly healthy pod. /app/index.html is served by
-    # the SPA-shell location block. The image also answers /healthz from memory
-    # (#4857); the probes move to it with #4909, not here.
+    # the SPA-shell location block. The image of this release also answers
+    # /healthz from memory (#4857), but the image of the release before it does
+    # not, and a rolling update from it must not fail its probes on a path that
+    # an older image lacks: the probes stay on this path until two releases
+    # carry /healthz.
     liveness:
       path: /app/index.html
       periodSeconds: 20
       failureThreshold: 3
+      # Unset leaves the Kubernetes default of 1 second. values-gke.yaml sets 3:
+      # a pod that is busy serving assets and misses a 1-second answer three
+      # times in a row is restarted, which takes its connections with it.
+      # timeoutSeconds: 3
     readiness:
       path: /app/index.html
       periodSeconds: 10
       failureThreshold: 3
+      # Unset leaves the Kubernetes default of 1 second. values-gke.yaml sets 3.
+      # timeoutSeconds: 3
 
   # A CPU HPA: serving static assets is CPU and network work that scales
   # linearly with replicas. On by default, as for every other component; a
@@ -6368,6 +6400,9 @@ web:
     minReplicas: 2
     maxReplicas: 6
     targetCPUUtilizationPercentage: 70
+    # The HPA's `behavior`, rendered as written. Empty leaves the cluster's
+    # defaults. values-gke.yaml sets one.
+    behavior: {}
 
   # Rendered only while the floor (autoscaling.minReplicas, else replicaCount)
   # is above one.
@@ -7579,6 +7614,23 @@ llmGateway:
   nodeSelector: {}
   tolerations: []
   affinity: {}
+
+# ── The sub-application hosts: DeepWiki and Inventory (ADR-0077) ────────────
+#
+# What both hosts share. A host runs an invocation on the pod that accepted it,
+# start to end, so a pod that is moved ends the builds on it after the drain
+# time. A node scale-down, a node upgrade and GKE Autopilot do move pods, and
+# Autopilot caps the grace period of a moved pod at 600 seconds, which a build
+# of a large repository can outlast.
+subapps:
+  # false (the default) leaves the pods as they are. true pins the nodes of the
+  # DeepWiki and Inventory pods: the pods carry
+  # cluster-autoscaler.kubernetes.io/safe-to-evict: "false", so the cluster
+  # autoscaler never removes a node to pack nodes while one of them runs. A node
+  # that holds such a pod stays up, which costs money, and the value does not
+  # stop a node upgrade or a drain of the node that an operator or the cloud
+  # starts (those still end the build after the grace period).
+  pinNodes: false
 
 # ── DeepWiki provider service (ADR-0022) ─────────────────────────────────────
 #

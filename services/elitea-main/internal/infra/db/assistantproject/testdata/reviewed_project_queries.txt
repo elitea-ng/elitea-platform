@@ -23,6 +23,9 @@ api/v2/budgets/project_budgets.go :: SELECT COUNT(*) FROM centry.project p
 api/v2/budgets/write_path.go :: SELECT EXISTS (SELECT 1 FROM centry.project WHERE id = $1)
 api/project_backups_compose.go :: SELECT COALESCE(suspended, false) FROM centry.project WHERE id = $1
 api/v2/eliteacore/backup_sink.go :: SELECT suspended FROM centry.project WHERE id = $1
+infra/db/repos/agent_media_references.go :: SELECT d.project_id FROM centry.project_deletions AS d WHERE NOT EXIST
+objectkeys/postgres.go :: INSERT INTO elitea_storage.project_keys (project_guid, version, state,
+objectkeys/shred.go :: WITH absent AS ( SELECT NOT EXISTS (SELECT 1 FROM centry.project WHERE
 projectbackup/store.go :: SELECT COALESCE(name, '') FROM centry.project WHERE id = $1::uuid
 api/v2/eliteacore/handler.go :: SELECT name, name = $2 || owner_id::text FROM centry.project WHERE id
 api/v2/eliteacore/users_write.go :: SELECT name FROM centry.project WHERE id = $1

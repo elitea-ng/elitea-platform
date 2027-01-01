@@ -27,13 +27,21 @@ pub(crate) const PLATFORM_STEP_SETTLE_GRACE: Duration = Duration::from_secs(5);
 pub(crate) const PLATFORM_PUMP_IDLE_STEPS_PER_MINUTE_BUDGET: usize = 70;
 
 /// Takeover reconcile of a `Pending`/busy submission: first and capped interval.
-pub(crate) const CODE_PENDING_INITIAL_INTERVAL: Duration = CODE_RECONCILE_INTERVAL;
+/// The first retry is short because the usual cause is a supervisor that is
+/// restarting (a few seconds, #4879): a run that arrives in that gap asks again
+/// at once and then waits more and more, up to the cap, within its own deadline.
+pub(crate) const CODE_PENDING_INITIAL_INTERVAL: Duration = Duration::from_millis(500);
 pub(crate) const CODE_PENDING_MAX_INTERVAL: Duration = Duration::from_secs(5);
 /// Jitter removes up to this percent of an interval so Workers do not synchronise.
-pub(crate) const CODE_PENDING_JITTER_PERCENT: u64 = 25;
-/// Upper bound on takeover submissions in one minute of `Pending`.
+pub(crate) const CODE_PENDING_JITTER_PERCENT: u64 = 10;
+/// Upper bound on takeover submissions in one minute of `Pending`, the first
+/// one included.
 #[cfg(test)]
 pub(crate) const CODE_RECONCILE_SUBMISSIONS_PER_MINUTE_BUDGET: usize = 20;
+/// Submissions the budget keeps free for a clock that runs a little fast, a
+/// jitter sample that falls on the short side and a retry of the call itself.
+#[cfg(test)]
+pub(crate) const CODE_RECONCILE_SUBMISSIONS_HEADROOM: usize = 3;
 
 /// Next idle pump interval: doubles while idle, capped.
 pub(crate) fn next_idle_interval(current: Duration) -> Duration {
@@ -109,17 +117,34 @@ mod tests {
         assert!(steps * 3 < 240);
     }
 
+    /// The first retries of a run that meets a supervisor that is restarting:
+    /// 0.5, 1, 2, 4, then the cap of 5 seconds, each less up to a tenth by
+    /// jitter. The first is half of what it was (1 s), the cap is unchanged.
+    #[test]
+    fn a_run_in_a_restart_gap_asks_again_after_half_a_second_then_backs_off() {
+        let mut backoff = PendingBackoff::new();
+        let waits: Vec<Duration> = (0..6).map(|_| backoff.next(0)).collect();
+        assert_eq!(
+            waits,
+            [500, 1000, 2000, 4000, 5000, 5000].map(Duration::from_millis)
+        );
+        let mut jittered = PendingBackoff::new();
+        let first = jittered.next(u64::MAX);
+        assert!(first >= Duration::from_millis(450) && first < Duration::from_millis(500));
+    }
+
     #[test]
     fn pending_backoff_is_capped_jittered_and_bounded() {
         for sample in [0, 511, u64::MAX] {
             let mut backoff = PendingBackoff::new();
             let mut elapsed = Duration::ZERO;
-            let mut submissions = 0;
+            // The first submission is made before the first wait: it counts.
+            let mut submissions = 1;
             let mut previous = Duration::ZERO;
             while elapsed < Duration::from_mins(1) {
                 let wait = backoff.next(sample);
                 assert!(wait <= CODE_PENDING_MAX_INTERVAL);
-                assert!(wait * 4 >= CODE_PENDING_INITIAL_INTERVAL * 3);
+                assert!(wait * 10 >= CODE_PENDING_INITIAL_INTERVAL * 9);
                 if sample == 0 {
                     assert!(wait >= previous);
                 }
@@ -128,8 +153,10 @@ mod tests {
                 elapsed += wait;
             }
             assert!(
-                submissions <= CODE_RECONCILE_SUBMISSIONS_PER_MINUTE_BUDGET,
-                "{submissions}"
+                submissions
+                    <= CODE_RECONCILE_SUBMISSIONS_PER_MINUTE_BUDGET
+                        - CODE_RECONCILE_SUBMISSIONS_HEADROOM,
+                "{submissions} submissions in a minute, the first included, sample {sample}"
             );
         }
     }

@@ -187,7 +187,7 @@ const ChatBoxInner = memo(function ChatBox({
     setSelectedModel: data.setSelectedModel,
   });
   const { configuredModelProjectId, effectiveLlmSettings } = modelSelection;
-  const orchestrator = useOrchestratorModeState(screenConversation, isAgentsPage);
+  const orchestrator = useOrchestratorModeState(screenConversation, isAgentsPage, projectId);
   const sendTransport = useChatBoxSend({
     deps: { createConversation: lifecycle.createConversation, uploadAttachments: data.attachments.upload.uploadAttachments },
     setChatHistory: data.setChatHistory,

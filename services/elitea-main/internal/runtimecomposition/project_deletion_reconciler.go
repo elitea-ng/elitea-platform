@@ -123,6 +123,31 @@ type workspaceOrphanReconciler interface {
 	ReconcileWorkspaceOrphans(ctx context.Context, limit int) (int, error)
 }
 
+// keyShredFinisher is what a journal that also finishes the destructions of
+// project keys offers (projectprovisioning).
+type keyShredFinisher interface {
+	FinishKeyShreds(ctx context.Context) (int, error)
+}
+
+// finishKeyShreds marks the destructions of keys whose settle time is over as
+// finished. It is cheap, and it runs on every pass, also when no journal row is
+// open: a destruction is recorded as finished long after its journal row is
+// complete.
+func (r *ProjectDeletionReconciler) finishKeyShreds(ctx context.Context) {
+	finisher, ok := r.journal.(keyShredFinisher)
+	if !ok {
+		return
+	}
+	finished, err := finisher.FinishKeyShreds(ctx)
+	if err != nil {
+		r.logger.ErrorContext(ctx, "the destruction of project keys could not be marked finished; the next pass retries", "err", err)
+		return
+	}
+	if finished > 0 {
+		r.logger.InfoContext(ctx, "the destruction of project keys is finished: no process holds them any more", "destructions", finished)
+	}
+}
+
 func (r *ProjectDeletionReconciler) reconcileWorkspaceOrphans(ctx context.Context) int {
 	orphans, ok := r.journal.(workspaceOrphanReconciler)
 	if !ok {
@@ -140,6 +165,7 @@ func (r *ProjectDeletionReconciler) reconcileWorkspaceOrphans(ctx context.Contex
 // logged and counted; the journal row records its own backoff. The error is
 // non-nil only when a claim itself failed or ctx ended.
 func (r *ProjectDeletionReconciler) RunOnce(ctx context.Context) (int, error) {
+	defer r.finishKeyShreds(ctx)
 	worked := 0
 	for worked < r.config.BatchSize {
 		if err := ctx.Err(); err != nil {

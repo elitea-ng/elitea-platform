@@ -83,6 +83,14 @@ export interface ModelRow extends RowBase {
   readonly onlyOfPurpose: boolean;
   /** Capability keys the catalogue declares (`function_calling`, `vision` ...). */
   readonly capabilities: readonly string[];
+  /** Another model holds this one's name and is used instead; absent when this one is used or nothing is known. */
+  readonly shadowedBy?: ShadowedBy;
+}
+
+/** The model that holds a name instead of the row, and whether it is the platform's. */
+export interface ShadowedBy {
+  readonly name: string;
+  readonly shared: boolean;
 }
 
 export interface ProviderRow extends RowBase {
@@ -113,6 +121,34 @@ export interface BuildInput {
   readonly defaultValues: Readonly<Partial<Record<Purpose, string>>>;
   /** `name<<>>projectId` of a catalogue model to the capability keys it declares. */
   readonly capabilitiesByModel: ReadonlyMap<string, readonly string[]>;
+  /** `name<<>>projectId` of a catalogue model to the model that holds its name instead. */
+  readonly shadowedByModel?: ReadonlyMap<string, ShadowedBy>;
+}
+
+/**
+ * What the catalogue says about a model another row has pushed aside. An older
+ * server sends nothing, and a malformed answer is read as nothing: the row is
+ * then drawn without a note, as it always was.
+ */
+export function shadowedByOf(model: { readonly shadowed_by?: unknown }): ShadowedBy | undefined {
+  const by = model.shadowed_by;
+  if (typeof by !== 'object' || by === null) return undefined;
+  const record = by as Readonly<Record<string, unknown>>;
+  const name = record['name'];
+  if (typeof name !== 'string' || name.trim() === '') return undefined;
+  return { name, shared: record['shared'] === true };
+}
+
+/** The catalogue's marks, keyed as the page keys a model: `name<<>>projectId`. */
+export function shadowedByKey(
+  items: readonly { readonly name: string; readonly project_id: unknown; readonly shadowed_by?: unknown }[],
+): Map<string, ShadowedBy> {
+  const marks = new Map<string, ShadowedBy>();
+  for (const item of items) {
+    const shadowed = shadowedByOf(item);
+    if (shadowed !== undefined) marks.set(`${item.name}<<>>${String(item.project_id)}`, shadowed);
+  }
+  return marks;
 }
 
 /** A string or a number as text; anything else is not a value. */
@@ -216,6 +252,8 @@ function toModel(configuration: Record<string, unknown>, purpose: Purpose, input
   const tiers: ('high' | 'low')[] = [];
   if (data['high_tier'] === true) tiers.push('high');
   if (data['low_tier'] === true) tiers.push('low');
+  const key = `${modelName}<<>>${base.ownerProjectId}`;
+  const shadowedBy = input.shadowedByModel?.get(key);
   return {
     ...base,
     modelName,
@@ -224,7 +262,8 @@ function toModel(configuration: Record<string, unknown>, purpose: Purpose, input
     isDefault: modelName !== '' && input.defaultValues[purpose] === `${modelName}<<>>${base.ownerProjectId}`,
     tiers,
     onlyOfPurpose: false,
-    capabilities: input.capabilitiesByModel.get(`${modelName}<<>>${base.ownerProjectId}`) ?? [],
+    capabilities: input.capabilitiesByModel.get(key) ?? [],
+    ...(shadowedBy === undefined ? {} : { shadowedBy }),
   };
 }
 
