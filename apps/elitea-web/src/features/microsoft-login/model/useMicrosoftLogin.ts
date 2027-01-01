@@ -18,7 +18,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { redeemSignIn, refusalCode, startSignIn } from '../api/microsoftLoginApi';
-import type { MicrosoftLoginRedeemed, MicrosoftLoginStart } from '../api/microsoftLoginApi';
+import type { MicrosoftLoginRedeemed } from '../api/microsoftLoginApi';
 import { signInTokenKey } from '../lib/credentialKey';
 import { waitForHandoff } from '../lib/handoff';
 import { forgetSession, readSession, rememberSession, sessionOf } from '../lib/session';
@@ -37,6 +37,8 @@ export interface SignedIn {
 
 export interface UseMicrosoftLoginParams {
   readonly projectId: ProjectId | undefined;
+  /** Where to look when `projectId` does not hold the credential: a run can use one of the person's own project. */
+  readonly fallbackProjectId?: ProjectId | undefined;
   /** The saved credential's uuid, when the credential already exists. */
   readonly credentialUuid: string | undefined;
   /** Saves the credential and returns its uuid; `undefined` when it could not be saved. */
@@ -92,20 +94,31 @@ function throwIfAborted(signal: AbortSignal): void {
 interface FlowParams extends Pick<UseMicrosoftLoginParams, 'ensureSaved'> {
   readonly dataRef: { readonly current: Readonly<Record<string, unknown>> };
   readonly projectId: ProjectId;
+  readonly fallbackProjectId: ProjectId | undefined;
   readonly popup: Window;
   readonly signal: AbortSignal;
   readonly setPhase: (phase: LoginPhase) => void;
 }
 
+/** Start the sign-in in the first of the two projects that holds the credential. */
+async function startIn(projectId: ProjectId, fallbackProjectId: ProjectId | undefined, credentialId: string) {
+  try {
+    return { projectId, start: await startSignIn({ projectId, credentialId }) };
+  } catch (caught) {
+    if (fallbackProjectId === undefined || fallbackProjectId === projectId || refusalCode(caught) !== 'credential_not_found') throw caught;
+    return { projectId: fallbackProjectId, start: await startSignIn({ projectId: fallbackProjectId, credentialId }) };
+  }
+}
+
 /** Steps 2 to 5 of the flow. Throws a `SignInFailure`, a refusal, or an `expired`/`cancelled` error. */
-async function runFlow({ projectId, ensureSaved, dataRef, popup, signal, setPhase }: FlowParams): Promise<SignedIn> {
+async function runFlow({ projectId: firstProjectId, fallbackProjectId, ensureSaved, dataRef, popup, signal, setPhase }: FlowParams): Promise<SignedIn> {
   setPhase('saving');
   const credentialUuid = await ensureSaved();
   throwIfAborted(signal);
   if (credentialUuid === undefined) throw new SignInFailure('save_failed');
 
   setPhase('starting');
-  const start: MicrosoftLoginStart = await startSignIn({ projectId, credentialId: credentialUuid });
+  const { projectId, start } = await startIn(firstProjectId, fallbackProjectId, credentialUuid);
   throwIfAborted(signal);
   const authorizationUrl = safeAuthorizationUrl(start.authorization_url);
 
@@ -129,7 +142,7 @@ async function runFlow({ projectId, ensureSaved, dataRef, popup, signal, setPhas
 }
 
 export function useMicrosoftLogin(params: UseMicrosoftLoginParams): UseMicrosoftLoginResult {
-  const { projectId, credentialUuid, ensureSaved, credentialData, onSignedIn } = params;
+  const { projectId, fallbackProjectId, credentialUuid, ensureSaved, credentialData, onSignedIn } = params;
   const dataRef = useRef(credentialData);
   dataRef.current = credentialData;
   const [phase, setPhase] = useState<LoginPhase>('idle');
@@ -189,7 +202,7 @@ export function useMicrosoftLogin(params: UseMicrosoftLoginParams): UseMicrosoft
     const controller = new AbortController();
     abortRef.current = controller;
     setFailure(undefined);
-    runFlow({ projectId, ensureSaved, dataRef, popup, signal: controller.signal, setPhase })
+    runFlow({ projectId, fallbackProjectId, ensureSaved, dataRef, popup, signal: controller.signal, setPhase })
       .then(finish)
       .catch((caught: unknown) => {
         closePopup();
@@ -202,7 +215,7 @@ export function useMicrosoftLogin(params: UseMicrosoftLoginParams): UseMicrosoft
       .finally(() => {
         if (abortRef.current === controller) abortRef.current = null;
       });
-  }, [busy, projectId, ensureSaved, finish, closePopup]);
+  }, [busy, projectId, fallbackProjectId, ensureSaved, finish, closePopup]);
 
   const cancel = useCallback(() => {
     abortRef.current?.abort();

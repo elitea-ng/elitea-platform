@@ -702,9 +702,12 @@ impl ToolAdmissionPolicy {
     /// [`Self::sensitive_tool`] for a toolkit whose settings are at hand: an
     /// approved MCP server's pins give its tools their category.
     ///
-    /// The platform rule wins when both rules name the tool, and either wins
-    /// over the discovery floor, which asks for every other tool that is not
-    /// a declared `read` tool. Neither rule
+    /// The platform rule wins when both rules name the tool. A tool neither
+    /// names still asks when its toolkit type lists it as one that always
+    /// does (`toolkit_access::always_asks`): a send or a delete on
+    /// the person's own account, at every risk tier. Each of these wins over
+    /// the discovery floor, which asks for every other tool that is not a
+    /// declared `read` tool. No rule
     /// reads anything an agent author sets, except the pins' category for a
     /// tool the contract does not declare; the administrator who approved
     /// the server set those.
@@ -727,15 +730,21 @@ impl ToolAdmissionPolicy {
             });
         let rule = if platform {
             ApprovalRule::Platform
-        } else {
+        } else if let Some(rule) =
             self.approval
                 .rule_for(tool_category(toolkit_type, settings, tool_name))
-                .or_else(|| {
-                    self.discovery_floor()
-                        .then(|| toolkit_tool_asks_as(toolkit_type, settings, tool_name))
-                        .flatten()
-                        .map(|category| ApprovalRule::DiscoveryFloor { category })
-                })?
+        {
+            rule
+        } else if super::toolkit_access::always_asks(toolkit_type)
+            .is_some_and(|tools| any_alias_matches(tool_name, tools))
+        {
+            ApprovalRule::Builtin
+        } else {
+            let category = self
+                .discovery_floor()
+                .then(|| toolkit_tool_asks_as(toolkit_type, settings, tool_name))
+                .flatten()?;
+            ApprovalRule::DiscoveryFloor { category }
         };
         Some(self.sensitive_presentation(toolkit_type, toolkit_name, tool_name, rule))
     }

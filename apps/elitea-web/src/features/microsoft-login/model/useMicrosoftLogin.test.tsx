@@ -133,6 +133,37 @@ describe('useMicrosoftLogin', () => {
     expect(JSON.stringify(readSession(UUID))).not.toContain('access-token-1');
   });
 
+  it('looks in the fallback project when the first one does not hold the credential, and redeems there', async () => {
+    const PERSONAL = '00000009-0000-4000-8001-000000000000';
+    const starts: unknown[] = [];
+    let redeemBody: unknown;
+    server.use(
+      http.post(`${BASE}/microsoft_login\\:start`, async ({ request }) => {
+        const body = (await request.json()) as { readonly project_id: string };
+        starts.push(body.project_id);
+        return body.project_id === PERSONAL
+          ? HttpResponse.json(START)
+          : HttpResponse.json({ error: 'not found', code: 'credential_not_found' }, { status: 404 });
+      }),
+      http.post(`${BASE}/microsoft_login\\:redeem`, async ({ request }) => {
+        redeemBody = await request.json();
+        return HttpResponse.json(REDEEMED);
+      }),
+    );
+    const { result, onSignedIn } = setup({ fallbackProjectId: PERSONAL });
+
+    act(() => {
+      result.current.login();
+    });
+    await waitFor(() => expect(popup.location.href).toBe(AUTHORIZE));
+    act(() => {
+      callbackMessage({ handoff: 'handoff-1' });
+    });
+    await waitFor(() => expect(onSignedIn).toHaveBeenCalledTimes(1));
+    expect(starts).toEqual(['00000007-0000-4000-8001-000000000000', PERSONAL]);
+    expect(redeemBody).toMatchObject({ project_id: PERSONAL });
+  });
+
   it('keys a Default app sign-in by the authority the sign-in went to', async () => {
     server.use(
       http.post(`${BASE}/microsoft_login\\:start`, () => HttpResponse.json({ ...START, app: 'app-1' })),

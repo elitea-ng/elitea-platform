@@ -295,7 +295,7 @@ updates:
       - dependency-name: tree-sitter-swift
         versions: [">= 0.7.5"]
       # desktop-control's Linux backend shares zbus with the vendored
-      # agent-desktop-linux, which pins `=5.19.0`. Lift with its re-vendor.
+      # agent-desktop-linux, which pins zbus 5. Lift with its re-vendor.
       - dependency-name: zbus
         versions: [">= 6.0.0"]
       # rustls 0.23.48 deprecates `crypto::ring::default_provider()` and 0.23.49
@@ -495,7 +495,7 @@ updates:
       - dependency-name: adk-anthropic
         versions: [">= 3.0.0"]
       # The desktop host links the vendored agent-desktop adapters, which
-      # depend on `windows` 0.62.2 (Windows) and `zbus =5.19.2` (Linux); one
+      # depend on `windows` 0.62.2 (Windows) and `zbus =5.19.3` (Linux); one
       # version of each in the tree. windows 0.101 / zbus 6 move with a
       # re-vendor of agent-desktop (libs/rust/vendor/README.md). Lift then.
       - dependency-name: windows

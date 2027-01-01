@@ -45,7 +45,7 @@ import { test } from './lib/test';
 
 import { BASE_URL } from '../../playwright.config';
 import { testGuid } from '../../scripts/lib/test-guids.mjs';
-import { SNAPSHOT_TOLERANCE, chatLandmark, selectProject, settle, shellSettled, volatileRegions } from './lib/settle';
+import { SEEDED_WIKI_NOW, SNAPSHOT_TOLERANCE, chatLandmark, selectProject, settle, shellSettled, volatileRegions } from './lib/settle';
 
 
 /** The pack id the guard reads back; nothing on any stack states it. */
@@ -166,6 +166,7 @@ test('@visual brand-second-pack-chat', async ({ page }) => {
 });
 
 test('@visual brand-second-pack-deepwiki', async ({ page }) => {
+  await page.clock.setFixedTime(SEEDED_WIKI_NOW);
   await applySecondPack(page);
   // The sub-application screen (ADR-0024 decision 8): the seeded wiki, in its
   // own project, exactly as `deepwiki-browser` photographs it.

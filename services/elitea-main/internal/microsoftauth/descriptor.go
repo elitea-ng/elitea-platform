@@ -145,6 +145,18 @@ func For(configType string) (Descriptor, bool) {
 	return Descriptor{}, false
 }
 
+// CalendarToolkit is the Calendar toolkit type. It uses the Outlook credential.
+const CalendarToolkit = "outlook_calendar"
+
+// ForToolkit returns the descriptor of the credential a toolkit type uses. A
+// Microsoft toolkit has the name of its credential type, except the calendar.
+func ForToolkit(toolkitType string) (Descriptor, bool) {
+	if toolkitType == CalendarToolkit {
+		return For(Outlook)
+	}
+	return For(toolkitType)
+}
+
 // workerWithheldFields are the credential fields a worker never receives for a
 // delegated Microsoft credential (ADR-0057 decision 7): the worker holds an
 // access token only. It calls no token endpoint, so it has no use for the

@@ -974,6 +974,8 @@ const (
 	StartTargetInvalid Code = "start.target_invalid"
 	// The chat changed between the check and the store of the message, so the message was refused.
 	StartTurnNotStored Code = "start.turn_not_stored"
+	// The toolkit's Access setting must be Read only or Read and write, so the toolkit was not saved.
+	ToolkitAccessInvalid Code = "toolkit.access_invalid"
 	// The toolkit's list of allowed targets has an entry in the wrong form, so the toolkit was not saved.
 	ToolkitAllowedTargetsInvalid Code = "toolkit.allowed_targets_invalid"
 	// The platform requires a list of allowed targets for this toolkit type, and the toolkit has none, so it was not saved.

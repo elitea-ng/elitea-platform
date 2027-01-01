@@ -40,14 +40,20 @@ func TestFixedListKeepsWhatItOffersInItsOrderAndCasing(t *testing.T) {
 	}
 }
 
+// The calendar permissions are the platform's own; none is a default, so a
+// credential that exists asks for what it asked for before.
 func TestTheListsAreTheSDKsAndTheDefaultsAreOffered(t *testing.T) {
 	if got := strings.Join(Outlook.Names(), ","); got !=
-		"Mail.Read,Mail.ReadWrite,Mail.Send,Mail.Read.Shared,Mail.ReadWrite.Shared,Mail.Send.Shared" {
+		"Mail.Read,Mail.ReadWrite,Mail.Send,Mail.Read.Shared,Mail.ReadWrite.Shared,Mail.Send.Shared,"+
+			"Calendars.Read,Calendars.ReadWrite,Calendars.Read.Shared,Calendars.ReadWrite.Shared" {
 		t.Errorf("Outlook = %s", got)
 	}
 	if got := strings.Join(Teams.Names(), ","); got !=
 		"User.ReadBasic.All,Chat.Read,ChatMessage.Send,Chat.Create,Team.ReadBasic.All,Channel.ReadBasic.All,ChannelMessage.Send,ChannelMessage.Read.All" {
 		t.Errorf("Teams = %s", got)
+	}
+	if got := Outlook.Defaults(); !reflect.DeepEqual(got, []string{"Mail.Read"}) {
+		t.Errorf("Outlook defaults = %v", got)
 	}
 	// ChannelMessage.Read.All needs Entra admin consent: off by default.
 	for _, name := range Teams.Defaults() {

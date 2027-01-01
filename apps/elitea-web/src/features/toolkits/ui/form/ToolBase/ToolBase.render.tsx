@@ -15,6 +15,7 @@ import { ToolSection } from './ToolSection';
 import { resolveMcpExposureField, resolveToolGroups } from './ToolsSectionParts';
 import type { EditToolDetail, EditToolField, SetEditToolDetail, ToolPropertySchema, ToolSchema } from './types';
 import type { ResolvedFieldBehavior, ResolvedFieldOrder, ResolvedFieldPresentation, ResolvedSections } from './ToolBase.options';
+import { toolsWithinAccess } from './toolkitAccess';
 import type { ToolBaseSlots } from './ToolBase.types';
 
 /**
@@ -278,7 +279,7 @@ function resolveAvailableTools(schema: ToolSchema, settings: Readonly<Record<str
   const argsSchemas = selectedToolsSchema?.args_schemas;
   const hasArgsSchemas = argsSchemas !== undefined && Object.keys(argsSchemas).length > 0;
   const declaredTools = hasArgsSchemas ? Object.keys(argsSchemas) : selectedToolsSchema?.items?.enum;
-  return declaredTools ?? [];
+  return toolsWithinAccess(schema, settings, declaredTools ?? []);
 }
 
 function isPreconfiguredMcpType(editToolDetail: EditToolDetail): boolean {

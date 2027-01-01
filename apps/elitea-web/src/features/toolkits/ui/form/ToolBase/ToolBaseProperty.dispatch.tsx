@@ -11,6 +11,7 @@ import { OpenAPISchemaInput } from '../ToolOpenAPI/OpenAPISchemaInput';
 import { ArrayFieldInput } from './ArrayFieldInput';
 import { renderOauthAppSelect } from './OauthAppSelectField';
 import { ToolActionsSelector } from './ToolActionsSelector';
+import { renderToolkitAccess } from './ToolkitAccessField';
 import {
   BooleanField,
   CodeLanguageField,
@@ -21,7 +22,7 @@ import {
   ObjectField,
 } from './ToolBaseProperty.renderers';
 import { SecretFieldInput } from './SecretFieldInput';
-import { booleanFieldChecked, enumFieldEditValue, enumFieldOptions, isCredentialLikeKind, isIntegerKind, resolveAnyOfDefault } from './ToolBaseProperty.kinds';
+import { booleanFieldChecked, enumFieldEditValue, enumFieldOptions, enumFieldValue, isCredentialLikeKind, isIntegerKind, resolveAnyOfDefault } from './ToolBaseProperty.kinds';
 import type { FieldKind } from './ToolBaseProperty.kinds';
 import type { ToolBasePropertyCredentialContext, ToolBasePropertySlots } from './ToolBaseProperty.types';
 import { t } from '@/shared/i18n';
@@ -276,15 +277,6 @@ function renderBoolean(ctx: FieldRenderContext): ReactNode {
   );
 }
 
-/** The current/default-resolved enum value — split out of `renderEnum` to keep that function's own complexity low. */
-function resolveEnumValue(ctx: FieldRenderContext, options: readonly { value: string }[]): string {
-  const currentValue = ctx.settings[ctx.key];
-  if (options.some((option) => option.value === currentValue)) return currentValue as string;
-  const schemaDefault = resolveAnyOfDefault(ctx.schema);
-  if (options.some((option) => option.value === schemaDefault)) return schemaDefault as string;
-  return '';
-}
-
 function renderEnum(ctx: FieldRenderContext): ReactNode {
   const options = enumFieldOptions(ctx.schema, t('features.toolkits.toolBase.enumField.noChoice', 'Platform default'));
   return (
@@ -292,7 +284,7 @@ function renderEnum(ctx: FieldRenderContext): ReactNode {
       label={ctx.label}
       description={ctx.schema.description}
       required={ctx.required}
-      value={resolveEnumValue(ctx, options)}
+      value={enumFieldValue(ctx.schema, ctx.settings[ctx.key], options)}
       options={options}
       disabled={ctx.effectiveDisabled}
       onChange={(value) => ctx.editField(ctx.buildEditFieldPath(ctx.key), enumFieldEditValue(ctx.schema, value))}
@@ -383,6 +375,7 @@ function renderDefault(ctx: FieldRenderContext): ReactNode {
 const RENDERERS: Readonly<Record<FieldKind, (ctx: FieldRenderContext) => ReactNode>> = {
   openapiSpec: renderOpenapiSpec,
   oauthAppSelect: renderOauthAppSelect,
+  toolkitAccess: renderToolkitAccess,
   selectedTools: renderSelectedTools,
   array: renderArray,
   secret: renderSecret,
