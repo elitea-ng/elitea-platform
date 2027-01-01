@@ -42,10 +42,10 @@ type ProjectState struct {
 	Enabled bool `json:"enabled"`
 }
 
-// FindableSource says whether a project has anything an Auto-discovery search
-// could return: an agent, a pipeline, a toolkit or a skill. It is a project
-// fact, not an actor's: it ignores folder restrictions, so it can say yes when
-// one person finds nothing, and never says no while there is something.
+// FindableSource says whether a project has an item that Auto-discovery can
+// find. It is a project fact, not an actor's: it ignores folder restrictions,
+// so it can say yes when one person finds nothing, and never says no while
+// there is something.
 type FindableSource interface {
 	ProjectHasFindable(ctx context.Context, projectID objectids.ProjectID) (bool, error)
 }

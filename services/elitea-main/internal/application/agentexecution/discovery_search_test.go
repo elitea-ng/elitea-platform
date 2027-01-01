@@ -57,7 +57,7 @@ func TestBoundSearchRowsKeepsEightRowsInTwoKiB(t *testing.T) {
 	if len(rows) != GovernedSearchRows || searchRowsBytes(rows) > GovernedSearchBytes {
 		t.Fatalf("%d rows, %d bytes", len(rows), searchRowsBytes(rows))
 	}
-	if rows[0].Summary == "" || strings.Contains(rows[0].Summary, "\n") || rows[0].Tags != nil || rows[0].VersionID.Valid() {
+	if rows[0].Summary == "" || strings.Contains(rows[0].Summary, "\n") || rows[0].Tags != nil || rows[0].VersionID != items[0].VersionID {
 		t.Errorf("row = %+v", rows[0])
 	}
 	// Names that alone pass the limit: rows go, the best ones stay.
@@ -117,19 +117,19 @@ func TestSearchCapabilitiesByMode(t *testing.T) {
 		service.WithDiscovery(discoveryGateStub{mode: mode})
 		if _, err := service.SearchCapabilities(context.Background(), SearchCapabilitiesRequest{
 			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(3),
-			Query: "x", Kinds: kinds, Limit: 50, ByWords: true,
+			Query: "x", Kinds: kinds, Limit: 50, Mode: chatdiscovery.ModeGovernedToolkits,
 		}); err != nil {
 			t.Fatal(err)
 		}
 		return backend.seen
 	}
 	legacy := search(chatdiscovery.ModeLegacy)
-	if legacy.ByWords || legacy.Limit != MaxSearchCapabilitiesLimit || !slices.Contains(legacy.Kinds, "toolkit") {
+	if legacy.Mode.Governed() || legacy.Limit != MaxSearchCapabilitiesLimit || !slices.Contains(legacy.Kinds, "toolkit") {
 		t.Errorf("legacy = %+v", legacy)
 	}
 	for _, mode := range []chatdiscovery.Mode{chatdiscovery.ModeGoverned, chatdiscovery.ModeGovernedToolkits} {
 		governed := search(mode)
-		if !governed.ByWords || governed.Limit != GovernedSearchRows || !slices.Equal(governed.Kinds, []string{"agent", "pipeline"}) {
+		if governed.Mode != mode || governed.Limit != GovernedSearchRows || !slices.Equal(governed.Kinds, []string{"agent", "pipeline"}) {
 			t.Errorf("%s = %+v", mode, governed)
 		}
 		if asked := search(mode, "toolkit"); len(asked.Kinds) != 0 {

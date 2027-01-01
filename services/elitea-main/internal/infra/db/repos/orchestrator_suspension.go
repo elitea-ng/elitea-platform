@@ -113,11 +113,17 @@ func (r *OrchestratorCapabilitiesRepository) withoutSuspended(
 func (r *OrchestratorCapabilitiesRepository) stoppedApplications(
 	ctx context.Context, projectID objectids.ProjectID,
 ) (all bool, ids []string, err error) {
+	return stoppedApplications(ctx, r.suspensions, projectID)
+}
+
+func stoppedApplications(
+	ctx context.Context, suspensions SuspensionChecker, projectID objectids.ProjectID,
+) (all bool, ids []string, err error) {
 	ids = []string{}
-	if r.suspensions == nil {
+	if suspensions == nil {
 		return false, ids, nil
 	}
-	active, err := r.suspensions.Active(ctx)
+	active, err := suspensions.Active(ctx)
 	if err != nil {
 		return false, nil, fmt.Errorf("read the suspensions for the capability search: %w", err)
 	}

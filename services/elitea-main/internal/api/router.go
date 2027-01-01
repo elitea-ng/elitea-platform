@@ -699,6 +699,10 @@ type RouterConfig struct {
 	// recertification resumed a certification suspension. Nil: the
 	// gate's snapshot age applies.
 	SuspensionChanged func(id objectids.ObjectID)
+	// SuspensionState is the kill switch's state, for the capability answer
+	// of Auto-discovery: a stopped agent is not something to find. Nil knows
+	// no stop.
+	SuspensionState dbrepos.SuspensionChecker
 	// CatalogueGoverned is the process's credential governance profile
 	// (ADR-0039): when governed, the connector catalogue (ADR-0044 decision
 	// 1, #1501) is approved_only whatever the platform section says.
@@ -2760,7 +2764,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	// One Auto-discovery gate for the capability answer, the project switch and
 	// the item switches, so an item switch forgets the answer this process
 	// gave (ADR-0080).
-	chatDiscoveryGate := newChatDiscoveryGate(cfg.Pool)
+	chatDiscoveryGate := newChatDiscoveryGate(cfg.Pool, cfg.SuspensionState)
 	var itemDiscoveryFlush v2itemdiscovery.Flusher
 	if chatDiscoveryGate != nil {
 		itemDiscoveryFlush = chatDiscoveryGate
@@ -7937,7 +7941,7 @@ func newProjectCloudExecutorHandler(pool *pgxpool.Pool) *v2projectcloudexecutor.
 // newChatDiscoveryGate is the router's Auto-discovery gate over the pool: the
 // installation setting, the project's switch and the "anything to find" probe.
 // Nil when the pool or the repository is missing.
-func newChatDiscoveryGate(pool *pgxpool.Pool) *chatdiscoveryapp.Gate {
+func newChatDiscoveryGate(pool *pgxpool.Pool, suspensions dbrepos.SuspensionChecker) *chatdiscoveryapp.Gate {
 	if pool == nil {
 		return nil
 	}
@@ -7945,6 +7949,7 @@ func newChatDiscoveryGate(pool *pgxpool.Pool) *chatdiscoveryapp.Gate {
 	if err != nil {
 		return nil
 	}
+	repo.WithSuspensionGate(suspensions)
 	return chatdiscoveryapp.NewGate(platformconfig.NewCachedSection(
 		func(ctx context.Context) (platformconfig.ChatDiscoverySettings, error) {
 			return platformconfig.LoadChatDiscoverySettings(ctx, pool)

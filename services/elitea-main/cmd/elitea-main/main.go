@@ -4234,6 +4234,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		EvalHumanScoresRepo: evalHumanScoresRepository(evalRunsRepo),
 		ReleaseGate:         releaseGate,
 		SuspensionChanged:   executionSuspensions.gate.Notify,
+		SuspensionState:     executionSuspensions.gate,
 		// ADR-0044 decision 1 (#1501): the governed profile forces the
 		// connector catalogue to approved_only.
 		CatalogueGoverned:  credentialAdmission.Governed(),

@@ -33,6 +33,14 @@ VALUES (gen_random_uuid(), $1, '00000000-0000-0000-0000-000000000002', $2::jsonb
 		t.Fatalf("a system application = %v, %v; want nothing", found, err)
 	}
 	insert("agent", `{}`)
+	if found, err := repo.ProjectHasFindable(ctx, project); err != nil || found {
+		t.Fatalf("an agent without a version = %v, %v; want nothing", found, err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000002.application_versions (id, application_id, name, status, author_id, llm_settings, instructions, agent_type, meta, created_at)
+SELECT gen_random_uuid(), id, 'base', 'draft', '00000000-0000-0000-0000-000000000011', '{}'::jsonb, '', 'agent', '{}'::jsonb, now() AT TIME ZONE 'UTC'
+FROM p_00000000000000000000000000000002.applications`); err != nil {
+		t.Fatal(err)
+	}
 	if found, err := repo.ProjectHasFindable(ctx, project); err != nil || !found {
 		t.Fatalf("an agent = %v, %v; want something", found, err)
 	}

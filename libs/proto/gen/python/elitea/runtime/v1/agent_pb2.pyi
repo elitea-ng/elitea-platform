@@ -257,16 +257,26 @@ class OrchestratorConfigV1(_message.Message):
     def __init__(self, enabled: _Optional[bool] = ..., capability_index_json: _Optional[bytes] = ..., search_only_mode: _Optional[bool] = ..., total_capabilities: _Optional[int] = ..., max_delegation_depth: _Optional[int] = ..., capability_list: _Optional[_Union[CapabilityListV1, _Mapping]] = ...) -> None: ...
 
 class CapabilityListV1(_message.Message):
-    __slots__ = ("form", "text", "complete", "limits")
+    __slots__ = ("form", "text", "complete", "limits", "items")
     FORM_FIELD_NUMBER: _ClassVar[int]
     TEXT_FIELD_NUMBER: _ClassVar[int]
     COMPLETE_FIELD_NUMBER: _ClassVar[int]
     LIMITS_FIELD_NUMBER: _ClassVar[int]
+    ITEMS_FIELD_NUMBER: _ClassVar[int]
     form: CapabilityListFormV1
     text: str
     complete: bool
     limits: DiscoveryLimitsV1
-    def __init__(self, form: _Optional[_Union[CapabilityListFormV1, str]] = ..., text: _Optional[str] = ..., complete: _Optional[bool] = ..., limits: _Optional[_Union[DiscoveryLimitsV1, _Mapping]] = ...) -> None: ...
+    items: _containers.RepeatedCompositeFieldContainer[ListedCapabilityV1]
+    def __init__(self, form: _Optional[_Union[CapabilityListFormV1, str]] = ..., text: _Optional[str] = ..., complete: _Optional[bool] = ..., limits: _Optional[_Union[DiscoveryLimitsV1, _Mapping]] = ..., items: _Optional[_Iterable[_Union[ListedCapabilityV1, _Mapping]]] = ...) -> None: ...
+
+class ListedCapabilityV1(_message.Message):
+    __slots__ = ("id", "version_id")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    VERSION_ID_FIELD_NUMBER: _ClassVar[int]
+    id: str
+    version_id: str
+    def __init__(self, id: _Optional[str] = ..., version_id: _Optional[str] = ...) -> None: ...
 
 class DiscoveryLimitsV1(_message.Message):
     __slots__ = ("searches_per_turn", "describes_per_turn", "launches_per_turn", "child_tokens_per_turn", "child_cost_micros_per_turn")

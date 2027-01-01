@@ -14,6 +14,7 @@ import (
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/chatdiscovery"
 )
 
 // Stage 1/2/3 progressive-disclosure and RootBudgetEnvelope bounds.
@@ -122,7 +123,10 @@ func (b *RootBudget) Clone() *RootBudget {
 
 // Stage1CapabilityReader resolves actor-visible capabilities for an Orchestrator turn.
 type Stage1CapabilityReader interface {
+	// ListActorVisibleCapabilities is the list of legacy.
 	ListActorVisibleCapabilities(ctx context.Context, projectID objectids.ProjectID, actorUserID objectids.UserID) ([]CapabilityEntry, error)
+	// ListFindableCapabilities is the list of the modes after legacy.
+	ListFindableCapabilities(ctx context.Context, projectID objectids.ProjectID, actorUserID objectids.UserID, mode chatdiscovery.Mode) ([]CapabilityEntry, error)
 }
 
 // WithOrchestratorCapabilities configures Stage 1 capability resolution on the start service.
@@ -205,7 +209,14 @@ func (service *CurrentApplicationStartService) buildOrchestratorConfig(
 			MaxDelegationDepth:  maxDepth,
 		}, nil
 	}
-	entries, err := service.orchestratorCaps.ListActorVisibleCapabilities(ctx, request.ProjectID, request.ActorUserID)
+	mode := service.discoveryMode(ctx)
+	list := func(person objectids.UserID) ([]CapabilityEntry, error) {
+		if mode.Governed() {
+			return service.orchestratorCaps.ListFindableCapabilities(ctx, request.ProjectID, person, mode)
+		}
+		return service.orchestratorCaps.ListActorVisibleCapabilities(ctx, request.ProjectID, person)
+	}
+	entries, err := list(request.ActorUserID)
 	if err != nil {
 		return nil, err
 	}
@@ -214,14 +225,14 @@ func (service *CurrentApplicationStartService) buildOrchestratorConfig(
 		// A mandated run whose holder is someone else: the skills are the
 		// ones the holder can read, as the catalogue of every other turn.
 		// The agents, pipelines and toolkits stay the actor's.
-		held, err := service.orchestratorCaps.ListActorVisibleCapabilities(ctx, request.ProjectID, person)
+		held, err := list(person)
 		if err != nil {
 			return nil, err
 		}
 		entries = withHolderSkills(entries, held)
 	}
 	entries = catalogueCapabilities(entries, skillsAllowed)
-	if service.discoveryMode(ctx).Governed() {
+	if mode.Governed() {
 		return governedOrchestratorConfig(entries, service.discovery.DiscoveryLimits(ctx)), nil
 	}
 	index, err := BuildCapabilityIndex(entries)
@@ -288,9 +299,10 @@ type SearchCapabilitiesRequest struct {
 	Kinds       []string
 	Tags        []string
 	Limit       int
-	// ByWords asks for the search by words of the modes after legacy
-	// (ADR-0080). The service sets it; a caller's value is ignored.
-	ByWords bool
+	// Mode is the release guard of Auto-discovery (ADR-0080): the modes after
+	// legacy search by words, over the findable items. The service sets it; a
+	// caller's value is ignored.
+	Mode chatdiscovery.Mode
 }
 
 // SearchCapabilitiesOutcome holds matched bounded capability entries.
@@ -312,7 +324,11 @@ type DescribeCapabilityRequest struct {
 	ActorUserID objectids.UserID
 	Kind        string
 	ID          objectids.ObjectID
-	VersionID   objectids.ObjectID
+	// VersionID is none for the version that the mode picks. In the modes
+	// after legacy another value is only compared with that version.
+	VersionID objectids.ObjectID
+	// Mode: see SearchCapabilitiesRequest.Mode.
+	Mode chatdiscovery.Mode
 }
 
 // DescribeCapabilityOutcome holds bounded Stage 2 metadata.
@@ -335,7 +351,10 @@ type AdmitDelegatedLaunchRequest struct {
 	ParentGeneration  uint64
 	Kind              string
 	ID                objectids.ObjectID
-	VersionID         objectids.ObjectID
+	// VersionID: see DescribeCapabilityRequest.VersionID.
+	VersionID objectids.ObjectID
+	// Mode: see SearchCapabilitiesRequest.Mode.
+	Mode              chatdiscovery.Mode
 	ActiveAncestorIDs []objectids.ApplicationID
 	CurrentDepth      uint32
 	ClaimID           string
@@ -403,9 +422,12 @@ func (s *OrchestratorCapabilityService) discoveryOff(ctx context.Context, projec
 	return s.discovery != nil && s.discovery.Off(ctx, projectID)
 }
 
-// governed is true in the modes after legacy.
-func (s *OrchestratorCapabilityService) governed(ctx context.Context) bool {
-	return s.discovery != nil && s.discovery.DiscoveryMode(ctx).Governed()
+// mode is the release guard; legacy without a gate.
+func (s *OrchestratorCapabilityService) mode(ctx context.Context) chatdiscovery.Mode {
+	if s.discovery == nil {
+		return chatdiscovery.ModeLegacy
+	}
+	return s.discovery.DiscoveryMode(ctx)
 }
 
 // NewOrchestratorCapabilityService creates a capability discovery/launch service.
@@ -430,9 +452,10 @@ func (s *OrchestratorCapabilityService) SearchCapabilities(
 	if s.discoveryOff(ctx, req.ProjectID) {
 		return SearchCapabilitiesOutcome{}, nil
 	}
-	req.ByWords = s.governed(ctx)
+	req.Mode = s.mode(ctx)
+	governed := req.Mode.Governed()
 	maxRows := MaxSearchCapabilitiesLimit
-	if req.ByWords {
+	if governed {
 		maxRows = GovernedSearchRows
 	}
 	limit := req.Limit
@@ -448,7 +471,7 @@ func (s *OrchestratorCapabilityService) SearchCapabilities(
 	// alone answers nothing, and the others rank without them, so the limit
 	// and the total count only what is returned.
 	req.Kinds = searchableCapabilityKinds(req.Kinds)
-	if req.ByWords {
+	if governed {
 		// A toolkit cannot be launched, so it is not found either (ADR-0080).
 		req.Kinds = slices.DeleteFunc(req.Kinds, func(kind string) bool { return kind == "toolkit" })
 	}
@@ -470,7 +493,7 @@ func (s *OrchestratorCapabilityService) SearchCapabilities(
 	if len(out.Items) > limit {
 		out.Items = out.Items[:limit]
 	}
-	if req.ByWords {
+	if governed {
 		out.Items = boundSearchRows(out.Items)
 		out.Note = nothingFoundNote(out.ProjectItems, out.ProjectNames)
 	}
@@ -491,12 +514,13 @@ func (s *OrchestratorCapabilityService) DescribeCapability(
 	if s.discoveryOff(ctx, req.ProjectID) {
 		return DescribeCapabilityOutcome{}, ErrCapabilityNotFound
 	}
+	req.Mode = s.mode(ctx)
 	out, err := s.backend.DescribeCapability(ctx, req)
 	if err != nil {
 		return DescribeCapabilityOutcome{}, err
 	}
 	out.Trust = normalizeTrustState(out.Trust)
-	if s.governed(ctx) {
+	if req.Mode.Governed() {
 		out.SpecJSON, out.Truncated = governedCapabilitySpec(out.SpecJSON)
 		return out, nil
 	}
@@ -551,7 +575,8 @@ func (s *OrchestratorCapabilityService) AdmitDelegatedLaunch(
 			RefusalMessage: applicationcomposition.RuntimeMessage,
 		}, nil
 	}
-	if !s.governed(ctx) {
+	req.Mode = s.mode(ctx)
+	if !req.Mode.Governed() {
 		return s.backend.AdmitDelegatedLaunch(ctx, req)
 	}
 	req.MaxConversationLaunches = s.discovery.DiscoveryLimits(ctx).LaunchesPerConversation

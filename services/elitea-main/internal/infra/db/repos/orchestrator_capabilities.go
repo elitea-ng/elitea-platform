@@ -260,7 +260,7 @@ func (r *OrchestratorCapabilitiesRepository) SearchCapabilities(
 	ctx context.Context,
 	req agentexecutionapp.SearchCapabilitiesRequest,
 ) (agentexecutionapp.SearchCapabilitiesOutcome, error) {
-	if req.ByWords {
+	if req.Mode.Governed() {
 		return r.searchCapabilitiesByWords(ctx, req)
 	}
 	entries, err := r.ListActorVisibleCapabilities(ctx, req.ProjectID, req.ActorUserID)
@@ -291,12 +291,31 @@ func (r *OrchestratorCapabilitiesRepository) DescribeCapability(
 	if err != nil {
 		return agentexecutionapp.DescribeCapabilityOutcome{}, err
 	}
+	var rule findableApplications
+	if req.Mode.Governed() {
+		if rule, err = r.findable(ctx, schema, req.ProjectID, access); err != nil {
+			return agentexecutionapp.DescribeCapabilityOutcome{}, err
+		}
+	}
 	var outcome agentexecutionapp.DescribeCapabilityOutcome
 	err = r.projects.WithinProjectTx(
 		ctx,
 		req.ProjectID,
 		pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadOnly},
 		func(tx sqlExecutor) error {
+			if req.Mode.Governed() {
+				if req.Kind != "agent" && req.Kind != "pipeline" {
+					return agentexecutionapp.ErrCapabilityNotFound
+				}
+				version, err := rule.version(ctx, tx, req.Kind, req.ID, req.VersionID)
+				if err != nil {
+					return err
+				}
+				picked := req
+				picked.VersionID = objectids.ObjectID(version)
+				outcome, err = describeApplicationCapability(ctx, tx, schema, picked, access)
+				return err
+			}
 			switch req.Kind {
 			case "agent", "pipeline":
 				var err error
@@ -383,6 +402,13 @@ func (r *OrchestratorCapabilitiesRepository) AdmitDelegatedLaunch(
 	if err != nil {
 		return agentexecutionapp.AdmitDelegatedLaunchOutcome{}, err
 	}
+	var rule findableApplications
+	if req.Mode.Governed() {
+		if rule, err = r.findable(ctx, schema, req.ProjectID, access); err != nil {
+			return agentexecutionapp.AdmitDelegatedLaunchOutcome{}, err
+		}
+	}
+	asked := req
 	var outcome agentexecutionapp.AdmitDelegatedLaunchOutcome
 	err = r.projects.WithinProjectTx(
 		ctx,
@@ -533,6 +559,22 @@ func (r *OrchestratorCapabilitiesRepository) AdmitDelegatedLaunch(
 				derivedAncestors = make([]objectids.ApplicationID, 0, len(directParent.AncestorIDs)+1)
 				derivedAncestors = append(derivedAncestors, directParent.AncestorIDs...)
 				derivedAncestors = append(derivedAncestors, directParent.ApplicationID)
+			}
+			replayed := false
+			if asked.Mode.Governed() {
+				launchID := ""
+				if hasReceiptRequest {
+					launchID = delegatedLaunchID(
+						claim.ExecutionID, claim.Generation, rootInputSHA,
+						req.ParentLaunchID, req.CallID, req.BatchEventID, req.Ordinal,
+					)
+				}
+				version, repeated, err := launchVersion(ctx, tx, rule, asked, claim.ExecutionID, launchID)
+				if err != nil {
+					return err
+				}
+				// The query below reads exactly this version.
+				req.VersionID, replayed = objectids.ObjectID(version), repeated
 			}
 			var (
 				appID     objectids.ApplicationID
@@ -977,6 +1019,11 @@ FOR SHARE`, rootExecID, req.ProjectID, r.nowUTC()).Scan(&budgetEpoch); err != ni
 				return nil
 			}
 
+			if replayed {
+				// The version came from a receipt that the checks above did not
+				// find again: it is not the version of a new launch.
+				return agentexecutionapp.ErrCapabilityNotFound
+			}
 			// A replay above is no new launch, so only a new one is counted.
 			if refusal, err := conversationLaunchRefusal(ctx, tx, req); err != nil || refusal != nil {
 				if refusal != nil {

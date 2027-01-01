@@ -18,7 +18,7 @@ import (
 const asciiPunctuation = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~"
 
 // wantedItemsSQL is the visible items of the asked kinds and tags with their
-// words by field. %s is visibleApplicationsSQL.
+// words by field. %s is findableApplications.sql.
 const wantedItemsSQL = `
 WITH visible (id, version_id, kind, name, description, tags, is_foreign) AS MATERIALIZED (%s
 ), wanted AS MATERIALIZED (
@@ -143,7 +143,7 @@ WHERE total <= %[2]s::int OR place = 0 OR place * %[2]s::int / total <> (place -
 ORDER BY place`
 
 // searchCapabilitiesByWords is the search of the modes after legacy (ADR-0080).
-// Rights, filters and the stopped agents are part of the statement. An empty
+// The rule of what can be found is part of the statement. An empty
 // query lists the items by name; one with no word in it finds nothing. The
 // second pass runs only when the first fills fewer rows than asked, and the
 // names are read only when neither found anything.
@@ -160,15 +160,11 @@ func (r *OrchestratorCapabilitiesRepository) searchCapabilitiesByWords(
 	if err != nil {
 		return none, err
 	}
-	allStopped, stopped, err := r.stoppedApplications(ctx, req.ProjectID)
-	if err != nil || allStopped {
+	rule, err := r.findable(ctx, schema, req.ProjectID, access)
+	if err != nil || rule.allStopped {
 		return none, err
 	}
-	shown, visibleArgs := visibleApplicationsSQL(schema, req.ProjectID, access)
-	visibleArgs = append(visibleArgs, stopped)
-	visible := fmt.Sprintf(`
-SELECT * FROM (%s) AS shown (id, version_id, kind, name, description, tags, is_foreign)
-WHERE id <> ALL ($%d::uuid[])`, shown, len(visibleArgs))
+	visible, visibleArgs := rule.sql()
 	tags := make([]string, 0, len(req.Tags))
 	for _, tag := range req.Tags {
 		if tag = strings.ToLower(strings.TrimSpace(tag)); tag != "" {

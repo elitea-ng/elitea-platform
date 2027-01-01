@@ -9,6 +9,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/chatdiscovery"
 )
 
 // TestPostgresGovernedSearchMatchesBenchGolden holds the search by words to its
@@ -84,7 +85,7 @@ func TestPostgresGovernedSearchMatchesBenchGolden(t *testing.T) {
 		if len(kinds) > 0 {
 			out, err := repo.SearchCapabilities(t.Context(), agentexecutionapp.SearchCapabilitiesRequest{
 				ProjectID: pn(1), ActorUserID: objectids.UserIDFromTestNumber(11), Query: c.Request.Query,
-				Kinds: kinds, Tags: c.Request.Tags, Limit: limit, ByWords: true,
+				Kinds: kinds, Tags: c.Request.Tags, Limit: limit, Mode: chatdiscovery.ModeGoverned,
 			})
 			if err != nil {
 				t.Fatalf("%s: %v", c.Name, err)
@@ -110,7 +111,7 @@ func TestPostgresGovernedSearchMatchesBenchGolden(t *testing.T) {
 	seedSearchItems(t, pool, 6000, generated)
 	out, err := repo.SearchCapabilities(t.Context(), agentexecutionapp.SearchCapabilitiesRequest{
 		ProjectID: pn(1), ActorUserID: objectids.UserIDFromTestNumber(11), Query: "nothingmatches",
-		Kinds: []string{"agent", "pipeline"}, Limit: agentexecutionapp.GovernedSearchRows, ByWords: true,
+		Kinds: []string{"agent", "pipeline"}, Limit: agentexecutionapp.GovernedSearchRows, Mode: chatdiscovery.ModeGoverned,
 	})
 	if err != nil {
 		t.Fatal(err)

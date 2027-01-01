@@ -363,7 +363,19 @@ message CapabilityListV1 {
   // What the turn may use of Auto-discovery. Main sets the root budget of the
   // turn from it, also when a paused turn goes on.
   DiscoveryLimitsV1 limits = 4;
-  reserved 5 to 15;
+  // The agents and pipelines that `text` names, with the version that the
+  // person's list showed. The model does not read it: the worker sends the
+  // version back with a launch, and Main only compares it with the version it
+  // picks itself.
+  repeated ListedCapabilityV1 items = 5;
+  reserved 6 to 15;
+}
+
+// One item of a capability list. Both fields are GUIDs in canonical text.
+message ListedCapabilityV1 {
+  string id = 1;
+  string version_id = 2;
+  reserved 3 to 15;
 }
 
 // The limits of one turn with Auto-discovery (ADR-0080).

@@ -83,6 +83,31 @@ func TestCapabilityListLeavesWeakDescriptionsToTheSearch(t *testing.T) {
 	}
 }
 
+// The list tells the worker the version behind each agent and pipeline that it
+// names, and nothing else.
+func TestCapabilityListHoldsTheVersionsItShows(t *testing.T) {
+	t.Parallel()
+	items := listItems(1)
+	items[0].VersionID = objectids.ObjectIDFromTestNumber(801)
+	items = append(items,
+		CapabilityEntry{ID: objectids.ObjectIDFromTestNumber(900), VersionID: objectids.ObjectIDFromTestNumber(802), Kind: "pipeline", Name: "Vague thing", Summary: "Helper"},
+		CapabilityEntry{ID: objectids.ObjectIDFromTestNumber(902), VersionID: objectids.ObjectIDFromTestNumber(803), Kind: "skill", Name: "house-style", Summary: "Sets the style of a text."})
+	list := RenderCapabilityList(items)
+	if got := list.GetItems(); len(got) != 1 || got[0].GetId() != items[0].ID.String() || got[0].GetVersionId() != items[0].VersionID.String() {
+		t.Errorf("items = %v", got)
+	}
+	if strings.Contains(list.GetText(), items[0].VersionID.String()) {
+		t.Error("the model reads a version")
+	}
+	many := listItems(200)
+	for i := range many {
+		many[i].VersionID = objectids.ObjectIDFromTestNumber(uint64(1000 + i))
+	}
+	if got := RenderCapabilityList(many).GetItems(); len(got) != 0 {
+		t.Errorf("a list with numbers only holds %d versions", len(got))
+	}
+}
+
 // A name or a description is data: it cannot close the list or add a line.
 func TestCapabilityListKeepsTextInsideItsLine(t *testing.T) {
 	t.Parallel()

@@ -91,13 +91,25 @@ func RenderCapabilityList(entries []CapabilityEntry) *runtimev1.CapabilityListV1
 		runtimev1.CapabilityListFormV1_CAPABILITY_LIST_FORM_V1_NAMES,
 	} {
 		if text, fits := renderNamedCapabilities(sorted, unlisted, form == runtimev1.CapabilityListFormV1_CAPABILITY_LIST_FORM_V1_LINES); fits {
-			return &runtimev1.CapabilityListV1{Form: form, Text: text, Complete: unlisted == 0}
+			return &runtimev1.CapabilityListV1{Form: form, Text: text, Complete: unlisted == 0, Items: listedVersions(sorted)}
 		}
 	}
 	return &runtimev1.CapabilityListV1{
 		Form: runtimev1.CapabilityListFormV1_CAPABILITY_LIST_FORM_V1_COUNTS,
 		Text: renderCapabilityCounts(sorted),
 	}
+}
+
+// listedVersions is the version behind each agent and pipeline that a list with
+// names shows.
+func listedVersions(sorted []CapabilityEntry) []*runtimev1.ListedCapabilityV1 {
+	var items []*runtimev1.ListedCapabilityV1
+	for _, entry := range sorted {
+		if (entry.Kind == "agent" || entry.Kind == "pipeline") && entry.VersionID.Valid() && !leftToSearch(entry) {
+			items = append(items, &runtimev1.ListedCapabilityV1{Id: entry.ID.String(), VersionId: entry.VersionID.String()})
+		}
+	}
+	return items
 }
 
 // leftToSearch is true for an item that the list leaves out because its

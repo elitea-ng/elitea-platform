@@ -23,8 +23,9 @@ import (
 // so it carries the row lock, the revision, the actor and the lifecycle
 // outbox event that a write through the configurations API carries.
 type ChatDiscoverySwitchRepository struct {
-	pool      *pgxpool.Pool
-	mutations *CurrentConfigurationMutationRepository
+	pool        *pgxpool.Pool
+	mutations   *CurrentConfigurationMutationRepository
+	suspensions SuspensionChecker
 }
 
 var (
@@ -78,35 +79,36 @@ SELECT data FROM %s.configuration WHERE type = $1 ORDER BY seq LIMIT 1`, schema)
 	return setting.Enabled == nil || *setting.Enabled, nil
 }
 
-// ProjectHasFindable is true when the project has an agent, a pipeline, a
-// toolkit or a skill: anything the Orchestrator's search could return. It is
-// one cheap EXISTS per table, over the project and not the actor, so it
-// over-approximates (a folder restriction can hide the only item from one
-// person) and never under-approximates. An item switched off (ADR-0080) is not
-// found: an agent or pipeline counts by its default version, the one the
-// Orchestrator reads, and a toolkit by its own switch. A skill has none.
+// WithSuspensionGate makes the probe leave out the agents that the kill switch
+// stopped, as the list and the search do. A nil gate knows no stop.
+func (r *ChatDiscoverySwitchRepository) WithSuspensionGate(gate SuspensionChecker) *ChatDiscoverySwitchRepository {
+	if r != nil && gate != nil {
+		r.suspensions = gate
+	}
+	return r
+}
+
+// ProjectHasFindable is true when Auto-discovery can find an agent or a
+// pipeline in the project, by the rule of the list, the search and the launch
+// (findableApplications). It is a fact of the project and holds no right: it
+// asks for no person, so it knows no folder restriction. It then errs to "there
+// is something" for a person whose folders hide every item, and that person's
+// list is empty. It never errs the other way.
+//
+// Skills do not count. A chat without Auto-discovery has them too: a plain model
+// chat gets the project's skills through list_skills and load_skill.
 func (r *ChatDiscoverySwitchRepository) ProjectHasFindable(ctx context.Context, projectID objectids.ProjectID) (bool, error) {
 	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return false, chatdiscoveryapp.ErrProjectNotFound
 	}
-	var hasSkills bool
-	if err := r.pool.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, schema+".skills").Scan(&hasSkills); err != nil {
-		return false, fmt.Errorf("chat discovery: look for the skills table: %w", err)
+	allStopped, stopped, err := stoppedApplications(ctx, r.suspensions, projectID)
+	if err != nil {
+		return false, err
 	}
-	skills := "false"
-	if hasSkills {
-		skills = fmt.Sprintf(`EXISTS (SELECT 1 FROM %s.skills)`, schema)
-	}
+	query, args := findableApplications{schema: schema, projectID: projectID, allStopped: allStopped, stopped: stopped}.sql()
 	var findable bool
-	err = r.pool.QueryRow(ctx, fmt.Sprintf(`
-SELECT EXISTS (SELECT 1 FROM %[1]s.applications AS a
-        LEFT JOIN LATERAL (SELECT cv.meta FROM %[1]s.application_versions AS cv WHERE cv.application_id = a.id
-            ORDER BY (cv.id::text = COALESCE(a.meta->>'default_version_id', '')) DESC, (cv.name = 'base') DESC, cv.created_at ASC, cv.id ASC
-            LIMIT 1) AS dv ON true
-        WHERE (%[3]s) AND NOT %[4]s)
-    OR EXISTS (SELECT 1 FROM %[1]s.elitea_tools WHERE type <> 'application' AND NOT %[5]s)
-    OR %[2]s`, schema, skills, NotSystemApplicationSQL("a"), discoveryOffSQL("dv.meta"), discoveryOffSQL("meta"))).Scan(&findable)
+	err = r.pool.QueryRow(ctx, "SELECT EXISTS ("+query+")", args...).Scan(&findable)
 	if undefinedTable(err) {
 		return false, chatdiscoveryapp.ErrProjectNotFound
 	}

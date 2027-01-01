@@ -61,6 +61,7 @@ use super::application_tools::{
 use super::events::ApplicationToolPresentationCatalog;
 use super::orchestrator_list::{
     CallLimit, CapabilityList, GOVERNED_PREAMBLE, LIMIT_REACHED, MAX_GOVERNED_SEARCH_ROWS,
+    ShownVersions,
 };
 use super::pipeline::saved_child_scope_provider::{
     OrchestratorLaunchScopeParams, RegisteredSavedChildScopeProvider, SavedChildHttpOwner,
@@ -751,18 +752,21 @@ pub(crate) fn listed_orchestrator_toolset(
     if governed {
         runtime.budget.explain_limits();
     }
+    let shown = Arc::new(ShownVersions::new(list));
     let tools = vec![
         Arc::new(SearchCapabilitiesTool {
             runtime: Arc::clone(&runtime),
+            shown: Arc::clone(&shown),
             governed,
             calls: CallLimit::new(list.map(|list| list.searches)),
         }) as Arc<dyn Tool>,
         Arc::new(DescribeCapabilityTool {
             runtime: Arc::clone(&runtime),
+            shown: Arc::clone(&shown),
             governed,
             calls: CallLimit::new(list.map(|list| list.describes)),
         }) as Arc<dyn Tool>,
-        Arc::new(LaunchCapabilityTool { runtime }) as Arc<dyn Tool>,
+        Arc::new(LaunchCapabilityTool { runtime, shown }) as Arc<dyn Tool>,
     ];
     Arc::new(BasicToolset::new(
         ORCHESTRATOR_TOOLSET_NAME,
@@ -802,6 +806,7 @@ fn governed_search_row(item: &CapabilityEntry) -> Value {
 
 struct SearchCapabilitiesTool {
     runtime: Arc<OrchestratorRuntime>,
+    shown: Arc<ShownVersions>,
     governed: bool,
     calls: CallLimit,
 }
@@ -901,6 +906,7 @@ impl Tool for SearchCapabilitiesTool {
             .items
             .iter()
             .map(|item| {
+                self.shown.show(&item.id, &item.version_id);
                 if self.governed {
                     return governed_search_row(item);
                 }
@@ -937,6 +943,7 @@ impl Tool for SearchCapabilitiesTool {
 
 struct DescribeCapabilityTool {
     runtime: Arc<OrchestratorRuntime>,
+    shown: Arc<ShownVersions>,
     governed: bool,
     calls: CallLimit,
 }
@@ -1030,6 +1037,7 @@ impl Tool for DescribeCapabilityTool {
             trust = %resp.trust,
             truncated = resp.truncated,
         );
+        self.shown.show(&resp.id, &resp.version_id);
         Ok(Value::String(format_stage2_capability_spec(
             &resp.id,
             &resp.version_id,
@@ -1044,6 +1052,7 @@ impl Tool for DescribeCapabilityTool {
 
 struct LaunchCapabilityTool {
     runtime: Arc<OrchestratorRuntime>,
+    shown: Arc<ShownVersions>,
 }
 
 #[async_trait]
@@ -1080,7 +1089,8 @@ impl Tool for LaunchCapabilityTool {
         context: Arc<dyn ToolContext>,
         arguments: Value,
     ) -> adk_rust::Result<Value> {
-        let args = parse_launch_args(&arguments)?;
+        let mut args = parse_launch_args(&arguments)?;
+        args.shown_version_id = self.shown.of(args.id);
         execute_launch_tool(&self.runtime, Some(context), args, arguments).await
     }
 }
@@ -1099,6 +1109,9 @@ pub(crate) struct LaunchToolArgs {
     id: ApplicationId,
     /// `None` asks for the latest version.
     pub(crate) version_id: Option<ApplicationVersionId>,
+    /// The version the model was shown ([`ShownVersions`]), sent when the model
+    /// names none.
+    shown_version_id: Option<ApplicationVersionId>,
     task: String,
     inputs: Value,
 }
@@ -1174,6 +1187,7 @@ pub(crate) fn parse_launch_args(arguments: &Value) -> adk_rust::Result<LaunchToo
         kind,
         id,
         version_id,
+        shown_version_id: None,
         task,
         inputs,
     })
@@ -1239,7 +1253,7 @@ async fn resolve_launch_request(
         parent_generation: runtime.parent_generation,
         kind: args.kind.clone(),
         id: args.id,
-        version_id: args.version_id,
+        version_id: args.version_id.or(args.shown_version_id),
         active_ancestor_ids,
         current_depth: runtime.delegation_scope.depth(),
         claim_id: runtime.claim_id.clone(),

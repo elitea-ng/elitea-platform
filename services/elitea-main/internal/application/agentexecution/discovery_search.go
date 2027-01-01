@@ -119,16 +119,17 @@ type governedSearchRow struct {
 }
 
 // boundSearchRows makes the rows fit GovernedSearchRows and
-// GovernedSearchBytes. A row carries what a pick needs: the version is left out
-// (a launch takes the current one) and so are the tags, which the search has
-// used already. Lines are shortened before rows are dropped.
+// GovernedSearchBytes. A row carries what a pick needs, so the tags, which the
+// search has used already, are left out. The worker keeps the version for the
+// launch and does not show it, so it does not count. Lines are shortened before
+// rows are dropped.
 func boundSearchRows(items []CapabilityEntry) []CapabilityEntry {
 	items = items[:min(len(items), GovernedSearchRows)]
 	rows := make([]CapabilityEntry, len(items))
 	for _, runes := range governedSummaryRunes {
 		for i, item := range items {
 			rows[i] = CapabilityEntry{
-				ID: item.ID, Kind: item.Kind, Name: item.Name,
+				ID: item.ID, VersionID: item.VersionID, Kind: item.Kind, Name: item.Name,
 				Summary: truncateUTF8Runes(oneLine(item.Summary), runes), Trust: item.Trust,
 			}
 			if item.Similar {

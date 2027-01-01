@@ -1241,6 +1241,11 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 		if discoverySwitchErr != nil {
 			return nil, fmt.Errorf("construct chat discovery switch repository: %w", discoverySwitchErr)
 		}
+		launchGate, gateErr := requireSuspensionGate(dependencies.ExecutionSuspensions, "the delegated launch")
+		if gateErr != nil {
+			return nil, gateErr
+		}
+		chatDiscoverySwitch.WithSuspensionGate(launchGate)
 		discoveryGate := chatdiscoveryapp.NewGate(
 			platformconfig.NewCachedSection(func(ctx context.Context) (platformconfig.ChatDiscoverySettings, error) {
 				return platformconfig.LoadChatDiscoverySettings(ctx, dependencies.AdmissionPool)
@@ -1251,10 +1256,6 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 		}
 		if codeSources != nil {
 			orchestratorCapRepo.WithAllowedPurposes(codeSources.AllowedPurposes())
-		}
-		launchGate, gateErr := requireSuspensionGate(dependencies.ExecutionSuspensions, "the delegated launch")
-		if gateErr != nil {
-			return nil, gateErr
 		}
 		orchestratorCapRepo.WithSuspensionGate(launchGate)
 		agentStart.WithOrchestratorCapabilities(orchestratorCapRepo)

@@ -237,7 +237,6 @@ func TestNothingToFindIgnoresItemsSwitchedOffOnTheirDefaultVersion(t *testing.T)
 	}
 	r := router(db.Pool, &sink{}, nil)
 	agent := db.SeedAgent(t, dbtest.DefaultProject, dbtest.AgentSeed{Name: "only agent"})
-	toolkit := db.SeedToolkit(t, dbtest.DefaultProject, dbtest.ToolkitSeed{Name: "only kit"})
 	findable := func() bool {
 		t.Helper()
 		got, err := probe.ProjectHasFindable(context.Background(), dbtest.DefaultProject)
@@ -248,15 +247,11 @@ func TestNothingToFindIgnoresItemsSwitchedOffOnTheirDefaultVersion(t *testing.T)
 	}
 
 	if !findable() {
-		t.Fatal("a project with an agent and a toolkit has something to find")
+		t.Fatal("a project with an agent has something to find")
 	}
 	call(t, r, http.MethodPut, versionPath(agent), map[string]any{"discovery_off": true})
-	if !findable() {
-		t.Fatal("the toolkit is still findable")
-	}
-	call(t, r, http.MethodPut, "/elitea_core/tool_discovery/prompt_lib/"+project+"/"+toolkit.String(), map[string]any{"discovery_off": true})
 	if findable() {
-		t.Fatal("a project whose only items are off has nothing to find")
+		t.Fatal("a project whose only agent is off has nothing to find")
 	}
 	call(t, r, http.MethodPut, versionPath(agent), map[string]any{"discovery_off": false})
 	if !findable() {
