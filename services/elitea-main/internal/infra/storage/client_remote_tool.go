@@ -184,8 +184,9 @@ func (service *ClientApplicationVersionService) AuthorizeRemoteTool(
 		return RemoteToolGrant{}, ErrClientApplicationVersionUnresolvable
 	}
 	if !found || frozenTool.toolkitType != savedTool.toolkitType {
-		// The freeze omitted it for another reason (a toolkit schema this
-		// runtime does not have): a cloud turn could not call it either.
+		// The freeze omitted it for another reason (its selected tools are all
+		// blocked, or this runtime does not have its schema): a cloud turn
+		// could not call it either.
 		slog.InfoContext(ctx, "remote toolkit call: toolkit absent from the frozen version",
 			"project_id", request.ProjectID, "toolkit_id", request.ToolkitID)
 		return RemoteToolGrant{}, ErrRemoteToolNotInAgent
@@ -195,9 +196,8 @@ func (service *ClientApplicationVersionService) AuthorizeRemoteTool(
 		return RemoteToolGrant{}, ErrRemoteToolkitRefMismatch
 	}
 	// Membership is decided on the SAME selection the desktop's document
-	// carries (clientToolkitSelection): the frozen one, where a selection the
-	// freeze emptied means no tool, not every tool. Blocked names were refused
-	// above as blocked.
+	// carries (clientToolkitSelection): the frozen one. Blocked names were
+	// refused above as blocked.
 	selected, allTools := clientToolkitSelection(savedTool.selected, frozenTool.selected)
 	if !allTools && !containsExact(selected, request.ToolName) {
 		return RemoteToolGrant{}, ErrRemoteToolNotInAgent

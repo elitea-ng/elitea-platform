@@ -653,3 +653,60 @@ func TestEveryServedToolkitTypeIsRefusedWhenGuardrailsBlockIt(t *testing.T) {
 		})
 	}
 }
+
+// TestEveryServedToolkitTypeKeepsABlockedSelectionOnSave saves each served type
+// with a selection whose every tool is blocked. Create, update and fork store
+// the selection as sent: the run's freeze applies the block, and an empty stored
+// selection would mean that nobody chose a tool.
+func TestEveryServedToolkitTypeKeepsABlockedSelectionOnSave(t *testing.T) {
+	t.Parallel()
+
+	catalogue, fixtures := servedCatalogueFixtures(t)
+	withSelection := 0
+	for _, toolkitType := range sortedKeys(catalogue) {
+		settings := fixtures[toolkitType]
+		selected, _ := settings["selected_tools"].([]any)
+		if len(selected) == 0 {
+			continue
+		}
+		withSelection++
+		blocked := make([]string, 0, len(selected))
+		for _, name := range selected {
+			blocked = append(blocked, name.(string))
+		}
+		t.Run(toolkitType, func(t *testing.T) {
+			t.Parallel()
+
+			repo := newLifecycleRepo()
+			router := lifecycleRouter(repo, append(catalogueOptions(t, "rust"), toolkits.WithGuardrails(
+				&guardrailSourceStub{policy: guardrails.NewPolicy(
+					guardrails.PolicyInput{BlockedTools: map[string][]string{toolkitType: blocked}},
+				)},
+			))...)
+			body := map[string]any{"name": "autotest-blocked", "type": toolkitType, "settings": settings}
+			const project = "00000000-0000-0000-0000-000000000001"
+			toolkitID := objectids.ToolkitIDFromTestNumber(1).String()
+			for _, save := range []struct{ name, method, path string }{
+				{"create", http.MethodPost, "/tools/prompt_lib/" + project},
+				{"update", http.MethodPut, "/tool/prompt_lib/" + project + "/" + toolkitID},
+				{"fork", http.MethodPost, "/tools/fork/prompt_lib/" + project},
+			} {
+				if response := doJSON(t, router, save.method, save.path, body); response.Code >= http.StatusBadRequest {
+					t.Fatalf("%s %s: status=%d: %s", save.name, toolkitType, response.Code, response.Body.String())
+				}
+			}
+			want := map[string]any{"selected_tools": selected}
+			for step, written := range map[string][]map[string]any{
+				"create": repo.created, "update": repo.updated, "fork": repo.forked,
+			} {
+				if len(written) != 1 {
+					t.Fatalf("%s %s reached the repository %d times", step, toolkitType, len(written))
+				}
+				assertSettingsRoundTrip(t, toolkitType, step, want, written[0])
+			}
+		})
+	}
+	if withSelection < 40 {
+		t.Fatalf("only %d served types have tools to select, want at least 40", withSelection)
+	}
+}

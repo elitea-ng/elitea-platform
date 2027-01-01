@@ -170,8 +170,8 @@ func selectionService(t *testing.T, policy guardrails.Policy, savedSelection str
 }
 
 // resolvedGithubSelection answers toolkit 7's selected_tools and all_tools in
-// the desktop's resolved document.
-func resolvedGithubSelection(t *testing.T, service *ClientApplicationVersionService) ([]any, any) {
+// the desktop's resolved document, and whether the document has the toolkit.
+func resolvedGithubSelection(t *testing.T, service *ClientApplicationVersionService) (selected []any, allTools any, found bool) {
 	t.Helper()
 	document, err := service.Resolve(t.Context(), objectids.ProjectIDFromTestNumber(90106), objectids.UserIDFromTestNumber(11), objectids.ApplicationIDFromTestNumber(1), objectids.ApplicationVersionIDFromTestNumber(2))
 	require.NoError(t, err)
@@ -181,17 +181,16 @@ func resolvedGithubSelection(t *testing.T, service *ClientApplicationVersionServ
 	require.NoError(t, json.Unmarshal(document.VersionDetails, &details))
 	for _, tool := range details.Tools {
 		if tool["kind"] == ClientToolKindRemoteToolkit && tool["id"] == objectids.ToolkitIDFromTestNumber(7).String() {
-			selected, _ := tool["selected_tools"].([]any)
-			return selected, tool["all_tools"]
+			names, _ := tool["selected_tools"].([]any)
+			return names, tool["all_tools"], true
 		}
 	}
-	t.Fatal("the resolved document has no toolkit 7")
-	return nil, nil
+	return nil, nil, false
 }
 
 // The desktop's document and the remote call agree on a toolkit's selection:
-// both use the frozen selection, and a selection the freeze emptied reads as
-// no tool, never as "every tool"; a blocked tool is still refused as blocked.
+// both use the frozen selection, and a toolkit whose selected tools are all
+// blocked is in neither; a blocked tool is still refused as blocked.
 func TestRemoteToolSelectionIsTheResolvedDocumentsSelection(t *testing.T) {
 	t.Parallel()
 	authorize := func(service *ClientApplicationVersionService, tool string) error {
@@ -199,19 +198,19 @@ func TestRemoteToolSelectionIsTheResolvedDocumentsSelection(t *testing.T) {
 		return err
 	}
 
-	// Every selected tool blocked: the freeze empties the list.
+	// Every selected tool blocked: the freeze leaves the toolkit out.
 	emptied := selectionService(t, guardrails.NewPolicy(guardrails.PolicyInput{BlockedTools: map[string][]string{"github": {"read_file"}}}),
 		`["read_file"]`, []any{"read_file"})
-	selected, allTools := resolvedGithubSelection(t, emptied)
-	require.Empty(t, selected)
-	require.Equal(t, false, allTools, "an emptied selection must not read as every tool")
+	_, _, found := resolvedGithubSelection(t, emptied)
+	require.False(t, found, "a toolkit whose selected tools are all blocked offers nothing")
 	require.ErrorIs(t, authorize(emptied, "read_file"), ErrRemoteToolBlocked)
 	require.ErrorIs(t, authorize(emptied, "delete_repository"), ErrRemoteToolNotInAgent)
 
 	// One of two selected tools blocked.
 	partial := selectionService(t, guardrails.NewPolicy(guardrails.PolicyInput{BlockedTools: map[string][]string{"github": {"create_file"}}}),
 		`["read_file", "create_file"]`, []any{"read_file", "create_file"})
-	selected, allTools = resolvedGithubSelection(t, partial)
+	selected, allTools, found := resolvedGithubSelection(t, partial)
+	require.True(t, found)
 	require.Equal(t, []any{"read_file"}, selected)
 	require.Equal(t, false, allTools)
 	require.NoError(t, authorize(partial, "read_file"))
@@ -222,7 +221,8 @@ func TestRemoteToolSelectionIsTheResolvedDocumentsSelection(t *testing.T) {
 	// what the guardrails block.
 	every := selectionService(t, guardrails.NewPolicy(guardrails.PolicyInput{BlockedTools: map[string][]string{"github": {"create_file"}}}),
 		`[]`, nil)
-	selected, allTools = resolvedGithubSelection(t, every)
+	selected, allTools, found = resolvedGithubSelection(t, every)
+	require.True(t, found)
 	require.Empty(t, selected)
 	require.Equal(t, true, allTools)
 	require.NoError(t, authorize(every, "delete_repository"))
