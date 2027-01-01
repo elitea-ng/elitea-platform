@@ -79,6 +79,10 @@ type CurrentApplicationVersionFreezeRequest struct {
 	// only the agent the person talks to (#3572, ELITEA-0952), so the freeze
 	// adds no project_context snapshot.
 	Delegated bool
+	// ModelOfCaller is a freeze of an agent that always runs on the model of
+	// its caller (a toolkit that a chat starts, ADR-0080): no model is
+	// resolved, so a project without a default model can run it too.
+	ModelOfCaller bool
 }
 
 type CurrentAgentToolkitNameRequest struct {
@@ -299,33 +303,11 @@ func (service *CurrentApplicationToolSnapshotService) FreezeCurrentApplicationVe
 		// says why and costs no catalogue round trip.
 		return nil, false, unsupportedStartBecause("model resolution", UnsupportedStartRefused(RefusalInvalidLLMSettings))
 	}
-	// One catalogue read serves the agent's model, the summary model and
-	// the sub-agent models (#1936): the three used to read it apiece.
-	catalog, err := service.models.Get(ctx, configurationapp.CurrentModelCatalogQuery{
-		Section: configurationapp.CurrentModelSectionLLM, ProjectID: request.ProjectID,
-		PublicProjectID: service.publicProjectID, IncludeShared: true,
-	})
-	if err != nil {
-		if contextErr := ctx.Err(); contextErr != nil {
-			return nil, false, contextErr
+	fellBack := false
+	if !request.ModelOfCaller {
+		if fellBack, err = service.freezeCurrentModels(ctx, request, version); err != nil {
+			return nil, false, err
 		}
-		return nil, false, unsupportedStartBecause("model resolution", err)
-	}
-	fellBack, err := service.resolveCurrentAgentModel(ctx, request.ProjectID, catalog, version)
-	if err != nil {
-		if contextErr := ctx.Err(); contextErr != nil {
-			return nil, false, contextErr
-		}
-		return nil, false, unsupportedStartBecause("model resolution", err)
-	}
-	if err := service.freezeCurrentSummaryModel(request.ProjectID, catalog, request.SummaryLLMSettings, request.DefaultSummaryLLMSettings, version); err != nil {
-		if contextErr := ctx.Err(); contextErr != nil {
-			return nil, false, contextErr
-		}
-		return nil, false, unsupportedStartBecause("summary model resolution", err)
-	}
-	if err := service.freezeSubagentModels(request.ProjectID, catalog, request.InternalTools, version); err != nil {
-		return nil, false, unsupportedStartBecause("sub-agent model resolution", err)
 	}
 	normalizeCurrentAgentRuntimeProfile(ctx, version, request.ProjectID)
 	tools, ok := version["tools"].([]any)
@@ -337,6 +319,44 @@ func (service *CurrentApplicationToolSnapshotService) FreezeCurrentApplicationVe
 		return nil, false, err
 	}
 	return encoded, fellBack, nil
+}
+
+// freezeCurrentModels resolves the models of the version; it answers whether the
+// root model fell back to a replacement catalog entry.
+func (service *CurrentApplicationToolSnapshotService) freezeCurrentModels(
+	ctx context.Context,
+	request CurrentApplicationVersionFreezeRequest,
+	version map[string]any,
+) (bool, error) {
+	// One catalogue read serves the agent's model, the summary model and
+	// the sub-agent models (#1936): the three used to read it apiece.
+	catalog, err := service.models.Get(ctx, configurationapp.CurrentModelCatalogQuery{
+		Section: configurationapp.CurrentModelSectionLLM, ProjectID: request.ProjectID,
+		PublicProjectID: service.publicProjectID, IncludeShared: true,
+	})
+	if err != nil {
+		if contextErr := ctx.Err(); contextErr != nil {
+			return false, contextErr
+		}
+		return false, unsupportedStartBecause("model resolution", err)
+	}
+	fellBack, err := service.resolveCurrentAgentModel(ctx, request.ProjectID, catalog, version)
+	if err != nil {
+		if contextErr := ctx.Err(); contextErr != nil {
+			return false, contextErr
+		}
+		return false, unsupportedStartBecause("model resolution", err)
+	}
+	if err := service.freezeCurrentSummaryModel(request.ProjectID, catalog, request.SummaryLLMSettings, request.DefaultSummaryLLMSettings, version); err != nil {
+		if contextErr := ctx.Err(); contextErr != nil {
+			return false, contextErr
+		}
+		return false, unsupportedStartBecause("summary model resolution", err)
+	}
+	if err := service.freezeSubagentModels(request.ProjectID, catalog, request.InternalTools, version); err != nil {
+		return false, unsupportedStartBecause("sub-agent model resolution", err)
+	}
+	return fellBack, nil
 }
 
 func (service *CurrentApplicationToolSnapshotService) finishFreezeCurrentApplicationVersion(

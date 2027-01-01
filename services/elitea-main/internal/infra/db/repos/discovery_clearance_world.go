@@ -37,10 +37,7 @@ type DiscoveryClearanceWorld struct {
 	MayUse func(ctx context.Context, projectID objectids.ProjectID, person objectids.UserID) (bool, error)
 	// Scope finds the project that holds a person's own credentials, and the
 	// project whose shared credentials every project can use.
-	Scope interface {
-		PersonalProjectID(ctx context.Context, userID objectids.UserID) (objectids.ProjectID, error)
-		PublicProjectID(ctx context.Context) (objectids.ProjectID, error)
-	}
+	Scope CredentialScope
 	// Connectors holds the categories of the approved tools of MCP servers.
 	Connectors connectorapproval.ProjectViewer
 }
@@ -160,6 +157,9 @@ func (s *DiscoveryClearanceStore) itemOf(
 	var all []storedToolkit
 	var err error
 	if hasVersion {
+		if started, ok, err := s.startedToolkit(ctx, turn, call, version, policy); err != nil || ok {
+			return started, err
+		}
 		if err := s.pool.QueryRow(ctx, fmt.Sprintf(
 			`SELECT application_id FROM %s.application_versions WHERE id = $1`, turn.schema), version).
 			Scan(&item.application); errors.Is(err, pgx.ErrNoRows) {
@@ -211,84 +211,16 @@ ORDER BY tool.id`, turn.schema), turn.conversation, turn.project.String()))
 func (s *DiscoveryClearanceStore) toolkitFingerprint(
 	ctx context.Context, turn discoveryTurn, toolkit storedToolkit, policy guardrails.Policy,
 ) (string, string, error) {
-	state := discoveryclearance.ToolkitState{
-		ToolkitID: toolkit.id.String(), Type: toolkit.kind, Settings: toolkit.settings,
-		BlockedTools: policy.Runtime().BlockedTools[guardrails.CanonicalKey(toolkit.kind)],
-	}
-	signIn := ""
-	for _, reference := range discoveryclearance.References(toolkit.settings) {
-		credential, err := s.credential(ctx, turn, reference)
-		if err != nil {
-			return "", "", err
-		}
-		if credential.Own && signIn == "" {
-			signIn = credential.label
-		}
-		state.Credentials = append(state.Credentials, credential.Credential)
-	}
-	fingerprint, err := discoveryclearance.Fingerprint(state)
-	return fingerprint, signIn, err
-}
-
-type namedCredential struct {
-	discoveryclearance.Credential
-	label string
-}
-
-// credential resolves a name of the settings as a run does
-// (application/configurations): the person's own project, or the project of the
-// chat, and then a shared one of the public project.
-func (s *DiscoveryClearanceStore) credential(
-	ctx context.Context, turn discoveryTurn, reference discoveryclearance.Reference,
-) (namedCredential, error) {
-	home := turn.project
-	if reference.Own {
-		if !turn.person.Valid() {
-			return namedCredential{}, storage.ErrContentRejected
-		}
-		personal, err := s.world.Scope.PersonalProjectID(ctx, turn.person)
-		if err != nil && !errors.Is(err, ErrCurrentPersonalProjectNotFound) {
-			return namedCredential{}, err
-		}
-		home = personal
-	}
-	found := namedCredential{Credential: discoveryclearance.Credential{Title: reference.Title}}
-	if home.Valid() {
-		ok, err := s.readCredential(ctx, home, reference.Title, false, &found)
-		if err != nil || ok {
-			found.Own = ok && reference.Own
-			return found, err
-		}
-	}
-	public, err := s.world.Scope.PublicProjectID(ctx)
-	if err != nil {
-		return found, err
-	}
-	if public != home {
-		_, err = s.readCredential(ctx, public, reference.Title, true, &found)
-	}
-	return found, err
-}
-
-func (s *DiscoveryClearanceStore) readCredential(
-	ctx context.Context, projectID objectids.ProjectID, title string, sharedOnly bool, into *namedCredential,
-) (bool, error) {
-	schema, err := currentProjectSchema(projectID)
-	if err != nil {
-		return false, err
-	}
-	err = s.pool.QueryRow(ctx, fmt.Sprintf(`
-SELECT id::text, COALESCE(updated_at::text, ''), COALESCE(NULLIF(label, ''), elitea_title)
-FROM %s.configuration
-WHERE elitea_title = $1 AND (NOT $2 OR shared)
-ORDER BY id LIMIT 1`, schema), title, sharedOnly).Scan(&into.ID, &into.UpdatedAt, &into.label)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return false, nil
-	}
-	if err != nil {
-		return false, fmt.Errorf("read the credential of a found toolkit: %w", err)
-	}
-	return true, nil
+	return toolkitStateReader{
+		sql: pgxExecutor{queryer: s.pool}, project: turn.project,
+		personal: func() (objectids.ProjectID, error) {
+			if !turn.person.Valid() {
+				return objectids.ProjectID{}, storage.ErrContentRejected
+			}
+			return personalCredentialProject(ctx, s.world.Scope, turn.person)
+		},
+		public: func() (objectids.ProjectID, error) { return s.world.Scope.PublicProjectID(ctx) },
+	}.fingerprint(ctx, toolkit, policy.Runtime().BlockedTools[guardrails.CanonicalKey(toolkit.kind)])
 }
 
 // agentFingerprint is the state that a yes for an agent or a pipeline is given

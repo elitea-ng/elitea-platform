@@ -151,6 +151,11 @@ func (r ToolkitRule) Finds(toolkitType string, meta map[string]any, serverURL st
 	return safety.CheckSnapshot(r.suspended, safety.Subject{ProjectID: r.projectID, ToolkitType: toolkitType}) == nil
 }
 
+// BlockedTools are the blocked tools of the type.
+func (r ToolkitRule) BlockedTools(toolkitType string) []string {
+	return r.policy.Runtime().BlockedTools[guardrails.CanonicalKey(toolkitType)]
+}
+
 // Offered is the saved selection without the blocked tools.
 func (r ToolkitRule) Offered(toolkitType string, selected []string) []string {
 	kept := make([]string, 0, len(selected))

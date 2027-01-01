@@ -16,6 +16,7 @@ import (
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/chatdiscovery"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/toolkitlaunch"
 )
 
 // Stage 1/2/3 progressive-disclosure and RootBudgetEnvelope bounds.
@@ -41,6 +42,11 @@ const (
 	LaunchRefusalBudgetExceeded     = "DELEGATION_BUDGET_EXCEEDED"
 	// LaunchRefusalFloorUnsupported is the fault code of the same name.
 	LaunchRefusalFloorUnsupported = string(faults.DiscoveryFloorUnsupported)
+	// LaunchRefusalToolkitChanged: the settings of the toolkit are not those that
+	// this call started it with.
+	LaunchRefusalToolkitChanged = "TOOLKIT_SETTINGS_CHANGED"
+	// LaunchRefusalToolkitNotReady: the installation still has numbers for ids.
+	LaunchRefusalToolkitNotReady = "TOOLKIT_LAUNCH_NOT_AVAILABLE"
 )
 
 // ErrCapabilityNotFound is returned uniformly for missing, foreign, hidden,
@@ -555,7 +561,8 @@ func (s *OrchestratorCapabilityService) AdmitDelegatedLaunch(
 	if s == nil || s.backend == nil || !req.ProjectID.Valid() || !req.ActorUserID.Valid() || !req.ID.Valid() {
 		return AdmitDelegatedLaunchOutcome{}, ErrCapabilityNotFound
 	}
-	if req.Kind != "agent" && req.Kind != "pipeline" {
+	req.Mode = s.mode(ctx)
+	if req.Kind != "agent" && req.Kind != "pipeline" && (req.Kind != toolkitlaunch.Kind || !req.Mode.Toolkits()) {
 		return AdmitDelegatedLaunchOutcome{}, ErrCapabilityNotFound
 	}
 	if s.discoveryOff(ctx, req.ProjectID) {
@@ -593,16 +600,23 @@ func (s *OrchestratorCapabilityService) AdmitDelegatedLaunch(
 			RefusalMessage: applicationcomposition.RuntimeMessage,
 		}, nil
 	}
-	req.Mode = s.mode(ctx)
 	if !req.Mode.Governed() {
 		return s.backend.AdmitDelegatedLaunch(ctx, req)
 	}
 	req.MaxConversationLaunches = s.discovery.DiscoveryLimits(ctx).LaunchesPerConversation
 	out, err := s.backend.AdmitDelegatedLaunch(ctx, req)
 	if err == nil && out.RefusalCode == LaunchRefusalBudgetExceeded && !strings.HasPrefix(out.RefusalMessage, LimitReached) {
-		out.RefusalMessage = LimitReached + "this turn can start no more agents or pipelines. Answer with what you have."
+		out.RefusalMessage = LimitReached + "this turn can start no more " + LaunchNoun(req.Mode) + ". Answer with what you have."
 	}
 	return out, err
+}
+
+// LaunchNoun names what a chat can start, for the texts of the limits.
+func LaunchNoun(mode chatdiscovery.Mode) string {
+	if mode.Toolkits() {
+		return "agents, pipelines or toolkits"
+	}
+	return "agents or pipelines"
 }
 
 // FilterAndRankCapabilities applies query/kind/tag filters and relevance sorting.
