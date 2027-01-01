@@ -56,12 +56,17 @@ use super::application_tools::{
     ApplicationEventSender, ApplicationEventSignal, ApplicationResumeCoordinator,
     ApplicationToolDependencies, OrchestratorLaunchChildConfig, OrchestratorLaunchScope,
     PIPELINE_APPLICATION_AGENT_TYPE, materialize_application_runtime,
-    nested_application_interrupt_ids, nested_interrupt_result, with_orchestrator_launch_scope,
+    nested_application_interrupt_ids, nested_interrupt_result, orchestrator_launch_task,
+    with_orchestrator_launch_scope,
 };
 use super::events::ApplicationToolPresentationCatalog;
 use super::orchestrator_list::{
     CallLimit, CapabilityList, GOVERNED_PREAMBLE, LIMIT_REACHED, MAX_GOVERNED_SEARCH_ROWS,
     ShownVersions,
+};
+use super::orchestrator_toolkit::{
+    CONTEXT_KEY, MAX_CONTEXT_BYTES, TOOLKIT_KIND, credential_notes, gone_refusal, is_not_found,
+    unusable_toolkit,
 };
 use super::pipeline::saved_child_scope_provider::{
     OrchestratorLaunchScopeParams, RegisteredSavedChildScopeProvider, SavedChildHttpOwner,
@@ -696,6 +701,9 @@ pub(crate) enum OrchestratorLaunchOutcome {
         #[serde(default)]
         cost_micros: u64,
         parent_agent_path: Vec<String>,
+        /// What the person has to know about the run, beside its answer.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        note: Option<String>,
     },
     Paused {
         interrupt_kind: String,
@@ -711,6 +719,8 @@ pub(crate) enum OrchestratorLaunchOutcome {
         message: String,
         parent_agent_path: Vec<String>,
     },
+    /// Nothing was started, so the launch does not count.
+    Refused { code: String, message: String },
 }
 
 /// Execution seam for Stage 3 capability launches.
@@ -795,7 +805,11 @@ pub(crate) fn listed_orchestrator_toolset(
             toolkits,
             calls: CallLimit::new(list.map(|list| list.describes)),
         }) as Arc<dyn Tool>,
-        Arc::new(LaunchCapabilityTool { runtime, shown }) as Arc<dyn Tool>,
+        Arc::new(LaunchCapabilityTool {
+            runtime,
+            shown,
+            toolkits: governed && toolkits,
+        }) as Arc<dyn Tool>,
     ];
     Arc::new(BasicToolset::new(
         ORCHESTRATOR_TOOLSET_NAME,
@@ -1088,6 +1102,8 @@ impl Tool for DescribeCapabilityTool {
 struct LaunchCapabilityTool {
     runtime: Arc<OrchestratorRuntime>,
     shown: Arc<ShownVersions>,
+    /// Main says that this turn finds toolkits, so it can start one too.
+    toolkits: bool,
 }
 
 #[async_trait]
@@ -1097,7 +1113,11 @@ impl Tool for LaunchCapabilityTool {
     }
 
     fn description(&self) -> &'static str {
-        "Launch an actor-visible saved agent or pipeline autonomously with zero extra launch confirmation dialog."
+        if self.toolkits {
+            "Start one agent, pipeline or toolkit. A toolkit runs as an agent of its own that has only the tools of this toolkit: say in `task` what it has to do and answer, and put the facts it needs in `context`. Its tools that change or send something ask the person first."
+        } else {
+            "Launch an actor-visible saved agent or pipeline autonomously with zero extra launch confirmation dialog."
+        }
     }
 
     fn is_read_only(&self) -> bool {
@@ -1105,6 +1125,21 @@ impl Tool for LaunchCapabilityTool {
     }
 
     fn parameters_schema(&self) -> Option<Value> {
+        if self.toolkits {
+            return Some(json!({
+                "type": "object",
+                "properties": {
+                    "kind": { "type": "string", "enum": capability_kinds(true) },
+                    "id": { "type": "string", "description": "The GUID of the agent, pipeline or toolkit." },
+                    "version_id": { "type": "string", "description": "The GUID of a version; leave out for the latest. A toolkit has none." },
+                    "task": { "type": "string", "minLength": 1 },
+                    "inputs": { "type": "object", "description": "For an agent or a pipeline only." },
+                    "context": { "type": "string", "maxLength": MAX_CONTEXT_BYTES, "description": "For a toolkit only: facts from this chat that the task needs. The toolkit reads them as data." }
+                },
+                "required": ["kind", "id", "task"],
+                "additionalProperties": false
+            }));
+        }
         Some(json!({
             "type": "object",
             "properties": {
@@ -1125,6 +1160,11 @@ impl Tool for LaunchCapabilityTool {
         arguments: Value,
     ) -> adk_rust::Result<Value> {
         let mut args = parse_launch_args(&arguments)?;
+        if args.kind == TOOLKIT_KIND && !self.toolkits {
+            return Err(AdkError::tool(
+                "launch_capability kind must be agent or pipeline",
+            ));
+        }
         args.shown_version_id = self.shown.of(args.id);
         execute_launch_tool(&self.runtime, Some(context), args, arguments).await
     }
@@ -1158,7 +1198,7 @@ pub(crate) fn parse_launch_args(arguments: &Value) -> adk_rust::Result<LaunchToo
     if obj.keys().any(|key| {
         !matches!(
             key.as_str(),
-            "kind" | "id" | "version_id" | "task" | "inputs"
+            "kind" | "id" | "version_id" | "task" | "inputs" | CONTEXT_KEY
         )
     }) {
         return Err(AdkError::tool(
@@ -1168,8 +1208,8 @@ pub(crate) fn parse_launch_args(arguments: &Value) -> adk_rust::Result<LaunchToo
     let kind = obj
         .get("kind")
         .and_then(Value::as_str)
-        .filter(|k| matches!(*k, "agent" | "pipeline"))
-        .ok_or_else(|| AdkError::tool("launch_capability kind must be agent or pipeline"))?
+        .filter(|k| matches!(*k, "agent" | "pipeline" | TOOLKIT_KIND))
+        .ok_or_else(|| AdkError::tool("launch_capability kind must be agent, pipeline or toolkit"))?
         .to_owned();
     let id = obj
         .get("id")
@@ -1216,6 +1256,18 @@ pub(crate) fn parse_launch_args(arguments: &Value) -> adk_rust::Result<LaunchToo
     {
         return Err(AdkError::tool(
             "launch_capability inputs exceed task byte bound or contain NUL bytes",
+        ));
+    }
+    if kind == TOOLKIT_KIND
+        && (version_id.is_some() || inputs.as_object().is_some_and(|inputs| !inputs.is_empty()))
+    {
+        return Err(AdkError::tool(
+            "launch_capability takes no version_id and no inputs for a toolkit: use task and context",
+        ));
+    }
+    if orchestrator_launch_task(arguments).is_err() {
+        return Err(AdkError::tool(
+            "launch_capability takes context for a toolkit only, as a text of at most 4 KiB without NUL bytes",
         ));
     }
     Ok(LaunchToolArgs {
@@ -1303,12 +1355,28 @@ async fn resolve_launch_request(
     Ok((req, call_lineage))
 }
 
+/// The refusal of a toolkit's call that could not go on after a pause
+/// ([`RuntimeLaunchResumePreparer`]). Main is not asked again: another answer
+/// would run a child whose pause was not prepared.
+async fn stopped_call(
+    runtime: &OrchestratorRuntime,
+    tool_context: Option<&Arc<dyn ToolContext>>,
+) -> Option<Value> {
+    let (context, coordinator) = tool_context.zip(runtime.resume.as_ref())?;
+    coordinator
+        .take_stopped(context.invocation_id(), context.function_call_id())
+        .await
+}
+
 async fn execute_launch_tool(
     runtime: &OrchestratorRuntime,
     tool_context: Option<Arc<dyn ToolContext>>,
     args: LaunchToolArgs,
     raw_arguments: Value,
 ) -> adk_rust::Result<Value> {
+    if let Some(refusal) = stopped_call(runtime, tool_context.as_ref()).await {
+        return Ok(refusal);
+    }
     let next_depth = runtime.delegation_scope.depth().saturating_add(1);
     let is_resume_replay = match (&tool_context, runtime.resume.as_ref()) {
         (Some(ctx), Some(coordinator)) => {
@@ -1368,6 +1436,7 @@ async fn execute_launch_tool(
             launch_receipt,
             call_lineage,
             launch_delegation_scope,
+            reserved_spawn,
         },
     )
     .await
@@ -1388,6 +1457,14 @@ fn admission_matches_request(
     expected_id: ApplicationId,
     expected_version_id: Option<ApplicationVersionId>,
 ) -> bool {
+    if expected_kind == TOOLKIT_KIND {
+        // Main derives both ids: a toolkit has no agent id and no version.
+        return admission.kind == expected_kind
+            && admission
+                .application_id
+                .is_some_and(|id| id.is_valid() && id != expected_id)
+            && admission.version_id.is_some_and(|id| id.is_valid());
+    }
     admission.kind == expected_kind
         && admission.application_id == Some(expected_id)
         && expected_version_id.is_none_or(|expected| admission.version_id == Some(expected))
@@ -1547,6 +1624,8 @@ struct AdmittedLaunchCall {
     launch_receipt: DelegatedLaunchReceipt,
     call_lineage: PipelineToolCallLineage,
     launch_delegation_scope: DelegationScope,
+    /// This call took one of the turn's launches.
+    reserved_spawn: bool,
 }
 
 fn handle_paused_outcome(
@@ -1592,6 +1671,7 @@ async fn run_admitted_capability(
         launch_receipt,
         call_lineage,
         launch_delegation_scope,
+        reserved_spawn,
     } = call;
     let (Some(application_id), Some(version_id)) = (admission.application_id, admission.version_id)
     else {
@@ -1633,6 +1713,12 @@ async fn run_admitted_capability(
         .await;
     drop(ancestor_guard);
 
+    if let Ok(OrchestratorLaunchOutcome::Refused { code, message }) = &outcome {
+        if reserved_spawn {
+            runtime.budget.refund_spawn();
+        }
+        return Ok(launch_refusal_value(&admission.name, code, message));
+    }
     finalize_launch_outcome(
         runtime,
         application_id,
@@ -1704,10 +1790,11 @@ pub(super) fn finalize_launch_outcome(
             let mut answer =
                 serde_json::to_value(&outcome).unwrap_or_else(|_| json!({"status": "completed"}));
             if let Some(object) = answer.as_object_mut() {
-                object.insert(
-                    "note".to_owned(),
-                    Value::from(runtime.budget.refusal_message(budget_err)),
-                );
+                let mut note = runtime.budget.refusal_message(budget_err);
+                if let Some(earlier) = object.get("note").and_then(Value::as_str) {
+                    note = format!("{earlier} {note}");
+                }
+                object.insert("note".to_owned(), Value::from(note));
             }
             return Ok(answer);
         }
@@ -2010,6 +2097,7 @@ impl LaunchCapabilityRunner for DefaultLaunchCapabilityRunner {
             tokens_used: 0,
             cost_micros: 0,
             parent_agent_path: launch.parent_agent_path,
+            note: None,
         })
     }
 }
@@ -2164,7 +2252,8 @@ pub(crate) fn build_synthetic_capability_version_details(
 ) -> Result<Map<String, Value>, String> {
     let agent_type = match kind {
         "pipeline" => PIPELINE_APPLICATION_AGENT_TYPE,
-        "agent" | "application" => "agent",
+        // A toolkit runs as an agent that Main made for it.
+        "agent" | "application" | TOOLKIT_KIND => "agent",
         other => return Err(format!("unsupported launch capability kind '{other}'")),
     };
     if !application_id.is_valid() {
@@ -2419,6 +2508,7 @@ pub(super) fn outcome_from_tool_result(
                 tokens_used: telemetry.tokens_used,
                 cost_micros: telemetry.cost_micros,
                 parent_agent_path,
+                note: None,
             })
         }
     }
@@ -2606,7 +2696,9 @@ async fn execute_materialized_runtime(
             .map_err(|_| "register dynamic capability presentation failed".to_owned())?;
     }
 
-    let args = if launch.kind == "pipeline" || deps.presentations.is_some() {
+    let args = if matches!(launch.kind.as_str(), "pipeline" | TOOLKIT_KIND)
+        || deps.presentations.is_some()
+    {
         launch.raw_arguments.clone()
     } else {
         build_child_tool_arguments(entry.tool.as_ref(), &launch.task, &launch.inputs)
@@ -2659,6 +2751,59 @@ async fn execute_materialized_runtime(
     outcome_from_tool_result(exec_res, telemetry, launch.parent_agent_path)
 }
 
+impl RuntimeLaunchCapabilityRunner {
+    /// The thread and the receipt of a started pipeline.
+    fn pipeline_binding(
+        &self,
+        launch: &AdmittedCapabilityLaunch,
+    ) -> Result<Option<OrchestratorPipelineLaunchBinding>, String> {
+        if launch.kind != "pipeline" {
+            return Ok(None);
+        }
+        let definition_sha256 = launch.launch_receipt.definition_sha256_bytes()?;
+        let (batch_event_id, ordinal, call_id, _tool_name, arguments_sha256) =
+            launch.call_lineage.identity_fields();
+        let ordinal_u32 =
+            u32::try_from(ordinal).map_err(|_| "launch call ordinal out of range".to_owned())?;
+        let app_id = launch.application_id.to_string();
+        let ver_id = launch.version_id.to_string();
+        let use_durable = launch.launch_receipt.durable_thread_supported;
+        let (child_thread_id, opt_app_id, opt_ver_id) = if use_durable {
+            let child_thread_id = orchestrator_launch_durable_thread(
+                &self.deps.conversation_thread_id,
+                batch_event_id,
+                ordinal_u32,
+                call_id,
+                arguments_sha256,
+                &app_id,
+                &ver_id,
+            )
+            .map_err(|_| "derive orchestrator launch durable thread failed".to_owned())?;
+            (child_thread_id, Some(app_id), Some(ver_id))
+        } else {
+            let child_thread_id =
+                super::pipeline::saved_child_scope_provider::orchestrator_launch_child_thread(
+                    &self.deps.conversation_thread_id,
+                    &launch.launch_receipt.launch_id,
+                    &launch.launch_receipt.digest_sha256,
+                )
+                .map_err(|_| "derive orchestrator launch legacy thread failed".to_owned())?;
+            (child_thread_id, None, None)
+        };
+        Ok(Some(OrchestratorPipelineLaunchBinding {
+            launch_id: launch.launch_receipt.launch_id.clone(),
+            launch_digest_sha256: launch.launch_receipt.digest_sha256.clone(),
+            definition_sha256,
+            child_thread_id,
+            application_id: opt_app_id,
+            version_id: opt_ver_id,
+            admitted_depth: usize::try_from(launch.launch_receipt.admitted_depth)
+                .unwrap_or(1)
+                .max(1),
+        }))
+    }
+}
+
 #[async_trait]
 impl LaunchCapabilityRunner for RuntimeLaunchCapabilityRunner {
     async fn launch(
@@ -2688,51 +2833,7 @@ impl LaunchCapabilityRunner for RuntimeLaunchCapabilityRunner {
                     err.code().as_str()
                 )
             })?;
-        let pipeline_binding = if launch.kind == "pipeline" {
-            let definition_sha256 = launch.launch_receipt.definition_sha256_bytes()?;
-            let (batch_event_id, ordinal, call_id, _tool_name, arguments_sha256) =
-                launch.call_lineage.identity_fields();
-            let ordinal_u32 = u32::try_from(ordinal)
-                .map_err(|_| "launch call ordinal out of range".to_owned())?;
-            let app_id = launch.application_id.to_string();
-            let ver_id = launch.version_id.to_string();
-            let use_durable = launch.launch_receipt.durable_thread_supported;
-            let (child_thread_id, opt_app_id, opt_ver_id) = if use_durable {
-                let child_thread_id = orchestrator_launch_durable_thread(
-                    &self.deps.conversation_thread_id,
-                    batch_event_id,
-                    ordinal_u32,
-                    call_id,
-                    arguments_sha256,
-                    &app_id,
-                    &ver_id,
-                )
-                .map_err(|_| "derive orchestrator launch durable thread failed".to_owned())?;
-                (child_thread_id, Some(app_id), Some(ver_id))
-            } else {
-                let child_thread_id =
-                    super::pipeline::saved_child_scope_provider::orchestrator_launch_child_thread(
-                        &self.deps.conversation_thread_id,
-                        &launch.launch_receipt.launch_id,
-                        &launch.launch_receipt.digest_sha256,
-                    )
-                    .map_err(|_| "derive orchestrator launch legacy thread failed".to_owned())?;
-                (child_thread_id, None, None)
-            };
-            Some(OrchestratorPipelineLaunchBinding {
-                launch_id: launch.launch_receipt.launch_id.clone(),
-                launch_digest_sha256: launch.launch_receipt.digest_sha256.clone(),
-                definition_sha256,
-                child_thread_id,
-                application_id: opt_app_id,
-                version_id: opt_ver_id,
-                admitted_depth: usize::try_from(launch.launch_receipt.admitted_depth)
-                    .unwrap_or(1)
-                    .max(1),
-            })
-        } else {
-            None
-        };
+        let pipeline_binding = self.pipeline_binding(&launch)?;
         let (tee_tx, tee_rx) = mpsc::channel(FORWARDED_EVENT_CHANNEL_CAPACITY);
         let deps = self.deps.build_dependencies(
             launch.parent_delegation_scope.clone(),
@@ -2743,6 +2844,7 @@ impl LaunchCapabilityRunner for RuntimeLaunchCapabilityRunner {
             }),
             launch.launch_receipt.durable_thread_supported,
         );
+        let materialization = deps.materialization();
 
         let (materialized, skipped) = materialize_application_runtime(
             &snapshot,
@@ -2756,6 +2858,12 @@ impl LaunchCapabilityRunner for RuntimeLaunchCapabilityRunner {
         .await
         .map_err(|err| format!("materialize delegated capability: {}", err.code().as_str()))?;
 
+        let left_out = materialization.left_out_toolkits();
+        if launch.kind == TOOLKIT_KIND
+            && let Some((code, message)) = unusable_toolkit(&left_out)
+        {
+            return Ok(OrchestratorLaunchOutcome::Refused { code, message });
+        }
         let Some(runtime) = materialized else {
             return Ok(unavailable_capability_outcome(
                 &launch.name,
@@ -2764,7 +2872,12 @@ impl LaunchCapabilityRunner for RuntimeLaunchCapabilityRunner {
                 launch.parent_agent_path,
             ));
         };
-        execute_materialized_runtime(&self.deps, runtime, tee_rx, tool_ctx, launch).await
+        let mut outcome =
+            execute_materialized_runtime(&self.deps, runtime, tee_rx, tool_ctx, launch).await?;
+        if let OrchestratorLaunchOutcome::Completed { note, .. } = &mut outcome {
+            *note = credential_notes(&left_out);
+        }
+        Ok(outcome)
     }
 }
 
@@ -2888,10 +3001,27 @@ impl RuntimeLaunchResumePreparer {
                     discovery_floor: self.deps.policy.discovery_floor(),
                 },
             )
-            .await
-            .map_err(|_| resume_invalid())?;
+            .await;
+        let toolkit = parsed.kind == TOOLKIT_KIND;
+        let admission = match admission {
+            Ok(admission) => admission,
+            Err(error) if toolkit && is_not_found(&error) => {
+                let (code, message) = gone_refusal();
+                let refusal = launch_refusal_value("", code, message);
+                return self.stop_call(call_id, refusal, presentations).await;
+            }
+            Err(_) => return Err(resume_invalid()),
+        };
         if !admission.admitted {
-            return Err(resume_invalid());
+            if !toolkit {
+                return Err(resume_invalid());
+            }
+            let refusal = launch_refusal_value(
+                &admission.name,
+                &admission.refusal_code,
+                &admission.refusal_message,
+            );
+            return self.stop_call(call_id, refusal, presentations).await;
         }
         let receipt =
             DelegatedLaunchReceipt::from_admission(&admission).map_err(|_| resume_invalid())?;
@@ -2919,6 +3049,30 @@ impl RuntimeLaunchResumePreparer {
             presentations,
         )
         .await
+    }
+
+    /// Lets the turn go on without a toolkit's call that may not: the model
+    /// reads `refusal` as the result of the call, and the child does not run.
+    async fn stop_call(
+        &self,
+        call_id: &str,
+        refusal: Value,
+        presentations: &ApplicationToolPresentationCatalog,
+    ) -> Result<(), NativeAgentAssemblyError> {
+        let coordinator = self.deps.resume.as_ref().ok_or_else(resume_invalid)?;
+        presentations
+            .register_stopped_call(
+                call_id.to_owned(),
+                self.deps.fallback_profile.model_name().to_owned(),
+            )
+            .map_err(|_| resume_invalid())?;
+        tracing::warn!(
+            event = "orchestrator_toolkit_resume_refused",
+            project_id = %self.project_id,
+            refusal_code = refusal["refusal_code"].as_str().unwrap_or_default(),
+        );
+        coordinator.stop_call(call_id, refusal).await;
+        Ok(())
     }
 
     async fn materialize_and_register(
@@ -2994,6 +3148,7 @@ impl RuntimeLaunchResumePreparer {
             }),
             use_durable,
         );
+        let materialization = deps.materialization();
         let (materialized, _) = materialize_application_runtime(
             &snapshot,
             self.deps.platform.as_ref(),
@@ -3004,6 +3159,12 @@ impl RuntimeLaunchResumePreparer {
             None,
         )
         .await?;
+        if admission.kind == TOOLKIT_KIND
+            && let Some((code, message)) = unusable_toolkit(&materialization.left_out_toolkits())
+        {
+            let refusal = launch_refusal_value(&admission.name, &code, &message);
+            return self.stop_call(call_id, refusal, presentations).await;
+        }
         let Some(entry) = materialized.and_then(|rt| rt.tools.into_iter().next()) else {
             return Err(resume_invalid());
         };

@@ -216,6 +216,7 @@ async fn stage1_overflow_renders_search_only_and_searches_over_rpc() {
                 tokens_used: 0,
                 cost_micros: 0,
                 parent_agent_path: vec!["orchestrator".to_owned()],
+                note: None,
             },
             seen: Mutex::new(Vec::new()),
         }),
@@ -273,6 +274,7 @@ async fn stage2_describe_frames_untrusted_spec_with_xml_escaping() {
                 tokens_used: 0,
                 cost_micros: 0,
                 parent_agent_path: vec![],
+                note: None,
             },
             seen: Mutex::new(Vec::new()),
         }),
@@ -320,6 +322,7 @@ fn skill_answer_runtime(fake: FakeInternalTools) -> Arc<OrchestratorRuntime> {
                 tokens_used: 0,
                 cost_micros: 0,
                 parent_agent_path: vec![],
+                note: None,
             },
             seen: Mutex::new(Vec::new()),
         }),
@@ -612,8 +615,8 @@ async fn a_launch_sends_the_version_that_was_shown() {
     assert!(OrchestratorConfig::from_proto(&proto).is_err());
 }
 
-/// Main says whether the turn finds toolkits. Then the search and the
-/// description take them; the launch takes none in any mode.
+/// Main says whether the turn finds toolkits. Then the search, the description
+/// and the launch take them.
 #[tokio::test]
 async fn only_a_turn_that_finds_toolkits_names_them() {
     let mut proto = listed_config(CapabilityListFormV1::Counts, false);
@@ -640,9 +643,15 @@ async fn only_a_turn_that_finds_toolkits_names_them() {
             kinds
         );
         assert_eq!(schema(&describe)["properties"]["kind"]["enum"], kinds);
+        let launch_schema = schema(&launch);
+        assert_eq!(launch_schema["properties"]["kind"]["enum"], kinds);
         assert_eq!(
-            schema(&launch)["properties"]["kind"]["enum"],
-            json!(["agent", "pipeline"])
+            launch_schema["properties"]["context"]["maxLength"],
+            if toolkits { json!(4096) } else { Value::Null }
+        );
+        assert_eq!(
+            launch.description().contains("agent, pipeline or toolkit"),
+            toolkits
         );
         assert_eq!(
             search.description().contains("pipelines and toolkits"),
@@ -721,6 +730,7 @@ async fn the_answer_that_passes_the_token_limit_is_kept() {
                 tokens_used: 1_001,
                 cost_micros: 0,
                 parent_agent_path: vec![],
+                note: None,
             }),
         )
         .expect("a limit never fails the call");
@@ -911,6 +921,7 @@ async fn stage3_launch_refuses_delegation_depth_and_refunds_spawn() {
                 tokens_used: 0,
                 cost_micros: 0,
                 parent_agent_path: vec![],
+                note: None,
             },
             seen: Mutex::new(Vec::new()),
         }),
@@ -965,6 +976,7 @@ async fn stage3_launch_refuses_missing_grant() {
                 tokens_used: 0,
                 cost_micros: 0,
                 parent_agent_path: vec![],
+                note: None,
             },
             seen: Mutex::new(Vec::new()),
         }),
@@ -1773,6 +1785,7 @@ async fn b3_launch_rejects_grant_digest_mismatch_before_running_child() {
             tokens_used: 0,
             cost_micros: 0,
             parent_agent_path: vec![],
+            note: None,
         },
         seen: Mutex::new(Vec::new()),
     });
@@ -1855,6 +1868,7 @@ async fn stage3_missing_or_malformed_receipt_fails_closed_and_refunds_budget() {
                 tokens_used: 0,
                 cost_micros: 0,
                 parent_agent_path: vec![],
+                note: None,
             },
             seen: Mutex::new(Vec::new()),
         }),
@@ -2158,6 +2172,7 @@ async fn stage3_launch_rejects_mismatched_kind_id_and_version_and_refunds() {
                 tokens_used: 0,
                 cost_micros: 0,
                 parent_agent_path: vec![],
+                note: None,
             },
             seen: Mutex::new(Vec::new()),
         });
@@ -3189,6 +3204,139 @@ async fn multi_launch_capability_pause_holds_sibling_and_reemits_on_resume() {
     assert_session_completed_call(&sessions, "session-multi", &pause.pause_id, "pr-call-2").await;
 }
 
+/// A toolkit takes a text with facts, and nothing of a saved agent.
+#[test]
+fn a_toolkit_takes_a_task_and_a_context_only() {
+    let call = |extra: Value| {
+        let mut arguments = json!({"kind": "toolkit", "id": guid_text(10), "task": "ok"});
+        for (key, value) in extra.as_object().expect("arguments") {
+            arguments[key] = value.clone();
+        }
+        parse_launch_args(&arguments).map(|_| ())
+    };
+    for good in [
+        json!({}),
+        json!({"inputs": {}}),
+        json!({"context": null}),
+        json!({"context": "x".repeat(4096)}),
+    ] {
+        assert!(call(good.clone()).is_ok(), "{good}");
+    }
+    for bad in [
+        json!({"inputs": {"a": 1}}),
+        json!({"version_id": guid_text(3)}),
+        json!({"context": "x".repeat(4097)}),
+        json!({"context": "a\0b"}),
+        json!({"context": ["x"]}),
+        json!({"kind": "agent", "context": "x"}),
+        json!({"kind": "skill"}),
+    ] {
+        assert!(call(bad.clone()).is_err(), "{bad}");
+    }
+}
+
+/// A launch that started nothing does not count, and the next one still runs.
+#[tokio::test]
+async fn a_refused_start_of_a_toolkit_gives_its_launch_back() {
+    let toolkit = ApplicationId::from_test_number(44);
+    let fake = FakeInternalTools::new("elmrt_tok").with_admit_launch(
+        "toolkit",
+        toolkit,
+        test_admit_response_with_receipt(pb::AdmitDelegatedLaunchResponseV1 {
+            admitted: true,
+            application_id: guid_text(61),
+            version_id: guid_text(71),
+            kind: "toolkit".to_owned(),
+            name: "Repository".to_owned(),
+            frozen_application_json: Bytes::from_static(b"{\"tools\":[]}"),
+            ..pb::AdmitDelegatedLaunchResponseV1::default()
+        }),
+    );
+    let resume = ApplicationResumeCoordinator::default();
+    let mut runtime = Arc::into_inner(skill_answer_runtime(fake)).expect("one owner");
+    runtime.resume = Some(resume.clone());
+    runtime.launcher = Arc::new(ScriptedLaunchRunner {
+        outcome: OrchestratorLaunchOutcome::Refused {
+            code: "toolkit.credential_unavailable".to_owned(),
+            message: "No credential.".to_owned(),
+        },
+        seen: Mutex::new(Vec::new()),
+    });
+    runtime.budget = Arc::new(RootBudgetTracker::from_proto(&RootBudgetEnvelopeV1 {
+        root_execution_id: "exec-1".to_owned(),
+        max_total_tokens: 1_000,
+        max_total_cost_micros: 1_000,
+        hard_deadline_unix_ms: i64::MAX,
+        max_child_spawns: 1,
+        max_delegation_depth: 3,
+    }));
+    let mut proto = listed_config(CapabilityListFormV1::Lines, true);
+    if let Some(list) = proto.capability_list.as_mut() {
+        list.toolkits = true;
+    }
+    let config = OrchestratorConfig::from_proto(&proto).expect("valid list");
+    let toolset = listed_orchestrator_toolset(Arc::new(runtime), config.capability_list.as_ref());
+    let launch = tool_named(&toolset, "launch_capability").await;
+    let arguments = json!({"kind": "toolkit", "id": toolkit.to_string(), "task": "go"});
+    for call in ["first", "second"] {
+        let context = launch_ctx_with_observed_call(&resume, call, call, call, &arguments).await;
+        let answer = launch
+            .execute(context, arguments.clone())
+            .await
+            .expect("a refusal is a result");
+        assert_eq!(answer["admitted"], false, "{answer}");
+        assert_eq!(answer["refusal_code"], "toolkit.credential_unavailable");
+        assert_eq!(answer["refusal_message"], "No credential.");
+    }
+}
+
+/// The toolkit was deleted or switched off while its question was open. Only a
+/// toolkit's call is answered this way; an agent's pause still fails closed.
+#[tokio::test]
+async fn a_toolkit_that_is_gone_stops_its_call_and_not_the_turn() {
+    use super::events::ApplicationToolPresentationCatalog;
+    use super::orchestrator::LaunchResumePreparer;
+
+    for kind in ["toolkit", "agent"] {
+        let mut preparer = test_resume_preparer(
+            BTreeMap::new(),
+            FakeInternalTools::new("elmrt_tok"),
+            test_scope(3),
+            "claim-gone",
+            vec![0x5a; 32],
+        )
+        .await;
+        let coordinator = ApplicationResumeCoordinator::default();
+        Arc::get_mut(&mut preparer.deps).expect("unique").resume = Some(coordinator.clone());
+        let raw_args = json!({"kind": kind, "id": guid_text(44), "task": "go on"});
+        let mut call_event = Event::with_id("batch-gone", "inv-gone");
+        call_event.llm_response.content = Some(Content::new("model"));
+        append_launch_call(&mut call_event, "gone-1", raw_args.clone());
+        let prepared = preparer
+            .prepare_resume_calls(
+                &[call_event],
+                &[("gone-1".to_owned(), raw_args)],
+                &ApplicationToolPresentationCatalog::default().with_dynamic_calls(),
+            )
+            .await;
+        let answer = coordinator.take_stopped("inv-gone", "gone-1").await;
+        if kind == "toolkit" {
+            prepared.expect("the turn goes on");
+            let answer = answer.expect("the call is answered");
+            assert_eq!(answer["refusal_code"], "TOOLKIT_NOT_AVAILABLE");
+            assert!(
+                coordinator
+                    .take_stopped("inv-gone", "gone-1")
+                    .await
+                    .is_none()
+            );
+        } else {
+            assert!(prepared.is_err());
+            assert!(answer.is_none());
+        }
+    }
+}
+
 #[test]
 fn parse_launch_args_rejects_unknown_keys_bad_inputs_and_invalid_task() {
     let id = guid_text(10);
@@ -3452,6 +3600,7 @@ async fn info10_launch_rejects_empty_claim_and_short_fence() {
                     tokens_used: 0,
                     cost_micros: 0,
                     parent_agent_path: vec![],
+                    note: None,
                 },
                 seen: Mutex::new(Vec::new()),
             }),

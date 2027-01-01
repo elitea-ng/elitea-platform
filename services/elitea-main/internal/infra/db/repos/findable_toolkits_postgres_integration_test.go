@@ -51,7 +51,7 @@ func toolkitRulesOver(t *testing.T, pool *pgxpool.Pool, governed bool, suspended
 		t.Fatal(err)
 	}
 	return chatdiscoveryapp.NewToolkitRules(chatdiscoveryapp.ToolkitSources{
-		Worker: workerOf{"jira", "github", "mcp", "memory", "web"}, Guardrails: blockedTools{"github": {"create_branch"}},
+		Worker: workerOf{"jira", "github", "mcp", "memory", "web", "wikis_query"}, Guardrails: blockedTools{"github": {"create_branch"}},
 		Types: toolkitcatalogue.NewStore(pool), Connectors: connectors, Suspensions: fixedSuspensions{active: suspended}, Runs: runs,
 		GovernedNow: func(context.Context) bool { return governed },
 	})
@@ -120,6 +120,8 @@ func TestPostgresEveryPartOfDiscoveryFindsTheSameToolkits(t *testing.T) {
 		{"Desk server", "mcp", `{"url": "https://server.invalid/mcp"}`, `{}`, false},
 		{"Desk server on", "mcp", `{"url": "https://server.invalid/mcp"}`, switchedOn, true},
 		{"Desk marked", "jira", `{}`, `{"mcp": true}`, false},
+		{"Desk wiki", "wikis_query", `{}`, `{}`, true},
+		{"Desk wiki that only asks", "wikis_query", `{"selected_tools": ["ask", "deep_research"]}`, `{}`, false},
 	} {
 		id := w.toolkit(uint64(8000+i), c.toolkitType, c.name, "Ships the translations of letters.", c.settings, c.meta)
 		all = append(all, seeded{c.name, id, c.want})
@@ -196,6 +198,16 @@ func TestPostgresEveryPartOfDiscoveryFindsTheSameToolkits(t *testing.T) {
 	})
 	if want := `{"name":"Desk alpha","toolkit_type":"github","tool_groups":[{"group":"only read","count":2,"tools":["get_issue","get_commits"]},{"group":"change something","count":1,"tools":["create_issue"]}]}`; err != nil || string(out.SpecJSON) != want {
 		t.Errorf("description = %s, %v", out.SpecJSON, err)
+	}
+	// A wiki with nothing selected offers what it reads, and no tool that calls a
+	// model of its own.
+	wiki := slices.IndexFunc(all, func(toolkit seeded) bool { return toolkit.name == "Desk wiki" })
+	out, err = w.repo.DescribeCapability(ctx, agentexecutionapp.DescribeCapabilityRequest{
+		ProjectID: pn(1), ActorUserID: objectids.UserIDFromTestNumber(11), Kind: "toolkit", ID: all[wiki].id, Mode: chatdiscovery.ModeGovernedToolkits,
+	})
+	if spec := string(out.SpecJSON); err != nil || !strings.Contains(spec, `"search_wiki"`) || !strings.Contains(spec, `"read_wiki_page"`) ||
+		strings.Contains(spec, `"ask"`) || strings.Contains(spec, `"deep_research"`) {
+		t.Errorf("the wiki is described as %s, %v", spec, err)
 	}
 	for _, row := range w.searchToolkits(ctx, chatdiscovery.ModeGovernedToolkits, "translations").Items {
 		if strings.Contains(row.Name, "server") {

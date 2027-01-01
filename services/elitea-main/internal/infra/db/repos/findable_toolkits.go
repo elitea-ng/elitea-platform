@@ -96,6 +96,10 @@ ORDER BY tool.name, tool.id`, f.schema, folders), args...)
 				selected = append(selected, name)
 			}
 		}
+		selected, offers := chatdiscovery.SelectedTools(toolkit.Type, selected)
+		if !offers {
+			continue
+		}
 		toolkit.MCP = discoveryoff.IsMCPToolkit(toolkit.Type, meta)
 		toolkit.AllTools = len(selected) == 0
 		toolkit.Tools = f.rule.Offered(toolkit.Type, selected)

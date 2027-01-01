@@ -874,7 +874,7 @@ An approval is for one call with the inputs it shows. The next call asks again, 
 
 | Question about | A yes for the chat covers | A no for the chat covers |
 | --- | --- | --- |
-| A tool of a toolkit that Auto-discovery attached to the chat | That tool | That tool |
+| A tool of a toolkit that Auto-discovery started or attached to the chat | That tool | That tool |
 | A tool inside an agent or a pipeline that Auto-discovery started | The declared `write` tools of that agent or pipeline version | That agent or pipeline version |
 
 - A tool of the categories `external_send`, `delete`, `payment` or `code_execution`, and a tool that is not declared, asks every time. So do the platform's own tools and the Code, HTTP and Database nodes.
@@ -884,6 +884,12 @@ An approval is for one call with the inputs it shows. The next call asks again, 
 - A yes does not lift another rule. A blocked tool, a paused toolkit and a toolkit with read-only **Access** stay as they are.
 
 **The person's own sign-in.** When a toolkit uses a personal credential of the person, its first call in the chat asks, also when the tool only reads. One approval covers the call and the use of the sign-in for that toolkit in that chat. A toolkit with a delegated Microsoft sign-in keeps its own authorization card.
+
+**A started toolkit.** With **Governed, with toolkits**, Auto-discovery can start one toolkit as a run of its own inside the turn. The run has the selected tools of this toolkit and no other tool. It uses the chat's model. It does not see the chat: it gets a task and, when the model adds them, facts of at most 4 KiB, which it reads as data. Its calls ask by the rules above.
+
+- A private credential is always the one of the person who runs the turn, never the one of the person who made the toolkit. When the person has no usable credential, the toolkit does not start and the answer says what to do. An agent whose toolkit has no usable credential runs without the toolkit, and the answer says that too.
+- When the toolkit's settings or its credential change, or the toolkit is switched off, while a question is open, the call does not run after the approval. The answer says why, and the chat can start the toolkit again.
+- A wiki or an Inventory toolkit offers the tools that read what is indexed. **Ask**, **Deep research**, **Investigate** and the tools that read a source are not offered, because they call a model or a credential of their own. Attach the toolkit to use them.
 
 **Permission at each call.** A call that is not a read of a toolkit needs the permission `models.applications.tool.execute` at the moment it is made. Without it, only the `read` tools of toolkits run. An approved call is checked once more before it runs. If the worker cannot reach the main service for that check, the call does not run and the answer says so.
 

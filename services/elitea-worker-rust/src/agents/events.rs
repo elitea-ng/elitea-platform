@@ -589,6 +589,9 @@ pub(crate) struct ApplicationToolGuardCatalogs {
     /// Track D2b: this saved pipeline (or a descendant) contains a
     /// `Parallel`/`Map` fan-out node.
     has_fanout: bool,
+    /// ADR-0080: the call is answered with a refusal after its pause, so the
+    /// child and its tools were not built and no card of it runs anything.
+    stopped: bool,
 }
 
 impl ApplicationToolGuardCatalogs {
@@ -602,6 +605,7 @@ impl ApplicationToolGuardCatalogs {
             && self.tool_pipeline_refusal == other.tool_pipeline_refusal
             && self.waits_for_ci == other.waits_for_ci
             && self.has_fanout == other.has_fanout
+            && self.stopped == other.stopped
     }
 
     pub(crate) const fn new(
@@ -617,6 +621,7 @@ impl ApplicationToolGuardCatalogs {
             tool_pipeline_refusal: None,
             waits_for_ci: false,
             has_fanout: false,
+            stopped: false,
         }
     }
 
@@ -720,6 +725,9 @@ impl NestedPauseKind {
         guards: &ApplicationToolGuardCatalogs,
         tool_name: &str,
     ) -> bool {
+        if guards.stopped {
+            return true;
+        }
         match self {
             // The requirement travels on the decision and is re-proved when
             // the authorization is replayed.
@@ -867,6 +875,26 @@ impl ApplicationToolPresentationCatalog {
         }
         guard.insert(call_id, presentation);
         Ok(())
+    }
+
+    /// Registers a call whose child is not built, because the call is answered
+    /// with a refusal and not resumed (ADR-0080).
+    pub(crate) fn register_stopped_call(
+        &self,
+        call_id: String,
+        model_name: String,
+    ) -> Result<(), AgentEventProjectionError> {
+        self.register_dynamic_call(
+            call_id,
+            "toolkit".to_owned(),
+            "agent".to_owned(),
+            model_name,
+            Self::default(),
+            ApplicationToolGuardCatalogs {
+                stopped: true,
+                ..ApplicationToolGuardCatalogs::default()
+            },
+        )
     }
 
     fn matches_static_entries(&self, other: &Self) -> bool {
