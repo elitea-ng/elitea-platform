@@ -83,6 +83,31 @@ func TestCapabilityListLeavesWeakDescriptionsToTheSearch(t *testing.T) {
 	}
 }
 
+// The list tells the worker the version behind each agent and pipeline that it
+// names, and nothing else.
+func TestCapabilityListHoldsTheVersionsItShows(t *testing.T) {
+	t.Parallel()
+	items := listItems(1)
+	items[0].VersionID = objectids.ObjectIDFromTestNumber(801)
+	items = append(items,
+		CapabilityEntry{ID: objectids.ObjectIDFromTestNumber(900), VersionID: objectids.ObjectIDFromTestNumber(802), Kind: "pipeline", Name: "Vague thing", Summary: "Helper"},
+		CapabilityEntry{ID: objectids.ObjectIDFromTestNumber(902), VersionID: objectids.ObjectIDFromTestNumber(803), Kind: "skill", Name: "house-style", Summary: "Sets the style of a text."})
+	list := RenderCapabilityList(items)
+	if got := list.GetItems(); len(got) != 1 || got[0].GetId() != items[0].ID.String() || got[0].GetVersionId() != items[0].VersionID.String() {
+		t.Errorf("items = %v", got)
+	}
+	if strings.Contains(list.GetText(), items[0].VersionID.String()) {
+		t.Error("the model reads a version")
+	}
+	many := listItems(200)
+	for i := range many {
+		many[i].VersionID = objectids.ObjectIDFromTestNumber(uint64(1000 + i))
+	}
+	if got := RenderCapabilityList(many).GetItems(); len(got) != 0 {
+		t.Errorf("a list with numbers only holds %d versions", len(got))
+	}
+}
+
 // A name or a description is data: it cannot close the list or add a line.
 func TestCapabilityListKeepsTextInsideItsLine(t *testing.T) {
 	t.Parallel()
@@ -116,12 +141,16 @@ func TestOrchestratorConfigByMode(t *testing.T) {
 	for _, mode := range []chatdiscovery.Mode{chatdiscovery.ModeGoverned, chatdiscovery.ModeGovernedToolkits} {
 		got := start(mode, everything...)
 		text := got.GetCapabilityList().GetText()
-		if !got.GetEnabled() || !got.GetSearchOnlyMode() || len(got.GetCapabilityIndexJson()) != 0 || got.GetTotalCapabilities() != 3 ||
-			strings.Contains(text, "Team Jira") || !strings.Contains(text, "\ntide: Reads") || !got.GetCapabilityList().GetComplete() {
+		total := uint32(3)
+		if mode.Toolkits() {
+			total = 4
+		}
+		if !got.GetEnabled() || !got.GetSearchOnlyMode() || len(got.GetCapabilityIndexJson()) != 0 || got.GetTotalCapabilities() != total ||
+			strings.Contains(text, "Team Jira") != mode.Toolkits() || !strings.Contains(text, "\ntide: Reads") || !got.GetCapabilityList().GetComplete() {
 			t.Errorf("%s: %+v", mode, got)
 		}
 		for name, entries := range map[string][]CapabilityEntry{"nothing": nil, "a toolkit": {toolkit}, "a skill": {skill}} {
-			if got := start(mode, entries...); got != nil {
+			if got := start(mode, entries...); (got != nil) != (name == "a toolkit" && mode.Toolkits()) {
 				t.Errorf("%s: a project with only %s got %+v", mode, name, got)
 			}
 		}

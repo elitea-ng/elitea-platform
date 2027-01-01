@@ -22,6 +22,7 @@ import (
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/foldervisibility"
 	httpapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/httpaction"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/chatdiscovery"
 	scope "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executionchildscope"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 )
@@ -144,6 +145,11 @@ func TestPostgresOrchestratorDelegatedLaunchReceiptsAndCleanup(t *testing.T) {
 			replay, err := orchRepo.AdmitDelegatedLaunch(ctx, req)
 			if err != nil || !replay.Admitted || replay.LaunchID != out.LaunchID {
 				t.Fatalf("pg hop 1 replay failed: out=%+v err=%v", replay, err)
+			}
+			governed := req
+			governed.Mode, governed.VersionID = chatdiscovery.ModeGoverned, on(999) // what the worker was shown is another version
+			if replay, err = orchRepo.AdmitDelegatedLaunch(ctx, governed); err != nil || !replay.Admitted || replay.LaunchID != out.LaunchID || replay.VersionID != out.VersionID {
+				t.Fatalf("pg hop 1 replay after legacy failed: out=%+v err=%v", replay, err)
 			}
 			var used int32
 			if err := w.pool.QueryRow(ctx, `SELECT used_child_spawns FROM elitea_runtime.execution_root_budgets WHERE root_execution_id=$1`, httpWorldExecution).Scan(&used); err != nil || used != 1 {
@@ -510,7 +516,16 @@ func TestPostgresFanoutWakeBudgetCarryoverReplayAndHardening(t *testing.T) {
 	if err != nil || !httpOut.Admitted {
 		t.Fatalf("E1 HTTP pipeline admit failed: out=%+v err=%v", httpOut, err)
 	}
-	httpReplay, err := orchRepo.AdmitDelegatedLaunch(ctx, makeReq(e2Claim, 24, "pipeline", "", "http-1", 1))
+	// In the modes after legacy too, although the pipeline has no default
+	// version by now: a started item goes on. A new launch of it is refused.
+	governed := makeReq(e2Claim, 24, "pipeline", "", "http-2", 1)
+	governed.Mode = chatdiscovery.ModeGoverned
+	if out, err := orchRepo.AdmitDelegatedLaunch(ctx, governed); !errors.Is(err, agentexecutionapp.ErrCapabilityNotFound) {
+		t.Fatalf("a new launch without a default version: out=%+v err=%v", out, err)
+	}
+	governed = makeReq(e2Claim, 24, "pipeline", "", "http-1", 1)
+	governed.Mode = chatdiscovery.ModeGoverned
+	httpReplay, err := orchRepo.AdmitDelegatedLaunch(ctx, governed)
 	if err != nil || !httpReplay.Admitted || httpReplay.DefinitionSHA256 != httpOut.DefinitionSHA256 {
 		t.Fatalf("E2 HTTP pipeline wake replay failed: out=%+v err=%v", httpReplay, err)
 	}

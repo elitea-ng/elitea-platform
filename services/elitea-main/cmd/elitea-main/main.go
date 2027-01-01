@@ -2690,6 +2690,11 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		"worker_implementation", workerImplementation,
 		"catalogued_types", toolkitCatalogue.EntryCount(),
 	)
+	discoveryToolkits, err := runtimecomposition.NewDiscoveryToolkitRules(
+		pool, workerToolkitCapability, executionSuspensions.gate, credentialAdmission)
+	if err != nil {
+		return err
+	}
 	// Both are loaded HERE, ahead of the runtime, rather than beside the router
 	// config they also feed: the tool-run producer composed inside the runtime
 	// block below asks the SAME pair whether a type is runnable, and a second
@@ -2972,6 +2977,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			ObjectStore:             objectStore,
 			ToolkitCatalogue:        toolkitCatalogue,
 			WorkerToolkitCapability: workerToolkitCapability,
+			DiscoveryToolkits:       discoveryToolkits,
 			// pipeline.run.succeeded/failed — see
 			// runtimecomposition.Dependencies.PipelineRuns' own doc comment.
 			PipelineRuns: pipelineRunsRepo,
@@ -4234,6 +4240,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		EvalHumanScoresRepo: evalHumanScoresRepository(evalRunsRepo),
 		ReleaseGate:         releaseGate,
 		SuspensionChanged:   executionSuspensions.gate.Notify,
+		SuspensionState:     executionSuspensions.gate,
+		DiscoveryToolkits:   discoveryToolkits,
 		// ADR-0044 decision 1 (#1501): the governed profile forces the
 		// connector catalogue to approved_only.
 		CatalogueGoverned:  credentialAdmission.Governed(),

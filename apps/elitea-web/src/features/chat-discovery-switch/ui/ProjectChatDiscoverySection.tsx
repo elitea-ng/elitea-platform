@@ -91,7 +91,7 @@ export const ProjectChatDiscoverySection = memo(function ProjectChatDiscoverySec
         <Typography variant="bodySmall">
           {t(
             'features.chatDiscoverySwitch.description',
-            'When on, a chat in this project can search its agents, pipelines, toolkits and skills and use what it finds. When off, chats here answer as a plain model chat. A running answer finds and starts nothing new; what it already started goes on.',
+            'When on, a chat in this project can search its agents, pipelines and toolkits and use what it finds. When off, chats here answer as a plain model chat. A running answer finds and starts nothing new; what it already started goes on.',
           )}
         </Typography>
         <BaseSwitch

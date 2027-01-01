@@ -32,33 +32,34 @@ const (
 var capabilityListKinds = []struct{ kind, plural, heading string }{
 	{"agent", "agents", "agents (id, name)"},
 	{"pipeline", "pipelines", "pipelines (id, name)"},
-	{"toolkit", "toolkits", "toolkits (id, name)"},
+	{"toolkit", "toolkits", "toolkits (id, type and name)"},
 	{"skill", "skills", "skills (name, for load_skill)"},
 }
 
 // governedOrchestratorConfig is the Orchestrator's config in the modes after
 // legacy (ADR-0080): the list in the prompt replaces the index. It is nil, so
 // that the turn is a plain model chat with no added token, when the actor sees
-// no agent and no pipeline. Skills alone do not need the Orchestrator: every
-// model chat has the skill tools.
-func governedOrchestratorConfig(entries []CapabilityEntry, limits chatdiscovery.Limits) *runtimev1.OrchestratorConfigV1 {
+// no agent, no pipeline and, in the mode that finds them, no toolkit. Skills
+// alone do not need the Orchestrator: every model chat has the skill tools.
+func governedOrchestratorConfig(entries []CapabilityEntry, mode chatdiscovery.Mode, limits chatdiscovery.Limits) *runtimev1.OrchestratorConfigV1 {
 	listed := make([]CapabilityEntry, 0, len(entries))
-	launchable := 0
+	findable := 0
 	for _, entry := range entries {
-		// A toolkit cannot be launched, so it is not listed.
-		if !entry.ID.Valid() || strings.TrimSpace(entry.Name) == "" || !validCapabilityKind(entry.Kind) || entry.Kind == "toolkit" {
+		if !entry.ID.Valid() || strings.TrimSpace(entry.Name) == "" || !validCapabilityKind(entry.Kind) ||
+			entry.Kind == "toolkit" && !mode.Toolkits() {
 			continue
 		}
 		if entry.Kind != "skill" {
-			launchable++
+			findable++
 		}
 		listed = append(listed, entry)
 	}
-	if launchable == 0 {
+	if findable == 0 {
 		return nil
 	}
 	list := RenderCapabilityList(listed)
 	list.Limits = discoveryLimitsProto(limits)
+	list.Toolkits = mode.Toolkits()
 	return &runtimev1.OrchestratorConfigV1{
 		Enabled: true,
 		// The worker reads the list instead. Main reads the flag to bound the
@@ -91,7 +92,7 @@ func RenderCapabilityList(entries []CapabilityEntry) *runtimev1.CapabilityListV1
 		runtimev1.CapabilityListFormV1_CAPABILITY_LIST_FORM_V1_NAMES,
 	} {
 		if text, fits := renderNamedCapabilities(sorted, unlisted, form == runtimev1.CapabilityListFormV1_CAPABILITY_LIST_FORM_V1_LINES); fits {
-			return &runtimev1.CapabilityListV1{Form: form, Text: text, Complete: unlisted == 0}
+			return &runtimev1.CapabilityListV1{Form: form, Text: text, Complete: unlisted == 0, Items: listedVersions(sorted)}
 		}
 	}
 	return &runtimev1.CapabilityListV1{
@@ -100,11 +101,24 @@ func RenderCapabilityList(entries []CapabilityEntry) *runtimev1.CapabilityListV1
 	}
 }
 
+// listedVersions is the version behind each agent and pipeline that a list with
+// names shows.
+func listedVersions(sorted []CapabilityEntry) []*runtimev1.ListedCapabilityV1 {
+	var items []*runtimev1.ListedCapabilityV1
+	for _, entry := range sorted {
+		if (entry.Kind == "agent" || entry.Kind == "pipeline") && entry.VersionID.Valid() && !leftToSearch(entry) {
+			items = append(items, &runtimev1.ListedCapabilityV1{Id: entry.ID.String(), VersionId: entry.VersionID.String()})
+		}
+	}
+	return items
+}
+
 // leftToSearch is true for an item that the list leaves out because its
-// description does not say what it does. A skill is always listed: the search
-// does not find skills.
+// description does not say what it does. A skill is always listed, because the
+// search does not find skills, and so is a toolkit, which has a line made of its
+// tools.
 func leftToSearch(entry CapabilityEntry) bool {
-	return entry.Kind != "skill" && chatdiscovery.WeakDescription(entry.Name, entry.Summary)
+	return (entry.Kind == "agent" || entry.Kind == "pipeline") && chatdiscovery.WeakDescription(entry.Name, entry.Summary)
 }
 
 // renderNamedCapabilities is the list with names, and whether it fits
@@ -127,11 +141,14 @@ func renderNamedCapabilities(sorted []CapabilityEntry, unlisted int, lines bool)
 				out.WriteString(entry.ID.String() + " ")
 				left -= capabilityIDExtraBytes
 			}
+			if entry.Kind == "toolkit" {
+				out.WriteString(escapeCapabilityText(toolkitEntryKind(entry)) + " ")
+			}
 			out.WriteString(escapeCapabilityText(oneLine(entry.Name)))
 			if entry.Trust == "untrusted" {
 				out.WriteString(" (from another project)")
 			}
-			if lines {
+			if lines && (entry.Kind != "toolkit" || entry.Summary != "") {
 				out.WriteString(": " + escapeCapabilityText(truncateUTF8Runes(oneLine(entry.Summary), capabilityLineRunes)))
 			}
 			out.WriteByte('\n')
@@ -166,7 +183,10 @@ func renderCapabilityCounts(sorted []CapabilityEntry) string {
 			fmt.Fprintf(&out, "%s: %d\n", group.plural, count)
 		}
 	}
-	const end = "Find agents and pipelines with search_capabilities.\n</capability_index>"
+	end := "Find agents and pipelines with search_capabilities.\n</capability_index>"
+	if len(toolkitTypes) > 0 {
+		end = "Find agents, pipelines and toolkits with search_capabilities.\n</capability_index>"
+	}
 	slices.Sort(toolkitTypes)
 	for i, toolkitType := range slices.Compact(toolkitTypes) {
 		separator := ", "

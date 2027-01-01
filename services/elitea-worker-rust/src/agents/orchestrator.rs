@@ -61,6 +61,7 @@ use super::application_tools::{
 use super::events::ApplicationToolPresentationCatalog;
 use super::orchestrator_list::{
     CallLimit, CapabilityList, GOVERNED_PREAMBLE, LIMIT_REACHED, MAX_GOVERNED_SEARCH_ROWS,
+    ShownVersions,
 };
 use super::pipeline::saved_child_scope_provider::{
     OrchestratorLaunchScopeParams, RegisteredSavedChildScopeProvider, SavedChildHttpOwner,
@@ -755,21 +756,27 @@ pub(crate) fn listed_orchestrator_toolset(
     list: Option<&CapabilityList>,
 ) -> Arc<dyn Toolset> {
     let governed = list.is_some();
+    let toolkits = list.is_none_or(|list| list.toolkits);
     if governed {
         runtime.budget.explain_limits();
     }
+    let shown = Arc::new(ShownVersions::new(list));
     let tools = vec![
         Arc::new(SearchCapabilitiesTool {
             runtime: Arc::clone(&runtime),
+            shown: Arc::clone(&shown),
             governed,
+            toolkits,
             calls: CallLimit::new(list.map(|list| list.searches)),
         }) as Arc<dyn Tool>,
         Arc::new(DescribeCapabilityTool {
             runtime: Arc::clone(&runtime),
+            shown: Arc::clone(&shown),
             governed,
+            toolkits,
             calls: CallLimit::new(list.map(|list| list.describes)),
         }) as Arc<dyn Tool>,
-        Arc::new(LaunchCapabilityTool { runtime }) as Arc<dyn Tool>,
+        Arc::new(LaunchCapabilityTool { runtime, shown }) as Arc<dyn Tool>,
     ];
     Arc::new(BasicToolset::new(
         ORCHESTRATOR_TOOLSET_NAME,
@@ -780,13 +787,13 @@ pub(crate) fn listed_orchestrator_toolset(
     ))
 }
 
-/// The kinds the search and the description take: no toolkit in the modes
-/// after `legacy`, because it cannot be launched.
-fn capability_kinds(governed: bool) -> Value {
-    if governed {
-        json!(["agent", "pipeline"])
-    } else {
+/// The kinds the search and the description take. Main says whether the mode of
+/// the turn finds toolkits; `legacy` always names them.
+fn capability_kinds(toolkits: bool) -> Value {
+    if toolkits {
         json!(["agent", "pipeline", "toolkit"])
+    } else {
+        json!(["agent", "pipeline"])
     }
 }
 
@@ -809,7 +816,9 @@ fn governed_search_row(item: &CapabilityEntry) -> Value {
 
 struct SearchCapabilitiesTool {
     runtime: Arc<OrchestratorRuntime>,
+    shown: Arc<ShownVersions>,
     governed: bool,
+    toolkits: bool,
     calls: CallLimit,
 }
 
@@ -830,7 +839,9 @@ impl Tool for SearchCapabilitiesTool {
     }
 
     fn description(&self) -> &'static str {
-        if self.governed {
+        if self.governed && self.toolkits {
+            "Find the project's agents, pipelines and toolkits by the words of a need. Names and descriptions can be in any language: search with the request's own words and, if nothing fits, in the language of the names in the list. Skills are not here: use list_skills."
+        } else if self.governed {
             "Find the project's agents and pipelines by the words of a need. Names and descriptions can be in any language: search with the request's own words and, if nothing fits, in the language of the names in the list. Skills are not here: use list_skills."
         } else {
             "Search actor-visible project agents, pipelines, and toolkits (Stage 1 overflow). Skills are not here: use list_skills."
@@ -846,7 +857,7 @@ impl Tool for SearchCapabilitiesTool {
             "type": "object",
             "properties": {
                 "query": { "type": "string", "maxLength": 256 },
-                "kinds": { "type": "array", "items": { "type": "string", "enum": capability_kinds(self.governed) } },
+                "kinds": { "type": "array", "items": { "type": "string", "enum": capability_kinds(self.toolkits) } },
                 "tags": { "type": "array", "items": { "type": "string" } },
                 "limit": { "type": "integer", "minimum": 1, "maximum": self.max_rows() }
             },
@@ -908,6 +919,7 @@ impl Tool for SearchCapabilitiesTool {
             .items
             .iter()
             .map(|item| {
+                self.shown.show(&item.id, &item.version_id);
                 if self.governed {
                     return governed_search_row(item);
                 }
@@ -944,7 +956,9 @@ impl Tool for SearchCapabilitiesTool {
 
 struct DescribeCapabilityTool {
     runtime: Arc<OrchestratorRuntime>,
+    shown: Arc<ShownVersions>,
     governed: bool,
+    toolkits: bool,
     calls: CallLimit,
 }
 
@@ -955,7 +969,9 @@ impl Tool for DescribeCapabilityTool {
     }
 
     fn description(&self) -> &'static str {
-        if self.governed {
+        if self.governed && self.toolkits {
+            "Read what one agent or pipeline does, its inputs and its toolkits, or which tools one toolkit has."
+        } else if self.governed {
             "Read what one agent or pipeline does, its inputs and its toolkits."
         } else {
             "Inspect Stage 2 bounded capability metadata (schema/tools/instructions summary) before launching."
@@ -970,7 +986,7 @@ impl Tool for DescribeCapabilityTool {
         Some(json!({
             "type": "object",
             "properties": {
-                "kind": { "type": "string", "enum": capability_kinds(self.governed) },
+                "kind": { "type": "string", "enum": capability_kinds(self.toolkits) },
                 "id": { "type": "string", "description": "The GUID of the capability." },
                 "version_id": { "type": "string", "description": "The GUID of a version; leave out for the latest." }
             },
@@ -1037,6 +1053,7 @@ impl Tool for DescribeCapabilityTool {
             trust = %resp.trust,
             truncated = resp.truncated,
         );
+        self.shown.show(&resp.id, &resp.version_id);
         Ok(Value::String(format_stage2_capability_spec(
             &resp.id,
             &resp.version_id,
@@ -1051,6 +1068,7 @@ impl Tool for DescribeCapabilityTool {
 
 struct LaunchCapabilityTool {
     runtime: Arc<OrchestratorRuntime>,
+    shown: Arc<ShownVersions>,
 }
 
 #[async_trait]
@@ -1087,7 +1105,8 @@ impl Tool for LaunchCapabilityTool {
         context: Arc<dyn ToolContext>,
         arguments: Value,
     ) -> adk_rust::Result<Value> {
-        let args = parse_launch_args(&arguments)?;
+        let mut args = parse_launch_args(&arguments)?;
+        args.shown_version_id = self.shown.of(args.id);
         execute_launch_tool(&self.runtime, Some(context), args, arguments).await
     }
 }
@@ -1106,6 +1125,9 @@ pub(crate) struct LaunchToolArgs {
     id: ApplicationId,
     /// `None` asks for the latest version.
     pub(crate) version_id: Option<ApplicationVersionId>,
+    /// The version the model was shown ([`ShownVersions`]), sent when the model
+    /// names none.
+    shown_version_id: Option<ApplicationVersionId>,
     task: String,
     inputs: Value,
 }
@@ -1181,6 +1203,7 @@ pub(crate) fn parse_launch_args(arguments: &Value) -> adk_rust::Result<LaunchToo
         kind,
         id,
         version_id,
+        shown_version_id: None,
         task,
         inputs,
     })
@@ -1246,7 +1269,7 @@ async fn resolve_launch_request(
         parent_generation: runtime.parent_generation,
         kind: args.kind.clone(),
         id: args.id,
-        version_id: args.version_id,
+        version_id: args.version_id.or(args.shown_version_id),
         active_ancestor_ids,
         current_depth: runtime.delegation_scope.depth(),
         claim_id: runtime.claim_id.clone(),

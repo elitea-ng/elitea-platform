@@ -13,6 +13,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/chatdiscovery"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/guardrails"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime/securitycontext"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/turntaking"
@@ -226,6 +227,10 @@ func (s stage1CapabilitiesStub) ListActorVisibleCapabilities(_ context.Context, 
 		return entries, nil
 	}
 	return s.entries, nil
+}
+
+func (s stage1CapabilitiesStub) ListFindableCapabilities(ctx context.Context, project objectids.ProjectID, user objectids.UserID, _ chatdiscovery.Mode) ([]CapabilityEntry, error) {
+	return s.ListActorVisibleCapabilities(ctx, project, user)
 }
 
 func TestUnpinnedAdhocStartOrchestratorRouting(t *testing.T) {

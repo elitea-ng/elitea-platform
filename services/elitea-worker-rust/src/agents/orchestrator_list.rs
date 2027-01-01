@@ -2,8 +2,11 @@
 //! (ADR-0080): Main renders it in the biggest of three forms that fits 1,200
 //! tokens, and the form decides which of the three tools the model gets.
 
+use std::collections::HashMap;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
 
+use elitea_object_ids::{ApplicationId, ApplicationVersionId};
 use serde_json::{Value, json};
 
 use super::orchestrator::{
@@ -66,6 +69,52 @@ pub(crate) struct CapabilityList {
     /// Calls of `search_capabilities` and `describe_capability` in one turn.
     pub(crate) searches: u32,
     pub(crate) describes: u32,
+    /// The agents and pipelines in the text, with the version each one shows.
+    pub(crate) versions: Vec<(ApplicationId, ApplicationVersionId)>,
+    /// The search and the description take toolkits too.
+    pub(crate) toolkits: bool,
+}
+
+/// The version of each item that the model was last shown in this run: in the
+/// list, in a search or in a description. A launch sends it, so that Main can
+/// refuse an item whose default version is another one by now. Main picks the
+/// version itself; this is only compared. In `legacy` (no list) it stays empty.
+#[derive(Debug, Default)]
+pub(crate) struct ShownVersions {
+    versions: Option<Mutex<HashMap<ApplicationId, ApplicationVersionId>>>,
+}
+
+impl ShownVersions {
+    pub(crate) fn new(list: Option<&CapabilityList>) -> Self {
+        Self {
+            versions: list.map(|list| Mutex::new(list.versions.iter().copied().collect())),
+        }
+    }
+
+    /// Records a row Main sent. A row without a version, such as a toolkit,
+    /// records nothing.
+    pub(crate) fn show(&self, id: &str, version_id: &str) {
+        let Some(versions) = &self.versions else {
+            return;
+        };
+        if let (Ok(id), Ok(version)) = (id.parse(), version_id.parse::<ApplicationVersionId>())
+            && version.is_valid()
+        {
+            versions
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .insert(id, version);
+        }
+    }
+
+    pub(crate) fn of(&self, id: ApplicationId) -> Option<ApplicationVersionId> {
+        self.versions
+            .as_ref()?
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(&id)
+            .copied()
+    }
 }
 
 /// Counts the calls of one tool in this run of the turn. Without a limit
@@ -114,12 +163,24 @@ impl CapabilityList {
         let Some(limits) = proto.limits.as_ref() else {
             return Err("the orchestrator capability list has no limits");
         };
+        let versions = proto
+            .items
+            .iter()
+            .map(|item| {
+                let id = item.id.parse::<ApplicationId>().ok()?;
+                let version = item.version_id.parse::<ApplicationVersionId>().ok()?;
+                (id.is_valid() && version.is_valid()).then_some((id, version))
+            })
+            .collect::<Option<Vec<_>>>()
+            .ok_or("the orchestrator capability list has an item without a valid version")?;
         Ok(Self {
+            versions,
             searches: limits.searches_per_turn,
             describes: limits.describes_per_turn,
             form,
             text: proto.text.clone(),
             complete: proto.complete,
+            toolkits: proto.toolkits,
         })
     }
 

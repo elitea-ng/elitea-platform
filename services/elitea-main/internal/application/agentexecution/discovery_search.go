@@ -119,17 +119,22 @@ type governedSearchRow struct {
 }
 
 // boundSearchRows makes the rows fit GovernedSearchRows and
-// GovernedSearchBytes. A row carries what a pick needs: the version is left out
-// (a launch takes the current one) and so are the tags, which the search has
-// used already. Lines are shortened before rows are dropped.
+// GovernedSearchBytes. A row carries what a pick needs, so the tags, which the
+// search has used already, are left out. The worker keeps the version for the
+// launch and does not show it, so it does not count. Lines are shortened before
+// rows are dropped.
 func boundSearchRows(items []CapabilityEntry) []CapabilityEntry {
 	items = items[:min(len(items), GovernedSearchRows)]
 	rows := make([]CapabilityEntry, len(items))
 	for _, runes := range governedSummaryRunes {
 		for i, item := range items {
+			line := truncateUTF8Runes(oneLine(item.Summary), runes)
+			if item.Kind == "toolkit" {
+				line = strings.TrimSuffix(toolkitEntryKind(item)+": "+line, ": ")
+			}
 			rows[i] = CapabilityEntry{
-				ID: item.ID, Kind: item.Kind, Name: item.Name,
-				Summary: truncateUTF8Runes(oneLine(item.Summary), runes), Trust: item.Trust,
+				ID: item.ID, VersionID: item.VersionID, Kind: item.Kind, Name: item.Name,
+				Summary: line, Trust: item.Trust,
 			}
 			if item.Similar {
 				rows[i].Summary = strings.TrimSpace(similarWordsMark + " " + rows[i].Summary)
@@ -147,8 +152,9 @@ func boundSearchRows(items []CapabilityEntry) []CapabilityEntry {
 
 // nothingFoundNote tells the model what the project has when a search found
 // nothing: a model that searched in another language than the names are written
-// in sees that. It is empty for a project with no item.
-func nothingFoundNote(items int, names []string) string {
+// in sees that. It is empty for a project with no item. kinds names what is
+// counted.
+func nothingFoundNote(items int, names []string, kinds string) string {
 	if items == 0 {
 		return ""
 	}
@@ -165,8 +171,8 @@ func nothingFoundNote(items int, names []string) string {
 	for len(strings.Join(shown, "; ")) > projectNamesBytes {
 		shown = shown[:len(shown)-1]
 	}
-	return fmt.Sprintf("Nothing has these words or similar ones. If you have not done so, search with the words of the request as the person wrote them, or in the language of these names. The project has %d agents and pipelines, for example: %s",
-		items, strings.Join(shown, "; "))
+	return fmt.Sprintf("Nothing has these words or similar ones. If you have not done so, search with the words of the request as the person wrote them, or in the language of these names. The project has %d %s, for example: %s",
+		items, kinds, strings.Join(shown, "; "))
 }
 
 func searchRowsBytes(rows []CapabilityEntry) int {

@@ -248,6 +248,8 @@ var surfaceRouterUnsetFields = map[string]string{
 	"SCIMClientAddresses": "the client address resolver of the SCIM and native token throttles; " +
 		"it decides a rate, never a permission",
 	"SuspensionChanged": "a notification after a suspension changed; no route",
+	"DiscoveryToolkits": "which toolkits a chat may find, for the Auto-discovery part of the capability answer; no route",
+	"SuspensionState":   "the kill switch's state for the Auto-discovery part of the capability answer; no route",
 	"SuspensionService": "the kill switch service the Marketplace yank calls after the moderation check " +
 		"admitted; nil yanks without suspending, and the check Drive reads is the same",
 	"WebhookDeliveries":       reasonWebhooks,

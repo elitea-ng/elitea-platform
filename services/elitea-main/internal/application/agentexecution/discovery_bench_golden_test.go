@@ -81,7 +81,7 @@ func TestGovernedListMatchesBenchGolden(t *testing.T) {
 				Summary: golden.Generated.Summary, Trust: golden.Generated.Trust,
 			})
 		}
-		config := governedOrchestratorConfig(entries, chatdiscovery.DefaultLimits())
+		config := governedOrchestratorConfig(entries, chatdiscovery.ModeGoverned, chatdiscovery.DefaultLimits())
 		if config == nil || c.Expect == nil {
 			if config != nil || c.Expect != nil {
 				t.Errorf("%s: a plain chat is %v, the bench golden file has %v", c.Name, config == nil, c.Expect == nil)
@@ -121,7 +121,7 @@ func TestGovernedListMatchesBenchGolden(t *testing.T) {
 		}
 	}
 	for _, c := range golden.Notes {
-		if got := nothingFoundNote(c.Items, c.Names); got != c.Note {
+		if got := nothingFoundNote(c.Items, c.Names, "agents and pipelines"); got != c.Note {
 			t.Errorf("%s: the note differs from the bench golden file: %s", c.Name, got)
 		}
 	}

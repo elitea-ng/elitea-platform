@@ -20,6 +20,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
+	chatdiscoveryapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/chatdiscovery"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/foldervisibility"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -97,6 +98,16 @@ type OrchestratorCapabilitiesRepository struct {
 	accessResolver  func(context.Context, string, objectids.UserID) (foldervisibility.Access, error)
 	clock           func() time.Time
 	suspensions     SuspensionChecker
+	toolkits        *chatdiscoveryapp.ToolkitRules
+}
+
+// WithToolkitRules makes toolkits findable in the mode that has them. Without
+// it none is.
+func (r *OrchestratorCapabilitiesRepository) WithToolkitRules(rules *chatdiscoveryapp.ToolkitRules) *OrchestratorCapabilitiesRepository {
+	if r != nil {
+		r.toolkits = rules
+	}
+	return r
 }
 
 // WithAllowedPurposes configures the operator policy ceiling recorded in
@@ -260,7 +271,7 @@ func (r *OrchestratorCapabilitiesRepository) SearchCapabilities(
 	ctx context.Context,
 	req agentexecutionapp.SearchCapabilitiesRequest,
 ) (agentexecutionapp.SearchCapabilitiesOutcome, error) {
-	if req.ByWords {
+	if req.Mode.Governed() {
 		return r.searchCapabilitiesByWords(ctx, req)
 	}
 	entries, err := r.ListActorVisibleCapabilities(ctx, req.ProjectID, req.ActorUserID)
@@ -291,12 +302,38 @@ func (r *OrchestratorCapabilitiesRepository) DescribeCapability(
 	if err != nil {
 		return agentexecutionapp.DescribeCapabilityOutcome{}, err
 	}
+	var rule findableApplications
+	var toolkits findableToolkits
+	if req.Mode.Governed() {
+		if rule, err = r.findable(ctx, schema, req.ProjectID, access); err != nil {
+			return agentexecutionapp.DescribeCapabilityOutcome{}, err
+		}
+		toolkits = findToolkits(ctx, r.toolkits, schema, req.ProjectID, access, req.Mode)
+	}
 	var outcome agentexecutionapp.DescribeCapabilityOutcome
 	err = r.projects.WithinProjectTx(
 		ctx,
 		req.ProjectID,
 		pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadOnly},
 		func(tx sqlExecutor) error {
+			if req.Mode.Governed() {
+				if req.Kind == "toolkit" {
+					var err error
+					outcome, err = toolkits.describe(ctx, tx, req)
+					return err
+				}
+				if req.Kind != "agent" && req.Kind != "pipeline" {
+					return agentexecutionapp.ErrCapabilityNotFound
+				}
+				version, err := rule.version(ctx, tx, req.Kind, req.ID, req.VersionID)
+				if err != nil {
+					return err
+				}
+				picked := req
+				picked.VersionID = objectids.ObjectID(version)
+				outcome, err = describeApplicationCapability(ctx, tx, schema, picked, access)
+				return err
+			}
 			switch req.Kind {
 			case "agent", "pipeline":
 				var err error
@@ -383,6 +420,13 @@ func (r *OrchestratorCapabilitiesRepository) AdmitDelegatedLaunch(
 	if err != nil {
 		return agentexecutionapp.AdmitDelegatedLaunchOutcome{}, err
 	}
+	var rule findableApplications
+	if req.Mode.Governed() {
+		if rule, err = r.findable(ctx, schema, req.ProjectID, access); err != nil {
+			return agentexecutionapp.AdmitDelegatedLaunchOutcome{}, err
+		}
+	}
+	asked := req
 	var outcome agentexecutionapp.AdmitDelegatedLaunchOutcome
 	err = r.projects.WithinProjectTx(
 		ctx,
@@ -533,6 +577,22 @@ func (r *OrchestratorCapabilitiesRepository) AdmitDelegatedLaunch(
 				derivedAncestors = make([]objectids.ApplicationID, 0, len(directParent.AncestorIDs)+1)
 				derivedAncestors = append(derivedAncestors, directParent.AncestorIDs...)
 				derivedAncestors = append(derivedAncestors, directParent.ApplicationID)
+			}
+			replayed := false
+			if asked.Mode.Governed() {
+				launchID := ""
+				if hasReceiptRequest {
+					launchID = delegatedLaunchID(
+						claim.ExecutionID, claim.Generation, rootInputSHA,
+						req.ParentLaunchID, req.CallID, req.BatchEventID, req.Ordinal,
+					)
+				}
+				version, repeated, err := launchVersion(ctx, tx, rule, asked, claim.ExecutionID, launchID)
+				if err != nil {
+					return err
+				}
+				// The query below reads exactly this version.
+				req.VersionID, replayed = objectids.ObjectID(version), repeated
 			}
 			var (
 				appID     objectids.ApplicationID
@@ -977,6 +1037,11 @@ FOR SHARE`, rootExecID, req.ProjectID, r.nowUTC()).Scan(&budgetEpoch); err != ni
 				return nil
 			}
 
+			if replayed {
+				// The version came from a receipt that the checks above did not
+				// find again: it is not the version of a new launch.
+				return agentexecutionapp.ErrCapabilityNotFound
+			}
 			// A replay above is no new launch, so only a new one is counted.
 			if refusal, err := conversationLaunchRefusal(ctx, tx, req); err != nil || refusal != nil {
 				if refusal != nil {

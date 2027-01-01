@@ -4,12 +4,14 @@
 //	PUT /api/v2/elitea_core/version_discovery/prompt_lib/{projectID}/{applicationID}/{versionID}
 //	PUT /api/v2/elitea_core/tool_discovery/prompt_lib/{projectID}/{toolkitID}
 //
-// The body is {"discovery_off": true or false}; the answer is the stored
-// value. These routes are the only writers of the meta key discovery_off: a
-// general save of the item keeps the stored value. The router applies the
-// permission that edits the item (a version update, a toolkit update); the
-// handler refuses a published version, which is read-only, and records the
-// change in the audit trail.
+// The body is {"discovery_off": true or false}; the answer is the new value.
+// An MCP toolkit is off until somebody switches it on, so for it "on" is stored
+// as an explicit false; for every other item it is the absence of the key.
+// These routes are the only writers of the meta key discovery_off: a general
+// save of the item keeps the stored value. The router applies the permission
+// that edits the item (a version update, a toolkit update); the handler refuses
+// a published version, which is read-only, and records the change in the audit
+// trail.
 package itemdiscovery
 
 import (
@@ -117,7 +119,9 @@ func (h *Handler) PutToolkit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tag, err := h.pool.Exec(r.Context(), fmt.Sprintf(
-		`UPDATE %s.elitea_tools SET meta = %s WHERE id = $1`, schema, setSQL(2)), toolkit.String(), off)
+		`UPDATE %s.elitea_tools SET meta = CASE
+			WHEN NOT $2 AND %s THEN jsonb_set(COALESCE(meta, '{}'::jsonb), '{%s}', 'false'::jsonb)
+			ELSE %s END WHERE id = $1`, schema, discoveryoff.MCPToolkitSQL, discoveryoff.MetaKey, setSQL(2)), toolkit.String(), off)
 	if err != nil {
 		h.fail(r.Context(), w, err)
 		return

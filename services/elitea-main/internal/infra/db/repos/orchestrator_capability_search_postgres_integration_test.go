@@ -13,6 +13,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/chatdiscovery"
 )
 
 type searchItem struct{ kind, name, description, tag string }
@@ -37,7 +38,7 @@ func seedSearchItems(t *testing.T, pool *pgxpool.Pool, first int, items []search
 SELECT id::uuid, name, description, '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'utc', now() AT TIME ZONE 'utc'
 FROM unnest($1::text[], $2::text[], $3::text[]) AS item(id, name, description)`, []any{ids, names, descriptions}},
 		{`INSERT INTO p_00000000000000000000000000000001.application_versions (id, application_id, name, status, author_id, llm_settings, instructions, agent_type, meta, created_at)
-SELECT version::uuid, id::uuid, 'latest', 'draft', '00000000-0000-0000-0000-000000000011', '{}'::jsonb, '', kind, '{}'::jsonb, now() AT TIME ZONE 'utc'
+SELECT version::uuid, id::uuid, 'base', 'draft', '00000000-0000-0000-0000-000000000011', '{}'::jsonb, '', kind, '{}'::jsonb, now() AT TIME ZONE 'utc'
 FROM unnest($1::text[], $2::text[], $3::text[]) AS item(version, id, kind)`, []any{versions, ids, kinds}},
 		{`INSERT INTO p_00000000000000000000000000000001.tags (id, name)
 SELECT gen_random_uuid(), tag FROM (SELECT DISTINCT tag FROM unnest($1::text[]) AS item(tag) WHERE tag <> '') AS wanted`, []any{tags}},
@@ -54,6 +55,9 @@ JOIN p_00000000000000000000000000000001.tags AS t ON t.name = item.tag`, []any{v
 func TestPostgresSearchCapabilitiesByWords(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	seedOrchestratorCapabilitiesPostgresFixture(t, pool)
+	if _, err := pool.Exec(t.Context(), tq(`UPDATE p_00000000000000000000000000000001.application_versions SET name = 'base'`)); err != nil {
+		t.Fatal(err)
+	}
 	repo, err := NewOrchestratorCapabilitiesRepository(pool)
 	if err != nil {
 		t.Fatal(err)
@@ -71,7 +75,7 @@ func TestPostgresSearchCapabilitiesByWords(t *testing.T) {
 		t.Helper()
 		req := agentexecutionapp.SearchCapabilitiesRequest{
 			ProjectID: pn(1), ActorUserID: objectids.UserIDFromTestNumber(uint64(actor)), Query: query,
-			Kinds: []string{"agent", "pipeline"}, Limit: agentexecutionapp.GovernedSearchRows, ByWords: true,
+			Kinds: []string{"agent", "pipeline"}, Limit: agentexecutionapp.GovernedSearchRows, Mode: chatdiscovery.ModeGoverned,
 		}
 		for _, apply := range change {
 			apply(&req)
@@ -119,7 +123,7 @@ func TestPostgresSearchCapabilitiesByWords(t *testing.T) {
 	}
 	nothing, err := repo.SearchCapabilities(t.Context(), agentexecutionapp.SearchCapabilitiesRequest{
 		ProjectID: pn(1), ActorUserID: objectids.UserIDFromTestNumber(11), Query: "nothingmatches",
-		Kinds: []string{"pipeline"}, Limit: agentexecutionapp.GovernedSearchRows, ByWords: true,
+		Kinds: []string{"pipeline"}, Limit: agentexecutionapp.GovernedSearchRows, Mode: chatdiscovery.ModeGoverned,
 	})
 	if err != nil || nothing.ProjectItems != 7 || slices.Contains(nothing.ProjectNames, "Zeta Translator") || !slices.Contains(nothing.ProjectNames, "Alpha Translator") {
 		t.Errorf("nothing found = %+v, %v", nothing, err)
@@ -200,7 +204,7 @@ func TestPostgresSearchByWordsRecall(t *testing.T) {
 		for _, query := range []string{item.need, item.called} {
 			out, err := repo.SearchCapabilities(t.Context(), agentexecutionapp.SearchCapabilitiesRequest{
 				ProjectID: pn(1), ActorUserID: objectids.UserIDFromTestNumber(11), Query: query,
-				Kinds: []string{"agent", "pipeline"}, Limit: agentexecutionapp.GovernedSearchRows, ByWords: true,
+				Kinds: []string{"agent", "pipeline"}, Limit: agentexecutionapp.GovernedSearchRows, Mode: chatdiscovery.ModeGoverned,
 			})
 			if err != nil {
 				t.Fatal(err)

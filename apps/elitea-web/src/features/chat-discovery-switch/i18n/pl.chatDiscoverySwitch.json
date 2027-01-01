@@ -1,5 +1,5 @@
 {
-  "features.chatDiscoverySwitch.description": "Gdy włączone, czat w tym projekcie może przeszukiwać jego agentów, pipeline'y, zestawy narzędzi i umiejętności oraz korzystać z tego, co znajdzie. Gdy wyłączone, czaty tutaj odpowiadają jak zwykły czat z modelem. Trwająca odpowiedź nie znajduje ani nie uruchamia niczego nowego; to, co już uruchomiła, trwa dalej.",
+  "features.chatDiscoverySwitch.description": "Gdy włączone, czat w tym projekcie może przeszukiwać jego agentów, pipeline'y i zestawy narzędzi oraz korzystać z tego, co znajdzie. Gdy wyłączone, czaty tutaj odpowiadają jak zwykły czat z modelem. Trwająca odpowiedź nie znajduje ani nie uruchamia niczego nowego; to, co już uruchomiła, trwa dalej.",
   "features.chatDiscoverySwitch.error.forbidden": "Nie masz uprawnień do zmiany tego ustawienia.",
   "features.chatDiscoverySwitch.error.generic": "Nie udało się odczytać ani zapisać ustawienia automatycznego wykrywania.",
   "features.chatDiscoverySwitch.error.notFound": "Ten projekt już nie istnieje.",

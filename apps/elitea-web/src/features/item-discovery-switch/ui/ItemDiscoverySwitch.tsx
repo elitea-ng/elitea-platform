@@ -6,8 +6,8 @@
  *
  * An item that is off still works when attached by hand. A published version is
  * read-only. A line says when the server reports the description too short to be
- * listed inline (`discovery_weak_description`; the field is optional, so the
- * line stays hidden until the server sends it).
+ * listed inline (`discovery_weak_description`; the field is optional, and the
+ * line stays hidden without it).
  */
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
