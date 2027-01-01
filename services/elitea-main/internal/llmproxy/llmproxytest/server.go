@@ -69,6 +69,7 @@ type Server struct {
 
 	handler http.Handler
 	grpc    *grpc.Server
+	service *service
 }
 
 // Start runs h behind a GatewayService on a loopback port. The server is
@@ -86,7 +87,8 @@ func Start(t testing.TB, h http.Handler) *Server {
 		handler: h,
 		grpc:    grpc.NewServer(grpc.Creds(credentials.NewTLS(pki.ServerTLS(t)))),
 	}
-	gatewayv1.RegisterGatewayServiceServer(s.grpc, &service{h: h})
+	s.service = &service{h: h}
+	gatewayv1.RegisterGatewayServiceServer(s.grpc, s.service)
 	go func() { _ = s.grpc.Serve(lis) }()
 	t.Cleanup(s.grpc.Stop)
 	return s
@@ -111,6 +113,29 @@ func (s *Server) WriteClientFiles(t testing.TB, dir string) (caPath, certPath, k
 type service struct {
 	gatewayv1.UnimplementedGatewayServiceServer
 	h http.Handler
+
+	mu        sync.Mutex
+	modelRows func(*gatewayv1.ResolveModelRowsRequest) (*gatewayv1.ResolveModelRowsResponse, error)
+}
+
+// AnswerModelRows makes the server serve GatewayService/ResolveModelRows with
+// answer. Without it the method answers UNIMPLEMENTED, as a gateway of an
+// earlier release does.
+func (s *Server) AnswerModelRows(answer func(*gatewayv1.ResolveModelRowsRequest) (*gatewayv1.ResolveModelRowsResponse, error)) {
+	s.service.mu.Lock()
+	defer s.service.mu.Unlock()
+	s.service.modelRows = answer
+}
+
+// ResolveModelRows serves the configured answer, or UNIMPLEMENTED.
+func (s *service) ResolveModelRows(ctx context.Context, in *gatewayv1.ResolveModelRowsRequest) (*gatewayv1.ResolveModelRowsResponse, error) {
+	s.mu.Lock()
+	answer := s.modelRows
+	s.mu.Unlock()
+	if answer == nil {
+		return s.UnimplementedGatewayServiceServer.ResolveModelRows(ctx, in)
+	}
+	return answer(in)
 }
 
 func request(ctx context.Context, head *gatewayv1.HttpRequestHead, body io.Reader) (*http.Request, error) {

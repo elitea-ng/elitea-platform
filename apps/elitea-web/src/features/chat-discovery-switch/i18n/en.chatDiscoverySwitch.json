@@ -1,10 +1,11 @@
 {
-  "features.chatDiscoverySwitch.description": "When on, a chat in this project can search its agents, pipelines, toolkits and skills and use what it finds. When off, chats here answer as a plain model chat. A turn that is already running keeps its tools.",
+  "features.chatDiscoverySwitch.description": "When on, a chat in this project can search its agents, pipelines, toolkits and skills and use what it finds. When off, chats here answer as a plain model chat. A running answer finds and starts nothing new; what it already started goes on.",
   "features.chatDiscoverySwitch.error.forbidden": "You do not have permission to change this setting.",
   "features.chatDiscoverySwitch.error.generic": "Could not read or save the Auto-discovery setting.",
   "features.chatDiscoverySwitch.error.notFound": "This project no longer exists.",
   "features.chatDiscoverySwitch.label": "Allow Auto-discovery in this project",
   "features.chatDiscoverySwitch.loading": "Loading",
+  "features.chatDiscoverySwitch.platformForbidden": "An administrator switched Auto-discovery off for the whole installation, so it is off in every project.",
   "features.chatDiscoverySwitch.readOnly": "Only a project admin can change this.",
   "features.chatDiscoverySwitch.section": "Auto-discovery in chats"
 }

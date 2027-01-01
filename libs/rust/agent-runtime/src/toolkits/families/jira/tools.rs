@@ -271,6 +271,17 @@ enum JiraToolKind {
     UpdateCommentWithFile,
 }
 
+/// The names of every tool the family serves, from its own enumeration. The
+/// tool category drift test (ADR-0080) holds each one declared in the
+/// category contract or on its `asks_by_design` list.
+#[cfg(test)]
+pub(in crate::toolkits) fn served_tool_names() -> Vec<String> {
+    JiraToolKind::ALL
+        .into_iter()
+        .map(|kind| kind.name().to_owned())
+        .collect()
+}
+
 impl JiraToolKind {
     /// The SDK's `get_available_tools` order, without the unserved tools.
     const ALL: [Self; 17] = [

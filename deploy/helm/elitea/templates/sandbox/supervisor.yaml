@@ -245,9 +245,28 @@ spec:
             - name: ELITEA_SUPERVISOR_METRICS_ADDR
               value: {{ printf "$(ELITEA_POD_IP):%d" (include "elitea-sandbox-supervisor.metricsPort" . | int) | quote }}
           {{- end }}
+          # The gap of a restart is the time no pod is Ready (#4879), and the
+          # Kubernetes default period of 10 s adds, on average, five of it to a
+          # listener that is up in about a second. The probed port is the first
+          # profile's, and the supervisor binds that one LAST: when it answers,
+          # every profile listens. The startup probe asks every second (up to
+          # 300 times: a supervisor that has bound nothing after five minutes
+          # is restarted by the kubelet, where it used to wait for ever), then
+          # the readiness probe asks every 2 s and takes 20 s of refusals or
+          # 3 s timeouts, ten in a row, to withdraw the pod: one slow answer
+          # on a busy node does not take a working supervisor out of service.
+          startupProbe:
+            tcpSocket:
+              port: profile-0
+            periodSeconds: 1
+            timeoutSeconds: 3
+            failureThreshold: 300
           readinessProbe:
             tcpSocket:
               port: profile-0
+            periodSeconds: 2
+            timeoutSeconds: 3
+            failureThreshold: 10
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

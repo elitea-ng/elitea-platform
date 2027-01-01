@@ -265,6 +265,7 @@ export default function table(ctx) {
       // ADR-0059 R4.1: the product default unless the environment sets it
       // (only the E2E workflows do; scripts/ci/check-e2e-reauth-window.mjs).
       ELITEA_SESSION_REAUTHENTICATION_MAX_AGE: d("ELITEA_SESSION_REAUTHENTICATION_MAX_AGE", "15m"),
+      ELITEA_SSO_ATTEMPTS_PER_MINUTE: d("ELITEA_SSO_ATTEMPTS_PER_MINUTE", ""),
       // The mock is on loopback here; the CIDRs keep compose parity.
       ELITEA_IDENTITY_PROVIDER_EGRESS_ALLOWLIST: "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16",
       ELITEA_IDENTITY_PROVIDER_ALLOW_LOOPBACK: "true",
@@ -276,6 +277,7 @@ export default function table(ctx) {
       STORAGE_BACKEND: "s3",
       STORAGE_CONTAINER: "elitea-artifacts",
       STORAGE_GUID_COPIES: d("STORAGE_GUID_COPIES", ""),
+      ELITEA_OBJECT_ENCRYPTION: d("ELITEA_OBJECT_ENCRYPTION", ""),
       S3_ENDPOINT_URL: RUSTFS_ENDPOINT,
       S3_ACCESS_KEY: "elitea",
       S3_SECRET_KEY: "elitea-dev-secret",

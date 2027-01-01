@@ -3271,6 +3271,11 @@ export type createTransferGrantResponse404 = {
   status: 404;
 };
 
+export type createTransferGrantResponse413 = {
+  data: Error;
+  status: 413;
+};
+
 export type createTransferGrantResponse426 = {
   data: ClientUpgradeRequiredResponse;
   status: 426;
@@ -3285,6 +3290,7 @@ export type createTransferGrantResponseError = (
   | createTransferGrantResponse401
   | createTransferGrantResponse403
   | createTransferGrantResponse404
+  | createTransferGrantResponse413
   | createTransferGrantResponse426
 ) & {
   headers: Headers;

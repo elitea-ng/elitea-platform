@@ -88,6 +88,7 @@ import (
 	v2httpactions "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/httpactions"
 	v2indextypes "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/indextypes"
 	v2inventory "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/inventory"
+	v2itemdiscovery "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/itemdiscovery"
 	v2mandateattachments "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/mandateattachments"
 	v2mcp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/mcp"
 	v2memories "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/memories"
@@ -164,11 +165,13 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identityrepo"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage/encstore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/vectorclient"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/keys"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpregistry"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/objectkeys"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/projectbackup"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/material"
@@ -746,6 +749,12 @@ type RouterConfig struct {
 	// `workspace_store` cleanup-journal step. Unassigned, a delete leaves that
 	// step pending for a project that holds segment objects.
 	WorkspaceStore projectprovisioning.WorkspaceStorePurger
+	// RunStepsExportSinks and RunStepsExportGrace are the run_steps export the
+	// step retention pass reads (auditexport.Config.RunStepsSinks and
+	// ExpiryGrace). The delete of a project keeps the content of a run that an
+	// enabled sink has not received, the way the retention pass does.
+	RunStepsExportSinks []string
+	RunStepsExportGrace time.Duration
 	// MemoryData pays a memory toolkit's cleanup (the toolkit's namespace in
 	// elitea-vector) and a user's personal-memory cleanup; MemoryDataRecorded
 	// says whether a toolkit delete decided here owes the vector store a
@@ -1046,6 +1055,9 @@ type RouterConfig struct {
 	// hold a secret in plain text, per project (issue 3719). Nil leaves the
 	// posture check saying it did not look.
 	PosturePlaintextCredentials func(context.Context) ([]adminaccess.PlaintextCredentialCount, error)
+	// ObjectEncryptionOn says whether ELITEA_OBJECT_ENCRYPTION is on, for the
+	// access posture (ADR-0063). Nil: the posture does not say.
+	ObjectEncryptionOn func() bool
 	// SealedCredentials reads the sealed credential list of the console
 	// (ADR-0059 R2.17). Nil reads it from Pool; a test router with an
 	// unconnected pool sets a lister of its own.
@@ -1420,6 +1432,10 @@ func newProjectProvisioner(cfg RouterConfig, auditRecorder audit.Recorder) (*pro
 		options = append(options, projectprovisioning.WithWorkspaceStore(cfg.WorkspaceStore))
 	}
 	if cfg.ObjectStore != nil {
+		// The objects that no bucket row names (#4516).
+		if purger, purgerErr := newProjectContentPurger(cfg); purgerErr == nil {
+			options = append(options, projectprovisioning.WithProjectContent(purger))
+		}
 		bucketsRepo, bucketsErr := dbrepos.NewArtifactBucketsRepository(cfg.Pool)
 		objectsRepo, objectsErr := dbrepos.NewArtifactObjectsRepository(cfg.Pool)
 		if bucketsErr == nil && objectsErr == nil {
@@ -1436,6 +1452,12 @@ func newProjectProvisioner(cfg RouterConfig, auditRecorder audit.Recorder) (*pro
 		// the owner pool runs the tenant DDL and nothing else.
 		options = append(options, projectprovisioning.WithTenantOwner(
 			cfg.TenantOwnerPool, migrate.New(cfg.TenantOwnerPool, platformmigrations.Files), auditRecorder))
+	}
+	// The destruction of the project keys, the last step of a delete whose project
+	// had keys (ADR-0063, issue 4522). A delete of a project without keys never
+	// reaches it.
+	if shredder, shredErr := objectkeys.NewShredder(cfg.Pool, keyShredEvidence{store: cfg.ObjectStore, recorder: auditRecorder}, objectkeys.DefaultTTL); shredErr == nil {
+		options = append(options, projectprovisioning.WithKeyShredder(shredder))
 	}
 	return projectprovisioning.New(
 		cfg.Pool,
@@ -1941,6 +1963,7 @@ func newToolkitHandler(
 	prebuiltMCPStore *mcpregistry.PrebuiltStore,
 	journal *toolkitcleanup.Journal,
 	connectorGate *connectorapproval.Gate,
+	chatDiscovery *chatdiscoveryapp.Gate,
 ) *v2toolkits.Handler {
 	options := []v2toolkits.Option{
 		v2toolkits.WithConnectorGate(connectorGate),
@@ -1984,8 +2007,8 @@ func newToolkitHandler(
 		// Whether the chat's Auto-discovery is available for the project
 		// (ADR-0080): the installation, the project's switch, and whether the
 		// project has anything to find.
-		if gate := newChatDiscoveryGate(cfg.Pool); gate != nil {
-			options = append(options, v2toolkits.WithChatDiscovery(gate))
+		if chatDiscovery != nil {
+			options = append(options, v2toolkits.WithChatDiscovery(chatDiscovery))
 		}
 	}
 	if cfg.Pool != nil {
@@ -2734,7 +2757,16 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	if err != nil {
 		slog.Error("connector catalogue: compose the gate", "err", err)
 	}
-	toolkitHandler := newToolkitHandler(cfg, prebuiltMCPStore, cleanupJournal, connectorGate)
+	// One Auto-discovery gate for the capability answer, the project switch and
+	// the item switches, so an item switch forgets the answer this process
+	// gave (ADR-0080).
+	chatDiscoveryGate := newChatDiscoveryGate(cfg.Pool)
+	var itemDiscoveryFlush v2itemdiscovery.Flusher
+	if chatDiscoveryGate != nil {
+		itemDiscoveryFlush = chatDiscoveryGate
+	}
+	itemDiscovery := v2itemdiscovery.NewHandler(cfg.Pool, auditRecorder, itemDiscoveryFlush)
+	toolkitHandler := newToolkitHandler(cfg, prebuiltMCPStore, cleanupJournal, connectorGate, chatDiscoveryGate)
 	// The governed provider bridge's two toolkit reads (#4015): bound, not
 	// mounted. The scope names the run token's provider-tools audience and
 	// the path's project, so the token reads only its own project here.
@@ -3715,6 +3747,11 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					InitialGlobalAdmins:  append([]string(nil), cfg.PostureInitialGlobalAdmins...),
 					BreakGlass:           cfg.PostureBreakGlass,
 					PlaintextCredentials: cfg.PosturePlaintextCredentials,
+					ReservedBucketNames:  encstore.ReservedBucketNames(),
+					ReservedBucketPrefix: encstore.ReservedBucketPrefix,
+				}
+				if cfg.ObjectEncryptionOn != nil {
+					postureSources.ObjectEncryption = cfg.ObjectEncryptionOn
 				}
 				if mailer := cfg.Mailer; mailer != nil && postureSources.BreakGlass.MailerConfigured == nil {
 					postureSources.BreakGlass.MailerConfigured = mailer.Configured
@@ -5156,6 +5193,11 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 						Get("/version/prompt_lib/{projectID}/{applicationID}/{versionID}", appHandler.GetVersion)
 					r.With(projectPermission("models.applications.version.update")).
 						Put("/version/prompt_lib/{projectID}/{applicationID}/{versionID}", appHandler.UpdateVersion)
+					// The Auto-discovery switch of one version (ADR-0080): the
+					// only writer of meta.discovery_off, with the permission
+					// that edits the version.
+					r.With(projectPermission("models.applications.version.update")).
+						Put(v2itemdiscovery.VersionPath, itemDiscovery.PutVersion)
 					r.With(projectPermission("models.applications.version.delete")).
 						Delete("/version/prompt_lib/{projectID}/{applicationID}/{versionID}", appHandler.DeleteVersion)
 					// PATCH on this path is a READ, not a partial update (#336).
@@ -5378,6 +5420,9 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					Get("/tool/prompt_lib/{projectID}/{toolkitID}", toolkitHandler.Get)
 				r.With(toolkitGate("models.applications.tool.update")).
 					Put("/tool/prompt_lib/{projectID}/{toolkitID}", toolkitHandler.Update)
+				// The Auto-discovery switch of one toolkit (ADR-0080).
+				r.With(toolkitGate("models.applications.tool.update")).
+					Put(v2itemdiscovery.ToolkitPath, itemDiscovery.PutToolkit)
 				r.With(requireToolPatch).
 					Patch("/tool/prompt_lib/{projectID}/{toolkitID}", toolkitHandler.Update)
 				r.With(toolkitGate("models.applications.tool.delete")).
@@ -5767,6 +5812,12 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 						Get("/conversations/prompt_lib/{projectID}", convHandler.List)
 					r.With(projectPermission("models.chat.conversations.create")).
 						Post("/conversations/prompt_lib/{projectID}", convHandler.Create)
+					// Chat import (#4834): the file of a chat export becomes a new private
+					// chat of the caller, written in one transaction. It creates a
+					// conversation, so it needs the create permission and nothing else; the
+					// file chooses no author, id or permission (conversations/import.go).
+					r.With(projectPermission("models.chat.conversations.create")).
+						Post("/conversation_import/prompt_lib/{projectID}", convHandler.Import)
 					r.With(requireConversationRead).
 						Get("/conversation/prompt_lib/{projectID}/{conversationID}", convHandler.Get)
 					r.With(projectPermission("models.chat.conversation.update")).
@@ -6786,7 +6837,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				projectCloudExecutor := newProjectCloudExecutorHandler(cfg.Pool)
 				// The project's own Auto-discovery switch (ADR-0080): read by
 				// any member, written by the project admin.
-				projectChatDiscovery := newProjectChatDiscoveryHandler(cfg.Pool)
+				projectChatDiscovery := newProjectChatDiscoveryHandler(chatDiscoveryGate)
 				// The project admin's kill switch (ADR-0041 decision 1):
 				// one agent of the project, or the whole project. Resolved
 				// in the project, so the project admin's safety.suspend
@@ -7902,8 +7953,7 @@ func newChatDiscoveryGate(pool *pgxpool.Pool) *chatdiscoveryapp.Gate {
 
 // newProjectChatDiscoveryHandler serves a project's Auto-discovery switch.
 // Without a database every call answers 503.
-func newProjectChatDiscoveryHandler(pool *pgxpool.Pool) *v2projectchatdiscovery.Handler {
-	gate := newChatDiscoveryGate(pool)
+func newProjectChatDiscoveryHandler(gate *chatdiscoveryapp.Gate) *v2projectchatdiscovery.Handler {
 	if gate == nil {
 		return v2projectchatdiscovery.NewHandler(nil)
 	}

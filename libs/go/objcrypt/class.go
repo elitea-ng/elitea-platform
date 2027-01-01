@@ -28,7 +28,8 @@ const (
 	ClassCodeFrames DataClass = 8
 	// ClassCodeWorkspaces is code workspaces and compiled snapshots.
 	ClassCodeWorkspaces DataClass = 9
-	// Numbers 10 to 12 are taken by other changes. Do not use them here.
+	// The numbers 10 to 12 are reserved (ReservedClasses): other changes take
+	// them. Do not use them here.
 	//
 	// ClassProjectBackups is the archives of project backups (issue 3920). The
 	// class is reserved with its row; the archives are not yet written through
@@ -52,6 +53,17 @@ var classNames = map[DataClass]string{
 	ClassProjectBackups:    "project_backups",
 	ClassOther:             "other",
 }
+
+// The numbers 10 to 12 are reserved for other changes. They are in no list of
+// classes, so a writer refuses them (ErrInvalidClass). Never reuse one.
+const (
+	reservedClassFirst DataClass = 10
+	reservedClassLast  DataClass = 12
+)
+
+// Reserved reports a number that other changes took (10 to 12). It is not a
+// class of this package and Valid is false for it.
+func (c DataClass) Reserved() bool { return c >= reservedClassFirst && c <= reservedClassLast }
 
 // Valid reports a class of the list above.
 func (c DataClass) Valid() bool { return classNames[c] != "" }

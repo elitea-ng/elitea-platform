@@ -338,6 +338,8 @@ func (service *CurrentApplicationStartService) startCurrentAdhoc(
 		}
 		service.setDiscoveryFloor(ctx, orchConfig)
 		input.OrchestratorConfig = orchConfig
+		// Nothing to find: the turn is a plain model chat.
+		request.OrchestratorEnabled = orchConfig != nil
 	}
 	input.AttachedSkills = skills.attached
 	input.InvokedSkills, input.AppliedSkills = skills.invoked, skills.applied

@@ -65,7 +65,7 @@ func TestTheScopeRefusesAnImportedToolkitWithNoList(t *testing.T) {
 func TestInsertImportedToolkitRefusesBeforeItWrites(t *testing.T) {
 	handler := scopeHandler(t, platformconfig.ToolkitTargetScopeRequired, false, nil)
 	_, err := handler.insertImportedToolkit(context.Background(), nil, "p_x", "x", "kit", "github",
-		map[string]any{"repository": "acme/widgets"}, objectids.ProjectID{}, objectids.UserID{}, "")
+		map[string]any{"repository": "acme/widgets"}, objectids.ProjectID{}, objectids.UserID{}, "", false)
 	if !errors.Is(err, errToolkitTargetsRequired) {
 		t.Fatalf("err = %v, want the target refusal", err)
 	}

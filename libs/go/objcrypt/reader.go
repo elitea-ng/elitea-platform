@@ -59,6 +59,16 @@ func Open(header Header, key *ProjectKey, project objectids.ProjectID, class Dat
 	return &Object{header: header, dataKey: dataKey, segments: segments}, nil
 }
 
+// Destroy clears the data key of the object and drops the cipher of its segments.
+// Call it when the reader that the object made is closed: the key is then in memory
+// for the length of one request. A read after Destroy fails with ErrInvalidKey.
+// Destroy is not safe to call while another goroutine reads.
+func (o *Object) Destroy() {
+	clear(o.dataKey)
+	o.dataKey = nil
+	o.segments = nil
+}
+
 // Format implements fmt.Formatter, so that no verb prints the data key.
 func (o *Object) Format(f fmt.State, _ rune) {
 	_, _ = io.WriteString(f, "objcrypt.Object[redacted]")
@@ -68,6 +78,9 @@ func (o *Object) Format(f fmt.State, _ rune) {
 // the header, at stored byte HeaderSize. The end of the object is proved when
 // Read returns io.EOF: until then the caller has a part of it.
 func (o *Object) NewReader(stored io.Reader) (io.Reader, error) {
+	if o.dataKey == nil {
+		return nil, ErrInvalidKey
+	}
 	stream, err := newStream(o.dataKey)
 	if err != nil {
 		return nil, err
@@ -149,6 +162,9 @@ func (r *rangeReader) next() error {
 // the stream, the number of the segment and the flag of the last segment, so a
 // segment in another place, or the wrong end, does not open.
 func (o *Object) openSegment(segment []byte, index int64, last bool) ([]byte, error) {
+	if o.segments == nil {
+		return nil, ErrInvalidKey
+	}
 	var nonce [nonceSize]byte
 	copy(nonce[:], o.header.streamHeader()[1+saltSize:])
 	binary.BigEndian.PutUint32(nonce[noncePrefixSize:], uint32(index))

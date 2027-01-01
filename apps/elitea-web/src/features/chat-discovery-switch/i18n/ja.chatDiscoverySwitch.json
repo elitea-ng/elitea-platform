@@ -1,10 +1,11 @@
 {
-  "features.chatDiscoverySwitch.description": "オンにすると、このプロジェクトのチャットはプロジェクト内のエージェント、パイプライン、ツールキット、スキルを検索し、見つかったものを使えます。オフにすると、ここでのチャットは通常のモデルチャットとして応答します。すでに実行中のターンはそのツールを保持します。",
+  "features.chatDiscoverySwitch.description": "オンにすると、このプロジェクトのチャットはプロジェクト内のエージェント、パイプライン、ツールキット、スキルを検索し、見つかったものを使えます。オフにすると、ここでのチャットは通常のモデルチャットとして応答します。実行中の回答は新しいものを見つけも開始もしませんが、すでに開始したものは続行されます。",
   "features.chatDiscoverySwitch.error.forbidden": "この設定を変更する権限がありません。",
   "features.chatDiscoverySwitch.error.generic": "自動検出の設定を読み込めないか、保存できませんでした。",
   "features.chatDiscoverySwitch.error.notFound": "このプロジェクトは存在しません。",
   "features.chatDiscoverySwitch.label": "このプロジェクトで自動検出を許可する",
   "features.chatDiscoverySwitch.loading": "読み込み中",
+  "features.chatDiscoverySwitch.platformForbidden": "管理者がインストール全体で自動検出をオフにしたため、すべてのプロジェクトでオフになっています。",
   "features.chatDiscoverySwitch.readOnly": "変更できるのはプロジェクト管理者のみです。",
   "features.chatDiscoverySwitch.section": "チャットでの自動検出"
 }

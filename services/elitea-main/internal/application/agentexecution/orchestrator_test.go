@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -512,5 +513,103 @@ func TestOrchestratorIndexOffersSkillsOnlyForTheMandateHolder(t *testing.T) {
 	}
 	if !orchestratorSkillsAllowed(context.Background(), req.ActorUserID) {
 		t.Fatal("an interactive turn must keep its skills")
+	}
+}
+
+// TestCapabilityIndexMatchesBenchGolden holds BuildCapabilityIndex to the file
+// that tools/discovery-bench builds its model prompts from: the bench cannot call
+// Go, so it ports the function and keeps what the function answers for a few
+// lists in fixtures/golden/index-cases.json. When this test fails, the function
+// and the bench's port (tools/discovery-bench/lib/render.mjs, buildIndex) differ:
+// change the port to follow the function, then write the file again with
+// `node tools/discovery-bench/bench.mjs golden --write`.
+func TestCapabilityIndexMatchesBenchGolden(t *testing.T) {
+	raw, err := os.ReadFile("../../../../../tools/discovery-bench/fixtures/golden/index-cases.json")
+	if err != nil {
+		t.Fatalf("read the bench golden file: %v", err)
+	}
+	var golden struct {
+		Cases []struct {
+			Name    string            `json:"name"`
+			Entries []CapabilityEntry `json:"entries"`
+			Expect  struct {
+				SearchOnly bool   `json:"search_only"`
+				Total      uint32 `json:"total"`
+				JSON       string `json:"json"`
+			} `json:"expect"`
+		} `json:"cases"`
+	}
+	if err := json.Unmarshal(raw, &golden); err != nil {
+		t.Fatalf("parse the bench golden file: %v", err)
+	}
+	if len(golden.Cases) == 0 {
+		t.Fatal("the bench golden file holds no case")
+	}
+	for _, c := range golden.Cases {
+		t.Run(c.Name, func(t *testing.T) {
+			idx, err := BuildCapabilityIndex(c.Entries)
+			if err != nil {
+				t.Fatalf("BuildCapabilityIndex: %v", err)
+			}
+			if idx.SearchOnlyMode != c.Expect.SearchOnly || idx.TotalCount != c.Expect.Total || string(idx.JSONBytes) != c.Expect.JSON {
+				t.Fatalf("the index differs from the bench golden file: search_only=%v total=%d json=%q", idx.SearchOnlyMode, idx.TotalCount, idx.JSONBytes)
+			}
+		})
+	}
+}
+
+// TestCapabilitySearchMatchesBenchGolden holds the search to the file that
+// tools/discovery-bench simulates the search tool from (see the test above):
+// the rows and the number of matches for a few requests. When it fails, change
+// the port (tools/discovery-bench/lib/search.mjs) to follow the function and
+// write the file again with `node tools/discovery-bench/bench.mjs golden --write`.
+func TestCapabilitySearchMatchesBenchGolden(t *testing.T) {
+	raw, err := os.ReadFile("../../../../../tools/discovery-bench/fixtures/golden/search-cases.json")
+	if err != nil {
+		t.Fatalf("read the bench golden file: %v", err)
+	}
+	var golden struct {
+		Entries []CapabilityEntry `json:"entries"`
+		Cases   []struct {
+			Name    string `json:"name"`
+			Request struct {
+				Query string   `json:"query"`
+				Kinds []string `json:"kinds"`
+				Tags  []string `json:"tags"`
+				Limit int      `json:"limit"`
+			} `json:"request"`
+			Expect struct {
+				IDs   []string `json:"ids"`
+				Total uint32   `json:"total"`
+			} `json:"expect"`
+		} `json:"cases"`
+	}
+	if err := json.Unmarshal(raw, &golden); err != nil {
+		t.Fatalf("parse the bench golden file: %v", err)
+	}
+	if len(golden.Cases) == 0 {
+		t.Fatal("the bench golden file holds no case")
+	}
+	for _, c := range golden.Cases {
+		t.Run(c.Name, func(t *testing.T) {
+			// The service's own steps around the ranking: the limit and the kinds without skills.
+			limit := c.Request.Limit
+			if limit <= 0 || limit > MaxSearchCapabilitiesLimit {
+				limit = MaxSearchCapabilitiesLimit
+			}
+			kinds := searchableCapabilityKinds(c.Request.Kinds)
+			var ids []string
+			var total uint32
+			if len(kinds) > 0 {
+				items, count := FilterAndRankCapabilities(golden.Entries, SearchCapabilitiesRequest{Query: strings.TrimSpace(c.Request.Query), Kinds: kinds, Tags: c.Request.Tags, Limit: limit})
+				total = count
+				for _, item := range items {
+					ids = append(ids, item.ID.String())
+				}
+			}
+			if total != c.Expect.Total || strings.Join(ids, ",") != strings.Join(c.Expect.IDs, ",") {
+				t.Fatalf("the search differs from the bench golden file: total=%d ids=%v, want total=%d ids=%v", total, ids, c.Expect.Total, c.Expect.IDs)
+			}
+		})
 	}
 }

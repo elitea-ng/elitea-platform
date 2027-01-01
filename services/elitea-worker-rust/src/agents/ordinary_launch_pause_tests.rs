@@ -230,6 +230,7 @@ fn orchestrator_binding_under(discovery_floor: Option<bool>) -> AuthorizedNative
             total_capabilities: 0,
             max_delegation_depth: 2,
             discovery_floor,
+            capability_list: None,
         },
     )
     .expect("orchestrator config");

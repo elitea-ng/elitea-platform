@@ -52,7 +52,7 @@ export const ProjectChatDiscovery = zod
       ),
   })
   .describe(
-    "A project's own Auto-discovery switch (client contract 2.8): whether the chat's Orchestrator may search the project for agents, pipelines, toolkits and skills. A project that never saved a value is on. The installation's setting is separate and wins: see `chat_discovery` of getRuntimeCapabilities. NOTE(W2): internal/application/chatdiscovery/gate.go (ProjectState).",
+    "A project's own Auto-discovery switch (client contract 2.7): whether the chat's Orchestrator may search the project for agents, pipelines, toolkits and skills. A project that never saved a value is on. The installation's setting is separate and wins: see `chat_discovery` of getRuntimeCapabilities. NOTE(W2): internal/application/chatdiscovery/gate.go (ProjectState).",
   );
 
 export type ProjectChatDiscovery = zod.input<typeof ProjectChatDiscovery>;

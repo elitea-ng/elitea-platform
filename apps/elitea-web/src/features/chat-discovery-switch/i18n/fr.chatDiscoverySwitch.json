@@ -1,10 +1,11 @@
 {
-  "features.chatDiscoverySwitch.description": "Si activée, une conversation de ce projet peut rechercher ses agents, pipelines, toolkits et compétences, et utiliser ce qu'elle trouve. Si désactivée, les conversations répondent ici comme une simple conversation avec un modèle. Un tour déjà en cours conserve ses outils.",
+  "features.chatDiscoverySwitch.description": "Si activée, une conversation de ce projet peut rechercher ses agents, pipelines, toolkits et compétences, et utiliser ce qu'elle trouve. Si désactivée, les conversations répondent ici comme une simple conversation avec un modèle. Une réponse en cours ne trouve ni ne démarre rien de nouveau ; ce qu'elle a déjà démarré continue.",
   "features.chatDiscoverySwitch.error.forbidden": "Vous n'avez pas l'autorisation de modifier ce paramètre.",
   "features.chatDiscoverySwitch.error.generic": "Impossible de lire ou d'enregistrer le paramètre de découverte automatique.",
   "features.chatDiscoverySwitch.error.notFound": "Ce projet n'existe plus.",
   "features.chatDiscoverySwitch.label": "Autoriser la découverte automatique dans ce projet",
   "features.chatDiscoverySwitch.loading": "Chargement",
+  "features.chatDiscoverySwitch.platformForbidden": "Un administrateur a désactivé la découverte automatique pour toute l'installation ; elle est donc désactivée dans chaque projet.",
   "features.chatDiscoverySwitch.readOnly": "Seul un administrateur du projet peut modifier ceci.",
   "features.chatDiscoverySwitch.section": "Découverte automatique dans les conversations"
 }

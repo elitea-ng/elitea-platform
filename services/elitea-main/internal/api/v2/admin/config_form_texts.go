@@ -622,8 +622,13 @@ var formTexts = map[string]formSectionText{
 		title:       "Auto-discovery",
 		description: "Whether a chat with no agent may find and start the agents, pipelines and toolkits of its project on its own. Each project and each item can also switch it off.",
 		fields: map[string]formFieldText{
-			"chat": {title: "Availability", description: "Forbidden ends Auto-discovery for every project from the next turn. Chats keep working as plain model chats."},
-			"mode": {title: "Release guard", description: "Legacy keeps the behaviour of earlier releases. Leave it on legacy until told otherwise."},
+			"chat":                      {title: "Availability", description: "Forbidden ends Auto-discovery for every project from the next turn. Chats keep working as plain model chats.", group: "Switch"},
+			"mode":                      {title: "Release guard", description: "Legacy keeps the behaviour of earlier releases. Leave it on legacy until told otherwise.", group: "Switch"},
+			"launches_per_turn":         {title: "Starts per turn", description: "Agents and pipelines one answer may start. 1 to 12.", group: "Limits (not used by Legacy)"},
+			"launches_per_conversation": {title: "Starts per conversation", description: "Agents and pipelines one conversation may start in all its turns. 1 to 200.", group: "Limits (not used by Legacy)"},
+			"searches_per_turn":         {title: "Searches per turn", description: "Searches for agents and pipelines in one answer. 1 to 20.", group: "Limits (not used by Legacy)"},
+			"describes_per_turn":        {title: "Descriptions per turn", description: "Agents and pipelines whose details one answer may read. 1 to 20.", group: "Limits (not used by Legacy)"},
+			"child_tokens_per_turn":     {title: "Child tokens per turn", description: "Tokens that all agents and pipelines started in one answer may use together, 10000 to 1000000. The one that passes the limit still finishes.", group: "Limits (not used by Legacy)"},
 		},
 	},
 	"share_links": {

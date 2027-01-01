@@ -149,12 +149,14 @@ class CapabilityIndexEntryV1(_message.Message):
     def __init__(self, id: _Optional[str] = ..., version_id: _Optional[str] = ..., kind: _Optional[str] = ..., name: _Optional[str] = ..., tags: _Optional[_Iterable[str]] = ..., summary: _Optional[str] = ..., trust: _Optional[str] = ...) -> None: ...
 
 class SearchCapabilitiesResponseV1(_message.Message):
-    __slots__ = ("items", "total_matching")
+    __slots__ = ("items", "total_matching", "note")
     ITEMS_FIELD_NUMBER: _ClassVar[int]
     TOTAL_MATCHING_FIELD_NUMBER: _ClassVar[int]
+    NOTE_FIELD_NUMBER: _ClassVar[int]
     items: _containers.RepeatedCompositeFieldContainer[CapabilityIndexEntryV1]
     total_matching: int
-    def __init__(self, items: _Optional[_Iterable[_Union[CapabilityIndexEntryV1, _Mapping]]] = ..., total_matching: _Optional[int] = ...) -> None: ...
+    note: str
+    def __init__(self, items: _Optional[_Iterable[_Union[CapabilityIndexEntryV1, _Mapping]]] = ..., total_matching: _Optional[int] = ..., note: _Optional[str] = ...) -> None: ...
 
 class DescribeCapabilityRequestV1(_message.Message):
     __slots__ = ("project_id", "kind", "id", "version_id")

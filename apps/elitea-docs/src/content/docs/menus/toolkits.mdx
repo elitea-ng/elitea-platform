@@ -26,6 +26,8 @@ A type the agent worker cannot build is served with its tile greyed out and a re
 Advanced users can switch a toolkit's configuration to **Raw JSON** editing from the form/JSON toggle. Raw JSON shows the toolkit's name, description and settings. On a saved toolkit's page, **Discard** puts back the saved toolkit in both the form and Raw JSON.
 </Note>
 
+Under the form, the **Auto-discovery** switch decides whether the [Orchestrator](/menus/chat#modules) in a chat can find this toolkit. It is on for a new toolkit and saves at once, without **Save**. A toolkit that is off still works when it is attached by hand. It travels with an export, an import and a copy of the toolkit.
+
 A value in a field the toolkit type marks secret is moved into the project vault when you save. Save refuses a toolkit whose type is not in the catalogue (`unknown toolkit type`), and a credential in a field the type does not declare: the error names the field. Enter the credential in a secret field or select a **Credential** instead. See [Credentials in plain text](/deployment/configuration#credentials-in-plain-text).
 
 When you replace or clear a secret value, or delete the toolkit, the vault secret that held the earlier value is deleted with it, unless something else still uses it: another toolkit, a saved credential, a copy of the toolkit, an agent version or any other saved setting. When the platform cannot tell, the secret is kept. A run that started before the change and still waits, in the queue or for an approval, cannot use the earlier value any more: its calls to this toolkit fail, so start it again.

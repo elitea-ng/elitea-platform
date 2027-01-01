@@ -35,6 +35,10 @@ type ClaimRequest struct {
 	// continuation (ADR-0045 Amendment 1); a condition_resume job is granted
 	// only with it, so an older worker never receives one.
 	ConditionResume bool
+	// OrchestratorGoverned is the worker's opt-in to the Orchestrator input of
+	// the modes after legacy (ADR-0080); a run with such an input is granted
+	// only with it, by an ordinary and by a recovery claim.
+	OrchestratorGoverned bool
 	// WorkerCapabilities carries the validated, domain-named capabilities the
 	// claiming worker advertised alongside legacy boolean opt-ins.
 	WorkerCapabilities   []string

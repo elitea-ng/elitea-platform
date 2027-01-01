@@ -782,6 +782,12 @@ mod tests {
                 !request.get_ref().fanout_interrupt_decisions,
                 "a recovery claim never asks for a fan-out wake"
             );
+            assert!(
+                request.get_ref().worker_capabilities.iter().any(|name| {
+                    name == crate::protocol::capabilities::CAP_ORCHESTRATOR_GOVERNED
+                }),
+                "with recovery on, the first claim of a run is this one"
+            );
             self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             Ok(tonic::Response::new(self.response.clone()))
         }

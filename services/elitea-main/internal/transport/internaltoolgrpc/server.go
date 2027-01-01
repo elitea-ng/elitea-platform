@@ -383,6 +383,7 @@ func (s *Server) SearchCapabilities(
 			Trust     string             `json:"trust"`
 		} `json:"items"`
 		TotalMatching uint32 `json:"total_matching"`
+		Note          string `json:"note"`
 	}
 	payload := map[string]any{
 		"query": request.GetQuery(),
@@ -408,6 +409,7 @@ func (s *Server) SearchCapabilities(
 	return &runtimev1.SearchCapabilitiesResponseV1{
 		Items:         items,
 		TotalMatching: dto.TotalMatching,
+		Note:          dto.Note,
 	}, nil
 }
 

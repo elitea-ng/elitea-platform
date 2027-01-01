@@ -2,6 +2,8 @@ import { useMemo, type ComponentProps } from 'react';
 
 import type { ConfigurationTab } from '@/features/toolkits';
 import { RunHistoryPanel } from '@/entities/run-history';
+import { ItemDiscoverySwitch } from '@/features/item-discovery-switch';
+import type { ToolkitInstance } from '@/shared/api/generated/model';
 
 import { ToolkitTestAuthorization } from './ToolkitTestAuthorization';
 import { SHAREPOINT_AUTH_MODALS } from './sharepointAuthModals';
@@ -26,9 +28,11 @@ export interface UseConfigurationTabSlotsParams {
   readonly mcpLoadTools: McpLoadToolsSlot | undefined;
   /** For `renderRunHistory` (issue #868) — `RunHistoryPanel` needs the project id `ToolkitRunHistoryRenderProps` itself doesn't carry. */
   readonly projectId: string | undefined;
+  /** For the Auto-discovery switch: the saved toolkit, whose `discovery_off` it shows. */
+  readonly detail: ToolkitInstance | undefined;
 }
 
-export function useConfigurationTabSlots({ renderCredentialPicker, mcpLoadTools, projectId }: UseConfigurationTabSlotsParams): ConfigurationTabSlots {
+export function useConfigurationTabSlots({ renderCredentialPicker, mcpLoadTools, projectId, detail }: UseConfigurationTabSlotsParams): ConfigurationTabSlots {
   return useMemo(
     () => ({
       // The one place in the app that can legally hand SharePoint's
@@ -54,6 +58,16 @@ export function useConfigurationTabSlots({ renderCredentialPicker, mcpLoadTools,
       // `ToolkitRunHistoryRenderProps` carries no `onRestoreConversation` (the
       // toolkit editor's test pane is a stateless synchronous tool-run form,
       // not a conversation to restore into), so none is passed.
+      // The Auto-discovery switch (ADR-0080), under the form; it writes through
+      // its own route.
+      renderDiscoverySwitch: () =>
+        projectId === undefined || detail === undefined ? null : (
+          <ItemDiscoverySwitch
+            key={detail.id}
+            target={{ kind: 'toolkit', projectId, toolkitId: detail.id }}
+            off={detail.discovery_off === true}
+          />
+        ),
       renderRunHistory: ({ toolkitId, onClose }) => (
         <RunHistoryPanel
           projectId={projectId}
@@ -63,6 +77,6 @@ export function useConfigurationTabSlots({ renderCredentialPicker, mcpLoadTools,
         />
       ),
     }),
-    [renderCredentialPicker, mcpLoadTools, projectId],
+    [renderCredentialPicker, mcpLoadTools, projectId, detail],
   );
 }

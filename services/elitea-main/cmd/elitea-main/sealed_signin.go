@@ -52,7 +52,7 @@ func sealedSignInComposition(
 		return nil, nil
 	}
 	attempts, err := authcomposition.NewSingleSignOnAttemptAdmitter(pool,
-		limiterKeys.Key(authcomposition.SingleSignOnAttemptKeyLabel))
+		limiterKeys.Key(authcomposition.SingleSignOnAttemptKeyLabel), authcomposition.DefaultSingleSignOnAttemptsPerMinute)
 	if err != nil {
 		return nil, fmt.Errorf("compose the sealed sign-in attempt limiter: %w", err)
 	}

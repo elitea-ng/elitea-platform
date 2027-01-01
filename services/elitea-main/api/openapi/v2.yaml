@@ -7217,7 +7217,7 @@ components:
     ProjectChatDiscovery:
       type: object
       description: >-
-        A project's own Auto-discovery switch (client contract 2.8): whether
+        A project's own Auto-discovery switch (client contract 2.7): whether
         the chat's Orchestrator may search the project for agents, pipelines,
         toolkits and skills. A project that never saved a value is on. The
         installation's setting is separate and wins: see
@@ -7235,6 +7235,26 @@ components:
       additionalProperties: false
       properties:
         enabled:
+          type: boolean
+          description: true or false.
+    ItemDiscovery:
+      type: object
+      description: >-
+        The Auto-discovery switch of one agent or pipeline version, or of one
+        toolkit (client contract 2.8). An item that is not switched off is
+        found by the chat's search; an item switched off can still be
+        attached by hand. NOTE(W2): internal/api/v2/itemdiscovery/handler.go.
+      required: [discovery_off]
+      properties:
+        discovery_off:
+          type: boolean
+          description: True when the item is switched out of Auto-discovery.
+    ItemDiscoveryUpdate:
+      type: object
+      required: [discovery_off]
+      additionalProperties: false
+      properties:
+        discovery_off:
           type: boolean
           description: true or false.
     WorkspaceHandoffLimits:
@@ -20324,6 +20344,13 @@ components:
           type: array
           items: { $ref: '#/components/schemas/VersionVariable' }
         is_forked: { type: boolean }
+        discovery_off:
+          type: boolean
+          readOnly: true
+          description: >-
+            Client contract 2.8. True when the version is switched out of the
+            chat's Auto-discovery. Read-only here: a save of the version keeps
+            the stored value; setVersionDiscovery writes it.
       description: >
         NOTE(W2): union of the version-detail maps the handlers emit. Field
         presence varies by endpoint (hence the minimal required set):
@@ -23669,7 +23696,7 @@ components:
         chat_discovery:
           type: object
           description: >
-            Client contract 2.8. Whether the chat's Auto-discovery (the
+            Client contract 2.7. Whether the chat's Auto-discovery (the
             Orchestrator toggle) is available for the request's project, or for
             the installation alone without a project. Absent when the
             deployment states no answer; a client then keeps offering it.
@@ -24091,6 +24118,22 @@ components:
             gateway serves another model, or none, for that id, for example
             when the project's own model has the same id. Join the two lists on this field,
             not on `name`: two models can have the same `name`.
+        shadowed_by:
+          type: object
+          required: [name, shared]
+          description: >
+            `reviewed` only (client contract 2.6, issue 4905). Present when
+            another model has the same name and the gateway uses that one, never
+            this one. It names the model that is used. Absent when this model is
+            used, when the gateway does not say (for example an older gateway),
+            and when the model that is used is not in this list.
+          properties:
+            name:
+              type: string
+              description: The name of the model that is used (the same text as `name`).
+            shared:
+              type: boolean
+              description: True when the model that is used belongs to the platform's public project, not to the project asked about.
         display_name:
           type: string
           nullable: true
@@ -24337,6 +24380,7 @@ components:
                 - Internal
                 - DigestMismatch
                 - MediaTypeMismatch
+                - multipart_not_available
             message: { type: string }
             details:
               type: object
@@ -29373,6 +29417,13 @@ components:
           type: string
           format: date-time
         author_id: { type: string, format: uuid }
+        discovery_off:
+          type: boolean
+          readOnly: true
+          description: >-
+            Client contract 2.8. True when the toolkit is switched out of the
+            chat's Auto-discovery. Read-only here: a save of the toolkit keeps
+            the stored value; setToolkitDiscovery writes it.
       description: >
         NOTE(W2): ListToolkits row (internal/api/v2/toolkits/handler.go:811-860).
         id/type/name are `elitea_tools` columns
@@ -49362,6 +49413,88 @@ paths:
           $ref: "#/components/responses/ClientUpgradeRequired"
         "500":
           $ref: "#/components/responses/500"
+  /elitea_core/conversation_import/prompt_lib/{project_id}:
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+    post:
+      operationId: importConversation
+      summary: Import a chat from the file of the chat export
+      description: |
+        Makes a NEW private chat of the caller from a file that the chat export
+        wrote: the JSON (`format=json`) or the archive with files
+        (`format=zip`, whose `transcript.json` is read). The body is a
+        multipart form with one `file` part.
+
+        The file is untrusted. Only the title and, for each message, the role,
+        the text and the time are read. No id, author, project, permission,
+        feedback, metadata or tool call of the file reaches the new chat. A
+        message is closed history: it has no run and nothing in it is executed.
+        The messages of the person who imports are theirs, and the answers are
+        the neutral assistant's. The files of an archive are not imported; the
+        message that carried one keeps a line of text that names it. The chat is
+        titled `Imported: ` and the title of the file. The rows are written in
+        one transaction, so a refused or failed import leaves nothing behind.
+
+        Limits: 64 MiB for the body, 16 MiB for the JSON, 10000 messages, 50
+        named files and 1 MiB of text for each message. A server runs a few
+        imports at a time and answers 429 with `Retry-After` when they are all
+        taken. A role other than `user` or `assistant`, a
+        time that is not RFC 3339 between 2000 and tomorrow, a text that is not
+        valid UTF-8 or holds a NUL, a `message_count` that does not match the
+        messages, and an archive without `transcript.json` are refused with
+        400 and a code that names the reason. Needs
+        `models.chat.conversations.create`. The public project takes no import
+        (403). The audit trail records `conversation.import`.
+      tags:
+        - chat
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        "201":
+          description: The new conversation, in the row shape of listConversations.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationSummary"
+        "400":
+          description: >
+            The file cannot be imported. `error` is one of `import_not_a_file`,
+            `import_empty`, `import_not_a_chat`, `import_incomplete`,
+            `import_too_many_messages`, `import_bad_role`, `import_bad_time`,
+            `import_message_too_large`, `import_too_many_attachments`,
+            `import_bad_text`, `import_too_large`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/401"
+        "403":
+          $ref: "#/components/responses/403"
+        "413":
+          description: The body is over 64 MiB (`import_too_large`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Other imports are running (`import_busy`); see Retry-After.
+          headers:
+            Retry-After:
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/500"
   /elitea_core/conversation_export/prompt_lib/{project_id}/{conversation_id}:
     parameters:
       - $ref: '#/components/parameters/ProjectId'
@@ -51263,7 +51396,7 @@ paths:
       operationId: getProjectChatDiscovery
       summary: Read a project's Auto-discovery switch
       description: |
-        The project settings page (client contract 2.8). Whether chats in the
+        The project settings page (client contract 2.7). Whether chats in the
         project may use the Orchestrator's search: a project that never saved a
         value is on. The installation's own setting is read from
         getRuntimeCapabilities. Requires `models.project_context.view` in the
@@ -51300,10 +51433,11 @@ paths:
       operationId: setProjectChatDiscovery
       summary: Turn a project's Auto-discovery on or off
       description: |
-        The project settings page (client contract 2.8). Stores `enabled` as
-        the project's `chat_discovery` setting. Off takes effect for the next
-        turn of every chat in the project: a turn that is already running
-        keeps its tools until it ends. Requires `models.project_settings.edit`
+        The project settings page (client contract 2.7). Stores `enabled` as
+        the project's `chat_discovery` setting. Off takes effect at once for
+        every chat in the project: the next turn is a plain model chat, and
+        an answer that is already running finds and starts nothing new
+        (what it already started goes on). Requires `models.project_settings.edit`
         in the project (the project admin). NOTE(W2): internal/api/v2/projectchatdiscovery/handler.go.
       tags: [settings]
       requestBody:
@@ -51329,6 +51463,112 @@ paths:
         '403': { $ref: '#/components/responses/403' }
         '404':
           description: No such project.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: No database.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /elitea_core/version_discovery/prompt_lib/{project_id}/{application_id}/{version_id}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: application_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: version_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      operationId: setVersionDiscovery
+      summary: Switch one version in or out of Auto-discovery
+      description: |
+        The Auto-discovery switch of one agent or pipeline version (client contract 2.8). The only
+        writer of the setting: a save of the item keeps the stored value.
+        Off keeps the item out of what a chat's search returns; the item can
+        still be attached by hand. A change is recorded in the audit trail.
+        Requires the permission that updates the version (`models.applications.version.update`).
+        NOTE(W2): internal/api/v2/itemdiscovery/handler.go.
+      tags: [applications]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ItemDiscoveryUpdate'
+      responses:
+        '200':
+          description: The switch after the write.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ItemDiscovery'
+        '400':
+          description: A body that is not one `discovery_off` of true or false, or a published version, which is read-only.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: No such version.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: No database.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /elitea_core/tool_discovery/prompt_lib/{project_id}/{tool_id}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: tool_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      operationId: setToolkitDiscovery
+      summary: Switch one toolkit in or out of Auto-discovery
+      description: |
+        The Auto-discovery switch of one toolkit (client contract 2.8). The only
+        writer of the setting: a save of the item keeps the stored value.
+        Off keeps the item out of what a chat's search returns; the item can
+        still be attached by hand. A change is recorded in the audit trail.
+        Requires the permission that updates a toolkit (`models.applications.tool.update`).
+        NOTE(W2): internal/api/v2/itemdiscovery/handler.go.
+      tags: [applications]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ItemDiscoveryUpdate'
+      responses:
+        '200':
+          description: The switch after the write.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ItemDiscovery'
+        '400':
+          description: A body that is not one `discovery_off` of true or false.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: No such toolkit.
           content:
             application/json:
               schema:
@@ -68031,6 +68271,16 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '413':
+          description: >
+            `max_bytes` is more than Elitea accepts for the file. This is the answer
+            for a private file of a project whose files are encrypted: it is sent
+            through Elitea, which accepts at most the project's limit for one
+            object, so the grant is refused here and not after the file was sent.
+            The error code is `TooLarge`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
         '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
 
   /artifacts/grants/{projectID}/{grantID}:commit:
@@ -68146,7 +68396,13 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '409':
-          description: The grant was already committed or aborted
+          description: >
+            The grant was already committed or aborted, or the file cannot be
+            uploaded in parts. A private file of a project whose files are
+            encrypted is never uploaded in parts: the error code is
+            `multipart_not_available`. Create a new transfer grant and send the
+            whole file to the `url` that it returns; a client that reads this code
+            falls back to that upload and shows no error to the person.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -68214,7 +68470,10 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '409':
-          description: Digest or media-type mismatch, or the grant was already consumed
+          description: >
+            Digest or media-type mismatch, or the grant was already consumed, or
+            the file cannot be uploaded in parts (the error code is
+            `multipart_not_available`, see presignUploadPart)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }

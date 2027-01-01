@@ -3739,18 +3739,19 @@ func (e EditorTestRunPhase) Valid() bool {
 
 // Defines values for ErrorErrorCode.
 const (
-	ErrorErrorCodeAccessDenied       ErrorErrorCode = "AccessDenied"
-	ErrorErrorCodeAlreadyExists      ErrorErrorCode = "AlreadyExists"
-	ErrorErrorCodeDigestMismatch     ErrorErrorCode = "DigestMismatch"
-	ErrorErrorCodeInternal           ErrorErrorCode = "Internal"
-	ErrorErrorCodeInvalidArgument    ErrorErrorCode = "InvalidArgument"
-	ErrorErrorCodeInvalidKey         ErrorErrorCode = "InvalidKey"
-	ErrorErrorCodeMediaTypeMismatch  ErrorErrorCode = "MediaTypeMismatch"
-	ErrorErrorCodeNotFound           ErrorErrorCode = "NotFound"
-	ErrorErrorCodeNotImplemented     ErrorErrorCode = "NotImplemented"
-	ErrorErrorCodePreconditionFailed ErrorErrorCode = "PreconditionFailed"
-	ErrorErrorCodeQuotaExceeded      ErrorErrorCode = "QuotaExceeded"
-	ErrorErrorCodeTooLarge           ErrorErrorCode = "TooLarge"
+	ErrorErrorCodeAccessDenied          ErrorErrorCode = "AccessDenied"
+	ErrorErrorCodeAlreadyExists         ErrorErrorCode = "AlreadyExists"
+	ErrorErrorCodeDigestMismatch        ErrorErrorCode = "DigestMismatch"
+	ErrorErrorCodeInternal              ErrorErrorCode = "Internal"
+	ErrorErrorCodeInvalidArgument       ErrorErrorCode = "InvalidArgument"
+	ErrorErrorCodeInvalidKey            ErrorErrorCode = "InvalidKey"
+	ErrorErrorCodeMediaTypeMismatch     ErrorErrorCode = "MediaTypeMismatch"
+	ErrorErrorCodeMultipartNotAvailable ErrorErrorCode = "multipart_not_available"
+	ErrorErrorCodeNotFound              ErrorErrorCode = "NotFound"
+	ErrorErrorCodeNotImplemented        ErrorErrorCode = "NotImplemented"
+	ErrorErrorCodePreconditionFailed    ErrorErrorCode = "PreconditionFailed"
+	ErrorErrorCodeQuotaExceeded         ErrorErrorCode = "QuotaExceeded"
+	ErrorErrorCodeTooLarge              ErrorErrorCode = "TooLarge"
 )
 
 // Valid indicates whether the value is a known member of the ErrorErrorCode enum.
@@ -3769,6 +3770,8 @@ func (e ErrorErrorCode) Valid() bool {
 	case ErrorErrorCodeInvalidKey:
 		return true
 	case ErrorErrorCodeMediaTypeMismatch:
+		return true
+	case ErrorErrorCodeMultipartNotAvailable:
 		return true
 	case ErrorErrorCodeNotFound:
 		return true
@@ -14537,6 +14540,9 @@ type ApplicationVersionDetail struct {
 	ConversationStarters *ConversationStarters `json:"conversation_starters,omitempty"`
 	CreatedAt            *time.Time            `json:"created_at,omitempty"`
 
+	// DiscoveryOff Client contract 2.8. True when the version is switched out of the chat's Auto-discovery. Read-only here: a save of the version keeps the stored value; setVersionDiscovery writes it.
+	DiscoveryOff *bool `json:"discovery_off,omitempty"`
+
 	// Id The version's id.
 	Id           objectids.ApplicationVersionID `json:"id"`
 	Instructions *string                        `json:"instructions,omitempty"`
@@ -14572,9 +14578,12 @@ type ApplicationVersionDetailExpanded struct {
 	AvatarPack *AgentAvatarPackV1 `json:"avatar_pack,omitempty"`
 
 	// ConversationStarters NOTE(W2): opaque jsonb array round-trip — see items marker. One caveat to the "never inspects" claim: runPublishValidation decodes the column as []string (eliteacore/handler.go:1028-1029), so non-string elements are silently read as an empty list there (spurious "no conversation starters" warning); the store/return round-trip itself is untyped.
-	ConversationStarters *ConversationStarters   `json:"conversation_starters,omitempty"`
-	CreatedAt            *time.Time              `json:"created_at,omitempty"`
-	IconMeta             *map[string]interface{} `json:"icon_meta,omitempty"`
+	ConversationStarters *ConversationStarters `json:"conversation_starters,omitempty"`
+	CreatedAt            *time.Time            `json:"created_at,omitempty"`
+
+	// DiscoveryOff Client contract 2.8. True when the version is switched out of the chat's Auto-discovery. Read-only here: a save of the version keeps the stored value; setVersionDiscovery writes it.
+	DiscoveryOff *bool                   `json:"discovery_off,omitempty"`
+	IconMeta     *map[string]interface{} `json:"icon_meta,omitempty"`
 
 	// Id The version's id.
 	Id           objectids.ApplicationVersionID `json:"id"`
@@ -17144,6 +17153,15 @@ type ConfigurationModelItem struct {
 
 	// Section `compat` only.
 	Section *string `json:"section,omitempty"`
+
+	// ShadowedBy `reviewed` only (client contract 2.6, issue 4905). Present when another model has the same name and the gateway uses that one, never this one. It names the model that is used. Absent when this model is used, when the gateway does not say (for example an older gateway), and when the model that is used is not in this list.
+	ShadowedBy *struct {
+		// Name The name of the model that is used (the same text as `name`).
+		Name string `json:"name"`
+
+		// Shared True when the model that is used belongs to the platform's public project, not to the project asked about.
+		Shared bool `json:"shared"`
+	} `json:"shadowed_by,omitempty"`
 
 	// Shared `reviewed` only.
 	Shared *bool `json:"shared,omitempty"`
@@ -21807,6 +21825,18 @@ type InventoryInvokeRequest struct {
 type InventoryInvokeRequest_Configuration struct {
 	Parameters           *map[string]interface{} `json:"parameters,omitempty"`
 	AdditionalProperties map[string]interface{}  `json:"-"`
+}
+
+// ItemDiscovery The Auto-discovery switch of one agent or pipeline version, or of one toolkit (client contract 2.8). An item that is not switched off is found by the chat's search; an item switched off can still be attached by hand. NOTE(W2): internal/api/v2/itemdiscovery/handler.go.
+type ItemDiscovery struct {
+	// DiscoveryOff True when the item is switched out of Auto-discovery.
+	DiscoveryOff bool `json:"discovery_off"`
+}
+
+// ItemDiscoveryUpdate defines model for ItemDiscoveryUpdate.
+type ItemDiscoveryUpdate struct {
+	// DiscoveryOff true or false.
+	DiscoveryOff bool `json:"discovery_off"`
 }
 
 // LanguagePreference The caller's interface-language preference, shared by the web, desktop and mobile clients. Stored in centry.social_users.personalization under `language` (internal/api/v2/social/language.go).
@@ -26719,7 +26749,7 @@ type ProjectBudgetWriteCurrency string
 // sets it.
 type ProjectBudgetWriteNatsFailMode string
 
-// ProjectChatDiscovery A project's own Auto-discovery switch (client contract 2.8): whether the chat's Orchestrator may search the project for agents, pipelines, toolkits and skills. A project that never saved a value is on. The installation's setting is separate and wins: see `chat_discovery` of getRuntimeCapabilities. NOTE(W2): internal/application/chatdiscovery/gate.go (ProjectState).
+// ProjectChatDiscovery A project's own Auto-discovery switch (client contract 2.7): whether the chat's Orchestrator may search the project for agents, pipelines, toolkits and skills. A project that never saved a value is on. The installation's setting is separate and wins: see `chat_discovery` of getRuntimeCapabilities. NOTE(W2): internal/application/chatdiscovery/gate.go (ProjectState).
 type ProjectChatDiscovery struct {
 	// Enabled The project's own value. False keeps every chat in the project from searching or starting anything through the Orchestrator.
 	Enabled   bool                `json:"enabled"`
@@ -28254,7 +28284,7 @@ type RuntimeCapabilities struct {
 	// AllowProjectOwnLlms Client contract 1.152 (issues 4234, 4235). The deployment's project-own-LLM policy (ELITEA_ALLOW_PROJECT_OWN_LLMS): false when a project other than the public one may not define its own models, so a model added there is not offered and its card reads "Not usable". The public project is always exempt. Absent when the deployment states no policy (Configurations is off); a client then keeps offering "Add model".
 	AllowProjectOwnLlms *bool `json:"allow_project_own_llms,omitempty"`
 
-	// ChatDiscovery Client contract 2.8. Whether the chat's Auto-discovery (the Orchestrator toggle) is available for the request's project, or for the installation alone without a project. Absent when the deployment states no answer; a client then keeps offering it.
+	// ChatDiscovery Client contract 2.7. Whether the chat's Auto-discovery (the Orchestrator toggle) is available for the request's project, or for the installation alone without a project. Absent when the deployment states no answer; a client then keeps offering it.
 	ChatDiscovery *struct {
 		Available bool `json:"available"`
 
@@ -30627,14 +30657,17 @@ type ToolkitImportMatch struct {
 
 // ToolkitInstance NOTE(W2): ListToolkits row (internal/api/v2/toolkits/handler.go:811-860). id/type/name are `elitea_tools` columns (internal/infra/db/migrations/001_initial.sql:177-179); description is COALESCE'd to `”` (never null, handler.go:822). created_at and author_id match the migration's `created_at TIMESTAMP NOT NULL` / `author_id INTEGER NOT NULL` (migration :182-183). The listing query intentionally selects only those migrated columns.
 type ToolkitInstance struct {
-	AuthorId    objectids.UserID       `json:"author_id"`
-	CreatedAt   time.Time              `json:"created_at"`
-	Description string                 `json:"description"`
-	Id          objectids.ToolkitID    `json:"id"`
-	Meta        map[string]interface{} `json:"meta"`
-	Name        string                 `json:"name"`
-	Settings    map[string]interface{} `json:"settings"`
-	Type        string                 `json:"type"`
+	AuthorId    objectids.UserID `json:"author_id"`
+	CreatedAt   time.Time        `json:"created_at"`
+	Description string           `json:"description"`
+
+	// DiscoveryOff Client contract 2.8. True when the toolkit is switched out of the chat's Auto-discovery. Read-only here: a save of the toolkit keeps the stored value; setToolkitDiscovery writes it.
+	DiscoveryOff *bool                  `json:"discovery_off,omitempty"`
+	Id           objectids.ToolkitID    `json:"id"`
+	Meta         map[string]interface{} `json:"meta"`
+	Name         string                 `json:"name"`
+	Settings     map[string]interface{} `json:"settings"`
+	Type         string                 `json:"type"`
 }
 
 // ToolkitInstanceListResponse NOTE(W2): `{rows, total}` envelope (internal/api/v2/toolkits/handler.go:526-534). Repository failures are returned as a safe 500 error rather than an indistinguishable empty successful listing.
@@ -34271,6 +34304,11 @@ type ForkConversation400JSONResponseBody struct {
 	union json.RawMessage
 }
 
+// ImportConversationMultipartBody defines parameters for ImportConversation.
+type ImportConversationMultipartBody struct {
+	File openapi_types.File `json:"file"`
+}
+
 // UpdateConversationInternalToolsParams defines parameters for UpdateConversationInternalTools.
 type UpdateConversationInternalToolsParams struct {
 	// XClientVersion The native client's version, MAJOR.MINOR.PATCH with an optional -prerelease (ADR-0025 decision 5). Judged only for a caller authenticated by a native access token (and on the native token endpoint): below the minimum answers 426, a value that does not parse answers 400. Ignored for every other caller.
@@ -36536,6 +36574,9 @@ type UpdateConversationJSONRequestBody = UpdateConversationRequest
 // ForkConversationJSONRequestBody defines body for ForkConversation for application/json ContentType.
 type ForkConversationJSONRequestBody = ForkConversationRequest
 
+// ImportConversationMultipartRequestBody defines body for ImportConversation for multipart/form-data ContentType.
+type ImportConversationMultipartRequestBody ImportConversationMultipartBody
+
 // UpdateConversationInternalToolsJSONRequestBody defines body for UpdateConversationInternalTools for application/json ContentType.
 type UpdateConversationInternalToolsJSONRequestBody = UpdateConversationInternalToolsRequest
 
@@ -36851,6 +36892,9 @@ type TestToolkitToolJSONRequestBody = ToolkitToolRunRequest
 // UpdateToolkitJSONRequestBody defines body for UpdateToolkit for application/json ContentType.
 type UpdateToolkitJSONRequestBody = ToolkitUpdateRequest
 
+// SetToolkitDiscoveryJSONRequestBody defines body for SetToolkitDiscovery for application/json ContentType.
+type SetToolkitDiscoveryJSONRequestBody = ItemDiscoveryUpdate
+
 // CheckToolkitImportJSONRequestBody defines body for CheckToolkitImport for application/json ContentType.
 type CheckToolkitImportJSONRequestBody = ToolkitImportCheckRequest
 
@@ -36886,6 +36930,9 @@ type SetMemberBudgetJSONRequestBody = BudgetWrite
 
 // UpdateApplicationVersionJSONRequestBody defines body for UpdateApplicationVersion for application/json ContentType.
 type UpdateApplicationVersionJSONRequestBody = VersionWriteRequest
+
+// SetVersionDiscoveryJSONRequestBody defines body for SetVersionDiscovery for application/json ContentType.
+type SetVersionDiscoveryJSONRequestBody = ItemDiscoveryUpdate
 
 // SaveApplicationNewVersionJSONRequestBody defines body for SaveApplicationNewVersion for application/json ContentType.
 type SaveApplicationNewVersionJSONRequestBody SaveApplicationNewVersionJSONBody
@@ -52783,6 +52830,9 @@ type ServerInterface interface {
 	// Fork a conversation into a new conversation
 	// (POST /elitea_core/conversation_fork/prompt_lib/{project_id}/{conversation_id})
 	ForkConversation(w http.ResponseWriter, r *http.Request, projectId ProjectId, conversationId objectids.Ref[objectids.ConversationID], params ForkConversationParams)
+	// Import a chat from the file of the chat export
+	// (POST /elitea_core/conversation_import/prompt_lib/{project_id})
+	ImportConversation(w http.ResponseWriter, r *http.Request, projectId ProjectId)
 	// Replace a conversation's internal tools and nothing else
 	// (PATCH /elitea_core/conversation_internal_tools/prompt_lib/{project_id}/{conversation_id})
 	UpdateConversationInternalTools(w http.ResponseWriter, r *http.Request, projectId ProjectId, conversationId objectids.Ref[objectids.ConversationID], params UpdateConversationInternalToolsParams)
@@ -53449,6 +53499,9 @@ type ServerInterface interface {
 	// Update a toolkit instance
 	// (PUT /elitea_core/tool/prompt_lib/{project_id}/{tool_id})
 	UpdateToolkit(w http.ResponseWriter, r *http.Request, projectId ProjectId, toolId objectids.Ref[objectids.ToolkitID])
+	// Switch one toolkit in or out of Auto-discovery
+	// (PUT /elitea_core/tool_discovery/prompt_lib/{project_id}/{tool_id})
+	SetToolkitDiscovery(w http.ResponseWriter, r *http.Request, projectId ProjectId, toolId objectids.Ref[objectids.ToolkitID])
 	// Discover tools and argument schemas from one saved toolkit
 	// (GET /elitea_core/toolkit_available_tools/prompt_lib/{project_id}/{toolkit_id})
 	ListToolkitAvailableTools(w http.ResponseWriter, r *http.Request, projectId ProjectId, toolkitId objectids.Ref[objectids.ToolkitID], params ListToolkitAvailableToolsParams)
@@ -53545,6 +53598,9 @@ type ServerInterface interface {
 	// Update mutable fields of a specific version
 	// (PUT /elitea_core/version/prompt_lib/{project_id}/{application_id}/{version_id})
 	UpdateApplicationVersion(w http.ResponseWriter, r *http.Request, projectId ProjectId, applicationId objectids.Ref[objectids.ApplicationID], versionId objectids.Ref[objectids.ApplicationVersionID])
+	// Switch one version in or out of Auto-discovery
+	// (PUT /elitea_core/version_discovery/prompt_lib/{project_id}/{application_id}/{version_id})
+	SetVersionDiscovery(w http.ResponseWriter, r *http.Request, projectId ProjectId, applicationId objectids.Ref[objectids.ApplicationID], versionId objectids.Ref[objectids.ApplicationVersionID])
 	// List the draft revisions of a version
 	// (GET /elitea_core/version_revisions/prompt_lib/{project_id}/{application_id}/{version_id})
 	ListVersionRevisions(w http.ResponseWriter, r *http.Request, projectId ProjectId, applicationId objectids.Ref[objectids.ApplicationID], versionId objectids.Ref[objectids.ApplicationVersionID])
@@ -56272,6 +56328,12 @@ func (_ Unimplemented) ForkConversation(w http.ResponseWriter, r *http.Request, 
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// Import a chat from the file of the chat export
+// (POST /elitea_core/conversation_import/prompt_lib/{project_id})
+func (_ Unimplemented) ImportConversation(w http.ResponseWriter, r *http.Request, projectId ProjectId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // Replace a conversation's internal tools and nothing else
 // (PATCH /elitea_core/conversation_internal_tools/prompt_lib/{project_id}/{conversation_id})
 func (_ Unimplemented) UpdateConversationInternalTools(w http.ResponseWriter, r *http.Request, projectId ProjectId, conversationId objectids.Ref[objectids.ConversationID], params UpdateConversationInternalToolsParams) {
@@ -57604,6 +57666,12 @@ func (_ Unimplemented) UpdateToolkit(w http.ResponseWriter, r *http.Request, pro
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// Switch one toolkit in or out of Auto-discovery
+// (PUT /elitea_core/tool_discovery/prompt_lib/{project_id}/{tool_id})
+func (_ Unimplemented) SetToolkitDiscovery(w http.ResponseWriter, r *http.Request, projectId ProjectId, toolId objectids.Ref[objectids.ToolkitID]) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // Discover tools and argument schemas from one saved toolkit
 // (GET /elitea_core/toolkit_available_tools/prompt_lib/{project_id}/{toolkit_id})
 func (_ Unimplemented) ListToolkitAvailableTools(w http.ResponseWriter, r *http.Request, projectId ProjectId, toolkitId objectids.Ref[objectids.ToolkitID], params ListToolkitAvailableToolsParams) {
@@ -57793,6 +57861,12 @@ func (_ Unimplemented) GetApplicationVersionDetailExpanded(w http.ResponseWriter
 // Update mutable fields of a specific version
 // (PUT /elitea_core/version/prompt_lib/{project_id}/{application_id}/{version_id})
 func (_ Unimplemented) UpdateApplicationVersion(w http.ResponseWriter, r *http.Request, projectId ProjectId, applicationId objectids.Ref[objectids.ApplicationID], versionId objectids.Ref[objectids.ApplicationVersionID]) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Switch one version in or out of Auto-discovery
+// (PUT /elitea_core/version_discovery/prompt_lib/{project_id}/{application_id}/{version_id})
+func (_ Unimplemented) SetVersionDiscovery(w http.ResponseWriter, r *http.Request, projectId ProjectId, applicationId objectids.Ref[objectids.ApplicationID], versionId objectids.Ref[objectids.ApplicationVersionID]) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -78974,6 +79048,42 @@ func (siw *ServerInterfaceWrapper) ForkConversation(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// ImportConversation operation middleware
+func (siw *ServerInterfaceWrapper) ImportConversation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project_id" -------------
+	var projectId ProjectId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project_id", chi.URLParam(r, "project_id"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, BearerAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, SessionCookieScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ImportConversation(w, r, projectId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // UpdateConversationInternalTools operation middleware
 func (siw *ServerInterfaceWrapper) UpdateConversationInternalTools(w http.ResponseWriter, r *http.Request) {
 
@@ -92771,6 +92881,51 @@ func (siw *ServerInterfaceWrapper) UpdateToolkit(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// SetToolkitDiscovery operation middleware
+func (siw *ServerInterfaceWrapper) SetToolkitDiscovery(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project_id" -------------
+	var projectId ProjectId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project_id", chi.URLParam(r, "project_id"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "tool_id" -------------
+	var toolId objectids.Ref[objectids.ToolkitID]
+
+	err = runtime.BindStyledParameterWithOptions("simple", "tool_id", chi.URLParam(r, "tool_id"), &toolId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tool_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, BearerAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, SessionCookieScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetToolkitDiscovery(w, r, projectId, toolId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListToolkitAvailableTools operation middleware
 func (siw *ServerInterfaceWrapper) ListToolkitAvailableTools(w http.ResponseWriter, r *http.Request) {
 
@@ -94454,6 +94609,60 @@ func (siw *ServerInterfaceWrapper) UpdateApplicationVersion(w http.ResponseWrite
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateApplicationVersion(w, r, projectId, applicationId, versionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetVersionDiscovery operation middleware
+func (siw *ServerInterfaceWrapper) SetVersionDiscovery(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project_id" -------------
+	var projectId ProjectId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project_id", chi.URLParam(r, "project_id"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "application_id" -------------
+	var applicationId objectids.Ref[objectids.ApplicationID]
+
+	err = runtime.BindStyledParameterWithOptions("simple", "application_id", chi.URLParam(r, "application_id"), &applicationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "application_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "version_id" -------------
+	var versionId objectids.Ref[objectids.ApplicationVersionID]
+
+	err = runtime.BindStyledParameterWithOptions("simple", "version_id", chi.URLParam(r, "version_id"), &versionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "version_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, BearerAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, SessionCookieScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetVersionDiscovery(w, r, projectId, applicationId, versionId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -104234,6 +104443,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/elitea_core/conversation_fork/prompt_lib/{project_id}/{conversation_id}", wrapper.ForkConversation)
 	})
 	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/elitea_core/conversation_import/prompt_lib/{project_id}", wrapper.ImportConversation)
+	})
+	r.Group(func(r chi.Router) {
 		r.Patch(options.BaseURL+"/elitea_core/conversation_internal_tools/prompt_lib/{project_id}/{conversation_id}", wrapper.UpdateConversationInternalTools)
 	})
 	r.Group(func(r chi.Router) {
@@ -104900,6 +105112,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Put(options.BaseURL+"/elitea_core/tool/prompt_lib/{project_id}/{tool_id}", wrapper.UpdateToolkit)
 	})
 	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/elitea_core/tool_discovery/prompt_lib/{project_id}/{tool_id}", wrapper.SetToolkitDiscovery)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/elitea_core/toolkit_available_tools/prompt_lib/{project_id}/{toolkit_id}", wrapper.ListToolkitAvailableTools)
 	})
 	r.Group(func(r chi.Router) {
@@ -104994,6 +105209,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Put(options.BaseURL+"/elitea_core/version/prompt_lib/{project_id}/{application_id}/{version_id}", wrapper.UpdateApplicationVersion)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/elitea_core/version_discovery/prompt_lib/{project_id}/{application_id}/{version_id}", wrapper.SetVersionDiscovery)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/elitea_core/version_revisions/prompt_lib/{project_id}/{application_id}/{version_id}", wrapper.ListVersionRevisions)

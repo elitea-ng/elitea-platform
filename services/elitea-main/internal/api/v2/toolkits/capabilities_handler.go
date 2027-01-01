@@ -212,7 +212,7 @@ type RuntimeCapabilitiesResponse struct {
 	InternalToolReasons map[string]string `json:"internal_tool_reasons,omitempty"`
 	// ChatDiscovery says whether the chat's Auto-discovery (the Orchestrator
 	// toggle) is available for the request's project, and why not when it is
-	// not (client contract 2.8). Absent when the deployment states no answer.
+	// not (client contract 2.7). Absent when the deployment states no answer.
 	ChatDiscovery *ChatDiscoveryAnswer `json:"chat_discovery,omitempty"`
 }
 

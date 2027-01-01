@@ -550,6 +550,31 @@ jobs:
           fi
           node tools/tool-surface-bench/bench.mjs check
 
+      # The test set of Auto-discovery in chats (ADR-0080, story 0): the
+      # generator, the scorer, the marks, the parsers, the plan and the command
+      # line, with a fake model and a fake platform. No model and no deployment
+      # is called. The files of fixtures/golden/ are the product's own
+      # renderings; the worker's and Main's suites hold them to the product
+      # (surface_matches_the_bench_golden_file, TestCapabilityIndexMatchesBenchGolden,
+      # TestCapabilitySearchMatchesBenchGolden, and for the governed modes the
+      # tests that tools/discovery-bench/README.md names), and `golden` here
+      # holds Main's files to the harness's port. The suite's count is pinned.
+      - name: Auto-discovery test set
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          expected="$(grep -c '^test(' tools/discovery-bench/bench.test.mjs)"
+          status=0
+          output="$(node --test --test-reporter=tap tools/discovery-bench/bench.test.mjs 2>&1)" || status=$?
+          printf '%s\n' "${output}"
+          ran="$(printf '%s\n' "${output}" | sed -n 's/^# pass \([0-9][0-9]*\)$/\1/p')"
+          if [ "${status}" -ne 0 ] || [ -z "${ran}" ] || [ "${ran}" -ne "${expected}" ]; then
+            echo "::error::bench.test.mjs holds ${expected} scenario(s); node --test passed ${ran:-none} (exit ${status})"
+            exit 1
+          fi
+          node tools/discovery-bench/bench.mjs check
+          node tools/discovery-bench/bench.mjs golden
+
       # The worker is linted and tested with exactly the feature sets its
       # images build (none, and `sandbox-supervisor`), never `--all-features`:
       # that hid the default build's dead code (docs/contributing/ci.md, Rust).

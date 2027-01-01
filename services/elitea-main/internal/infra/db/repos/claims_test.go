@@ -854,6 +854,8 @@ func testClaimRequest(digest runtimedomain.Digest) executionapp.ClaimRequest {
 		ProducerID:           "worker-1",
 		// Past the condition_resume gate (TestAConditionResumeRunIsGrantedOnlyToAnOptedInWorker).
 		ConditionResume: true,
+		// Past the governed input gate (claim_orchestrator_governed_test.go).
+		OrchestratorGoverned: true,
 	}
 }
 

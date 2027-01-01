@@ -18,6 +18,7 @@ import (
 	browserapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/browserauth"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	browserapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserauth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authattempt"
 )
 
 func TestNewFormGraphComposesTheFormPlane(t *testing.T) {
@@ -124,6 +125,47 @@ func TestDerivedPoliciesPreserveTypedBaselineAndSecurityCorrections(t *testing.T
 		attempts.FormBegin.MaxAttempts != 20 || attempts.FormCredentialClient.MaxAttempts != 5 ||
 		attempts.FormCredentialLogin.MaxAttempts != 25 {
 		t.Fatalf("unexpected compiled attempt policy: %+v", attempts)
+	}
+}
+
+// #5012: the operator's limit reaches the four single sign-on stages and
+// nothing else, and the default is the limit every release has had.
+func TestSingleSignOnLimitFollowsTheSettingAndNothingElseMoves(t *testing.T) {
+	key := bytes.Repeat([]byte("k"), minAttemptKeyBytes)
+	base := compiledAttemptConfig(key)
+	for name, policy := range map[string]authattempt.Policy{
+		"OIDCBegin": base.OIDCBegin, "OIDCCallback": base.OIDCCallback, "SAMLBegin": base.SAMLBegin, "SAMLACS": base.SAMLACS,
+	} {
+		if policy.MaxAttempts != 120 || policy.Window != time.Minute {
+			t.Errorf("default %s = %+v, want 120 per minute", name, policy)
+		}
+	}
+	raised := attemptConfig(key, 900)
+	for name, policy := range map[string]authattempt.Policy{
+		"OIDCBegin": raised.OIDCBegin, "OIDCCallback": raised.OIDCCallback, "SAMLBegin": raised.SAMLBegin, "SAMLACS": raised.SAMLACS,
+	} {
+		if policy.MaxAttempts != 900 || policy.Window != time.Minute {
+			t.Errorf("raised %s = %+v, want 900 per minute", name, policy)
+		}
+	}
+	raised.OIDCBegin, raised.OIDCCallback, raised.SAMLBegin, raised.SAMLACS = base.OIDCBegin, base.OIDCCallback, base.SAMLBegin, base.SAMLACS
+	if !reflect.DeepEqual(raised, base) {
+		t.Fatalf("the setting moved a limit that is not a single sign-on limit:\n%+v\n%+v", raised, base)
+	}
+}
+
+func TestSingleSignOnAdmitterRefusesALimitOutsideTheBounds(t *testing.T) {
+	key := bytes.Repeat([]byte("k"), minAttemptKeyBytes)
+	pool := newUnconnectedPool(t)
+	for _, perMinute := range []int{-1, 0, MinSingleSignOnAttemptsPerMinute - 1, MaxSingleSignOnAttemptsPerMinute + 1} {
+		if _, err := NewSingleSignOnAttemptAdmitter(pool, key, perMinute); !errors.Is(err, ErrInvalidGraph) {
+			t.Errorf("limit %d: err = %v, want ErrInvalidGraph", perMinute, err)
+		}
+	}
+	for _, perMinute := range []int{MinSingleSignOnAttemptsPerMinute, DefaultSingleSignOnAttemptsPerMinute, MaxSingleSignOnAttemptsPerMinute} {
+		if _, err := NewSingleSignOnAttemptAdmitter(pool, key, perMinute); err != nil {
+			t.Errorf("limit %d refused: %v", perMinute, err)
+		}
 	}
 }
 

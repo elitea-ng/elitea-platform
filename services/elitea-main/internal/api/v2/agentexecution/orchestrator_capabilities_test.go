@@ -278,6 +278,21 @@ func TestOrchestratorCapabilitiesAuthzMatrix(t *testing.T) {
 		t.Fatalf("unexpected receipt admit JSON response: status=%d body=%s", receiptAdmitRec.Code, receiptAdmitRec.Body.String())
 	}
 
+	// The note of a search is in the answer when there is one, and only then.
+	for note, want := range map[string]any{"": nil, "The project has 2 agents.": "The project has 2 agents."} {
+		stub.searchOut.Note = note
+		search := httptest.NewRequest(http.MethodPost,
+			"/api/v2/elitea_core/orchestrator/capabilities/00000000-0000-0000-0000-000000000007/search", strings.NewReader(`{"query":"x"}`))
+		search.Header.Set("Content-Type", "application/json")
+		authtest.SignIn(search, "00000000-0000-0000-0000-000000000011")
+		rec := httptest.NewRecorder()
+		route.ServeHTTP(rec, search)
+		var answer map[string]any
+		if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &answer) != nil || answer["note"] != want {
+			t.Errorf("search with the note %q: status=%d body=%s", note, rec.Code, rec.Body.String())
+		}
+	}
+
 	// L3: whitespace-only claim_id must be forwarded untrimmed so repo fails closed
 	// rather than silently degrading to legacy mode.
 	var capturedReq agentexecutionapp.AdmitDelegatedLaunchRequest

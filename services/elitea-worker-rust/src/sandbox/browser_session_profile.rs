@@ -293,6 +293,7 @@ async fn backend(
 /// Trust material, the backend, or the listener.
 pub async fn run(
     config: BrowserProfileConfig,
+    gate: super::process::ListenerGate,
     shutdown: impl Future<Output = Result<(), StartupError>> + Send + 'static,
 ) -> Result<(), StartupError> {
     let read = |path: &PathBuf, limit, private, label| {
@@ -328,9 +329,7 @@ pub async fn run(
     // Sessions a previous process left are removed by the first sweep: their
     // agents died with that process's execs, and a session is never reused.
     let sweeper = tokio::spawn(supervisor.sweeper());
-    let listener = tokio::net::TcpListener::bind(config.listen_address)
-        .await
-        .map_err(|_| StartupError("bind the TLS listener"))?;
+    let listener = gate.bind(config.listen_address).await?;
     crate::diagnostics::install_tls_crypto_provider()
         .map_err(|_| StartupError("install the TLS crypto provider"))?;
     tracing::info!(
@@ -363,8 +362,20 @@ pub async fn run(
         result = &mut serving => result.map_err(|_| StartupError("serve authenticated requests")),
         result = shutdown => {
             result?;
+            // One log pair per stop, as the code profiles write it (#4879).
+            // A browser profile aborts no job: what it holds is swept by the next process.
+            tracing::info!(
+                event = "sandbox_shutdown_started",
+                profile = "browser",
+                "Stopping the sandbox listener"
+            );
             let _ = stop.send(());
             let _ = tokio::time::timeout(Duration::from_secs(15), &mut serving).await;
+            tracing::info!(
+                event = "sandbox_shutdown_finished",
+                profile = "browser",
+                "The sandbox listener stopped"
+            );
             Ok(())
         }
     };

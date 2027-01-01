@@ -92,6 +92,9 @@ message ClaimCommandRequestV1 {
   // labels. Main refuses malformed, duplicate, or oversized lists with
   // PROTOCOL_VIOLATION and missing required capabilities with
   // UNSUPPORTED_CAPABILITY.
+  // "runtime.orchestrator_governed.v1" has no boolean: Main hands a run whose
+  // OrchestratorConfigV1 has a field of the modes after legacy only to a claim
+  // with it, under every disposition that carries the input.
   repeated string worker_capabilities = 22;
 }
 

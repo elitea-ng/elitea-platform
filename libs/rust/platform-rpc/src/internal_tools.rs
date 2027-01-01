@@ -470,6 +470,7 @@ impl InternalToolClient {
                 })
                 .collect(),
             total_matching: resp.total_matching,
+            note: resp.note,
         })
     }
 
@@ -698,6 +699,8 @@ pub struct SearchCapabilitiesRequest {
 pub struct SearchCapabilitiesResponse {
     pub items: Vec<CapabilityEntry>,
     pub total_matching: u32,
+    /// A sentence for the model, or empty. It can hold names of items.
+    pub note: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

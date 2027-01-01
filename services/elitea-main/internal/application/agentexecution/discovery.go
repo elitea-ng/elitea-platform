@@ -21,6 +21,8 @@ type DiscoveryGate interface {
 	// FloorRequired is true when the runs Auto-discovery starts are under the
 	// discovery floor: every call that is not a declared read asks first.
 	FloorRequired(ctx context.Context) bool
+	// DiscoveryLimits is what one chat may use in the modes after legacy.
+	DiscoveryLimits(ctx context.Context) chatdiscovery.Limits
 }
 
 // WithDiscovery attaches the discovery gate, in the same after-construction
@@ -56,6 +58,32 @@ func (service *CurrentApplicationStartService) setDiscoveryFloor(ctx context.Con
 // project administrator switched it off.
 func (service *CurrentApplicationStartService) discoveryOff(ctx context.Context, projectID objectids.ProjectID) bool {
 	return service.discovery != nil && service.discovery.Off(ctx, projectID)
+}
+
+// LimitReached starts the refusal of a launch over a limit of the modes after
+// legacy. The model reads it as the result of its call; the run goes on.
+const LimitReached = "Limit reached: "
+
+// WithDiscoveryLimits is the budget of a turn whose input holds the limits of
+// the modes after legacy; without them it is unchanged. The deadline and the
+// depth are the same in every mode.
+func (b *RootBudget) WithDiscoveryLimits(limits *runtimev1.DiscoveryLimitsV1) *RootBudget {
+	if b != nil && limits != nil {
+		b.MaxChildSpawns = limits.GetLaunchesPerTurn()
+		b.MaxTokens = limits.GetChildTokensPerTurn()
+		b.MaxCostMicros = limits.GetChildCostMicrosPerTurn()
+	}
+	return b
+}
+
+func discoveryLimitsProto(limits chatdiscovery.Limits) *runtimev1.DiscoveryLimitsV1 {
+	return &runtimev1.DiscoveryLimitsV1{
+		SearchesPerTurn:        uint32(limits.SearchesPerTurn),
+		DescribesPerTurn:       uint32(limits.DescribesPerTurn),
+		LaunchesPerTurn:        uint32(limits.LaunchesPerTurn),
+		ChildTokensPerTurn:     uint64(limits.ChildTokensPerTurn),
+		ChildCostMicrosPerTurn: chatdiscovery.ChildCostMicrosPerTurn,
+	}
 }
 
 // automatedOrchestratorRefused is true for a request that asks an automated

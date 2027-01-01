@@ -238,10 +238,14 @@ func TestTheOrchestratorIndexObeysTheCatalogueRules(t *testing.T) {
 type searchBackendStub struct {
 	seen    SearchCapabilitiesRequest
 	entries []CapabilityEntry
+	out     *SearchCapabilitiesOutcome
 }
 
 func (s *searchBackendStub) SearchCapabilities(_ context.Context, req SearchCapabilitiesRequest) (SearchCapabilitiesOutcome, error) {
 	s.seen = req
+	if s.out != nil {
+		return *s.out, nil
+	}
 	items, total := FilterAndRankCapabilities(s.entries, req)
 	return SearchCapabilitiesOutcome{Items: items, TotalMatching: total}, nil
 }

@@ -38,6 +38,9 @@ func (stub discoveryGateStub) Off(context.Context, objectids.ProjectID) bool {
 	return stub.forbidden || stub.projectOff
 }
 func (stub discoveryGateStub) FloorRequired(context.Context) bool { return stub.mode.Governed() }
+func (stub discoveryGateStub) DiscoveryLimits(context.Context) chatdiscovery.Limits {
+	return chatdiscovery.DefaultLimits()
+}
 
 func discoveryStartService(t *testing.T, gate DiscoveryGate) (*CurrentApplicationStartService, *currentApplicationAdmissionStub) {
 	t.Helper()
@@ -250,6 +253,9 @@ func (g *countingGate) Off(context.Context, objectids.ProjectID) bool {
 	return true
 }
 func (g *countingGate) FloorRequired(context.Context) bool { return false }
+func (g *countingGate) DiscoveryLimits(context.Context) chatdiscovery.Limits {
+	return chatdiscovery.DefaultLimits()
+}
 
 func TestAPlainModelChatDoesNotReadTheProjectSwitch(t *testing.T) {
 	gate := &countingGate{}

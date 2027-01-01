@@ -89,7 +89,7 @@ export const RuntimeCapabilities = zod
       })
       .optional()
       .describe(
-        "Client contract 2.8. Whether the chat's Auto-discovery (the Orchestrator toggle) is available for the request's project, or for the installation alone without a project. Absent when the deployment states no answer; a client then keeps offering it.\n",
+        "Client contract 2.7. Whether the chat's Auto-discovery (the Orchestrator toggle) is available for the request's project, or for the installation alone without a project. Absent when the deployment states no answer; a client then keeps offering it.\n",
       ),
     allow_project_own_llms: zod
       .boolean()
