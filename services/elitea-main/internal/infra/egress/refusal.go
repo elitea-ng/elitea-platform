@@ -84,13 +84,17 @@ const (
 	// registered MCP client (ADR-0064): public https hosts only, with no
 	// allowlist.
 	SurfaceClientMetadata Surface = "client_metadata"
+	// SurfaceObjectKeyRoot is the key service that wraps the project keys of
+	// file encryption (ADR-0063): an OpenBao, or the key service of a cloud.
+	SurfaceObjectKeyRoot Surface = "object_key_root"
 )
 
 // Surfaces lists every surface, in a fixed order.
 func Surfaces() []Surface {
 	return []Surface{SurfaceWebhook, SurfaceMCPOAuth, SurfaceMCP, SurfaceToolkitCheck, SurfaceWebPush,
 		SurfaceAuditExport, SurfaceCodeWorkspace, SurfaceGovernedMCP, SurfaceAccessNotice,
-		SurfaceIdentityProvider, SurfaceHTTPAction, SurfaceDBAction, SurfaceExternalCondition, SurfaceClientMetadata}
+		SurfaceIdentityProvider, SurfaceHTTPAction, SurfaceDBAction, SurfaceExternalCondition, SurfaceClientMetadata,
+		SurfaceObjectKeyRoot}
 }
 
 // Valid reports a surface of the closed set.

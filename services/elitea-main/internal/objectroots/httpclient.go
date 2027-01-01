@@ -66,7 +66,7 @@ func Guard(endpoint *url.URL, allow []string, opts ...egress.Option) (*egress.Gu
 	if err != nil {
 		return nil, fmt.Errorf("%w: the allowlist is not valid", ErrInvalidAllowlist)
 	}
-	return egress.New(allowlist, append([]egress.Option{egress.RequireHTTPS()}, opts...)...), nil
+	return egress.NewForSurface(egress.SurfaceObjectKeyRoot, allowlist, append([]egress.Option{egress.RequireHTTPS()}, opts...)...), nil
 }
 
 // NewHTTPClient returns a client that reaches the host of endpoint only, over
