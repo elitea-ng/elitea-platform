@@ -48,7 +48,7 @@ use super::orchestrator::{
     LaunchMaterializationDeps, MAX_SEARCH_LIMIT, MAX_STAGE1_INDEX_BYTES, MAX_STAGE1_INDEX_ITEMS,
     ORCHESTRATOR_PREAMBLE, ORCHESTRATOR_TOOLSET_NAME, OrchestratorConfig,
     OrchestratorLaunchOutcome, OrchestratorRuntime, RootBudgetTracker,
-    RuntimeLaunchCapabilityRunner, check_launch_delegation_scope,
+    RuntimeLaunchCapabilityRunner, SKILLS_ELSEWHERE_NOTE, check_launch_delegation_scope,
     compose_orchestrator_instructions, format_stage2_capability_spec, listed_orchestrator_toolset,
     orchestrator_toolset, parse_and_verify_admitted_grants, parse_launch_args,
     render_stage1_context, resolve_launch_llm_settings,
