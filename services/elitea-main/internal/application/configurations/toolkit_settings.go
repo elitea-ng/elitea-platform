@@ -167,6 +167,9 @@ type CurrentToolkitSettingsResolver struct {
 	// (WithGovernedConfigurations); nil refuses every configuration of a
 	// governed run.
 	governed GovernedConfigurationSource
+	// microsoftApps names the client of a credential under a Default app
+	// (WithMicrosoftApps).
+	microsoftApps MicrosoftAppSource
 }
 
 func NewCurrentToolkitSettingsResolver(
@@ -524,6 +527,9 @@ func (w *currentToolkitSettingsWalker) resolveConfigurationField(
 	}
 	expanded, err = w.cloneObject(ctx, expanded, depth+1)
 	if err != nil {
+		return err
+	}
+	if err := w.identifyMicrosoftApp(ctx, expanded); err != nil {
 		return err
 	}
 	if len(expanded) != 0 && plan.expectedConfigurationType != "" {

@@ -62,6 +62,7 @@ pub mod snapshot;
 pub(crate) mod target_scope;
 pub use target_scope::index_target_refusal;
 pub mod tool_binding;
+pub(crate) mod toolkit_access;
 pub mod workspace_pull_request;
 
 #[cfg(test)]
@@ -170,12 +171,18 @@ mod mcp_tests;
 mod memory_tests;
 #[cfg(test)]
 mod microsoft_graph_common_tests;
+#[cfg(test)]
+mod microsoft_mock;
 #[cfg(all(test, feature = "toolkit-office"))]
 mod office_test_support;
 #[cfg(test)]
 mod openapi_bounds_tests;
 #[cfg(test)]
 mod openapi_tests;
+#[cfg(test)]
+mod outlook_calendar_tests;
+#[cfg(test)]
+mod outlook_tests;
 #[cfg(test)]
 mod policy_signal_coverage_tests;
 #[cfg(test)]

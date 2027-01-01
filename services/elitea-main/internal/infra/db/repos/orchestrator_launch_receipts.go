@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"sort"
 	"strings"
@@ -436,6 +437,46 @@ FOR SHARE`, predExecID, predGen, req.CallID, req.BatchEventID, int32(req.Ordinal
 		return delegatedLaunchReceipt{}, true, scope.ErrDenied
 	}
 	return delegatedLaunchReceipt{}, false, nil
+}
+
+// admittedLaunchVersion is the version of the receipt that the launch slot of
+// req already has, on this execution or on one it continues. It checks no more
+// than the slot and the item: the admission reads the same receipt again and
+// verifies it in full before it replays it.
+func admittedLaunchVersion(
+	ctx context.Context, tx sqlExecutor, req agentexecutionapp.AdmitDelegatedLaunchRequest, executionID, launchID string,
+) (objectids.ApplicationVersionID, bool, error) {
+	none := objectids.ApplicationVersionID{}
+	receipt, found, err := lookupDelegatedLaunchReceiptTx(ctx, tx, executionID, req.ParentGeneration, launchID)
+	if err != nil && !errors.Is(err, scope.ErrDenied) {
+		return none, false, fmt.Errorf("look for the receipt of a repeated launch: %w", err)
+	}
+	if found {
+		return receipt.VersionID, receipt.ApplicationID == objectids.ApplicationID(req.ID), nil
+	}
+	seen := map[string]bool{executionID: true}
+	for range maxFanoutWakePredecessorHops {
+		_, previous, generation, ok, err := readFanoutWakePredecessorTx(ctx, tx, executionID, req.ProjectID)
+		if errors.Is(err, scope.ErrDenied) || (err == nil && (!ok || previous == "" || seen[previous])) {
+			return none, false, nil
+		}
+		if err != nil {
+			return none, false, fmt.Errorf("look for the earlier run of a repeated launch: %w", err)
+		}
+		seen[previous], executionID = true, previous
+		var version objectids.ApplicationVersionID
+		err = tx.QueryRow(ctx, `
+SELECT version_id FROM elitea_runtime.execution_delegated_launches
+WHERE execution_id = $1 AND generation = $2 AND call_id = $3 AND batch_event_id = $4 AND ordinal = $5 AND application_id = $6`,
+			previous, generation, req.CallID, req.BatchEventID, int32(req.Ordinal), req.ID).Scan(&version)
+		if err == nil {
+			return version, true, nil
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return none, false, fmt.Errorf("read the receipt of a repeated launch: %w", err)
+		}
+	}
+	return none, false, nil
 }
 
 func readDelegatedLaunchReceiptTx(ctx context.Context, tx sqlExecutor, executionID string, generation uint64, launchID string) (delegatedLaunchReceipt, error) {

@@ -3477,6 +3477,8 @@ export interface components {
             created_at?: string;
             /** @description Client contract 2.8. True when the version is switched out of the chat's Auto-discovery. Read-only here: a save of the version keeps the stored value; setVersionDiscovery writes it. */
             readonly discovery_off?: boolean;
+            /** @description Client contract 2.9. True when the description of the agent or the pipeline does not say what it does (empty, under 20 characters, the name again, or placeholder words), so that a chat's Auto-discovery finds the item only by search. Absent when the server could not read the description. */
+            readonly discovery_weak_description?: boolean;
             /**
              * Format: uuid
              * @description The version's id.
@@ -6651,8 +6653,10 @@ export interface components {
             /** Format: date-time */
             created_at: string;
             description: string;
-            /** @description Client contract 2.8. True when the toolkit is switched out of the chat's Auto-discovery. Read-only here: a save of the toolkit keeps the stored value; setToolkitDiscovery writes it. */
+            /** @description Client contract 2.8. True when the toolkit is switched out of the chat's Auto-discovery; an MCP toolkit is, until an editor switches it on. Read-only here: a save of the toolkit keeps the stored value; setToolkitDiscovery writes it. */
             readonly discovery_off?: boolean;
+            /** @description Client contract 2.9. True when the description does not say what the toolkit does (empty, under 20 characters, the name again, or placeholder words). A chat's Auto-discovery then names its tools instead. */
+            readonly discovery_weak_description?: boolean;
             /** Format: uuid */
             id: string;
             meta: {

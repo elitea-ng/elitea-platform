@@ -1412,7 +1412,15 @@ type CapabilityListV1 struct {
 	Complete bool `protobuf:"varint,3,opt,name=complete,proto3" json:"complete,omitempty"`
 	// What the turn may use of Auto-discovery. Main sets the root budget of the
 	// turn from it, also when a paused turn goes on.
-	Limits        *DiscoveryLimitsV1 `protobuf:"bytes,4,opt,name=limits,proto3" json:"limits,omitempty"`
+	Limits *DiscoveryLimitsV1 `protobuf:"bytes,4,opt,name=limits,proto3" json:"limits,omitempty"`
+	// The agents and pipelines that `text` names, with the version that the
+	// person's list showed. The model does not read it: the worker sends the
+	// version back with a launch, and Main only compares it with the version it
+	// picks itself.
+	Items []*ListedCapabilityV1 `protobuf:"bytes,5,rep,name=items,proto3" json:"items,omitempty"`
+	// True in the mode that finds toolkits: the search and the description then
+	// take the kind "toolkit" too. A launch never does.
+	Toolkits      bool `protobuf:"varint,6,opt,name=toolkits,proto3" json:"toolkits,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1475,6 +1483,73 @@ func (x *CapabilityListV1) GetLimits() *DiscoveryLimitsV1 {
 	return nil
 }
 
+func (x *CapabilityListV1) GetItems() []*ListedCapabilityV1 {
+	if x != nil {
+		return x.Items
+	}
+	return nil
+}
+
+func (x *CapabilityListV1) GetToolkits() bool {
+	if x != nil {
+		return x.Toolkits
+	}
+	return false
+}
+
+// One item of a capability list. Both fields are GUIDs in canonical text.
+type ListedCapabilityV1 struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	VersionId     string                 `protobuf:"bytes,2,opt,name=version_id,json=versionId,proto3" json:"version_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListedCapabilityV1) Reset() {
+	*x = ListedCapabilityV1{}
+	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListedCapabilityV1) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListedCapabilityV1) ProtoMessage() {}
+
+func (x *ListedCapabilityV1) ProtoReflect() protoreflect.Message {
+	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListedCapabilityV1.ProtoReflect.Descriptor instead.
+func (*ListedCapabilityV1) Descriptor() ([]byte, []int) {
+	return file_elitea_runtime_v1_agent_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *ListedCapabilityV1) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *ListedCapabilityV1) GetVersionId() string {
+	if x != nil {
+		return x.VersionId
+	}
+	return ""
+}
+
 // The limits of one turn with Auto-discovery (ADR-0080).
 type DiscoveryLimitsV1 struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -1493,7 +1568,7 @@ type DiscoveryLimitsV1 struct {
 
 func (x *DiscoveryLimitsV1) Reset() {
 	*x = DiscoveryLimitsV1{}
-	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[8]
+	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1505,7 +1580,7 @@ func (x *DiscoveryLimitsV1) String() string {
 func (*DiscoveryLimitsV1) ProtoMessage() {}
 
 func (x *DiscoveryLimitsV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[8]
+	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1518,7 +1593,7 @@ func (x *DiscoveryLimitsV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DiscoveryLimitsV1.ProtoReflect.Descriptor instead.
 func (*DiscoveryLimitsV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_agent_proto_rawDescGZIP(), []int{8}
+	return file_elitea_runtime_v1_agent_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *DiscoveryLimitsV1) GetSearchesPerTurn() uint32 {
@@ -1572,7 +1647,7 @@ type SubAgentPolicyV1 struct {
 
 func (x *SubAgentPolicyV1) Reset() {
 	*x = SubAgentPolicyV1{}
-	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[9]
+	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1584,7 +1659,7 @@ func (x *SubAgentPolicyV1) String() string {
 func (*SubAgentPolicyV1) ProtoMessage() {}
 
 func (x *SubAgentPolicyV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[9]
+	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1597,7 +1672,7 @@ func (x *SubAgentPolicyV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubAgentPolicyV1.ProtoReflect.Descriptor instead.
 func (*SubAgentPolicyV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_agent_proto_rawDescGZIP(), []int{9}
+	return file_elitea_runtime_v1_agent_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *SubAgentPolicyV1) GetMaxDepth() uint32 {
@@ -1629,7 +1704,7 @@ type SubAgentModelV1 struct {
 
 func (x *SubAgentModelV1) Reset() {
 	*x = SubAgentModelV1{}
-	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[10]
+	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1641,7 +1716,7 @@ func (x *SubAgentModelV1) String() string {
 func (*SubAgentModelV1) ProtoMessage() {}
 
 func (x *SubAgentModelV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[10]
+	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1654,7 +1729,7 @@ func (x *SubAgentModelV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubAgentModelV1.ProtoReflect.Descriptor instead.
 func (*SubAgentModelV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_agent_proto_rawDescGZIP(), []int{10}
+	return file_elitea_runtime_v1_agent_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *SubAgentModelV1) GetLlmSettings() []byte {
@@ -1707,7 +1782,7 @@ type AgentToolEnvelopeV1 struct {
 
 func (x *AgentToolEnvelopeV1) Reset() {
 	*x = AgentToolEnvelopeV1{}
-	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[11]
+	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1719,7 +1794,7 @@ func (x *AgentToolEnvelopeV1) String() string {
 func (*AgentToolEnvelopeV1) ProtoMessage() {}
 
 func (x *AgentToolEnvelopeV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[11]
+	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1732,7 +1807,7 @@ func (x *AgentToolEnvelopeV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentToolEnvelopeV1.ProtoReflect.Descriptor instead.
 func (*AgentToolEnvelopeV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_agent_proto_rawDescGZIP(), []int{11}
+	return file_elitea_runtime_v1_agent_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *AgentToolEnvelopeV1) GetToolLimits() []*AgentToolLimitV1 {
@@ -1795,7 +1870,7 @@ type AgentToolLimitV1 struct {
 
 func (x *AgentToolLimitV1) Reset() {
 	*x = AgentToolLimitV1{}
-	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[12]
+	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1807,7 +1882,7 @@ func (x *AgentToolLimitV1) String() string {
 func (*AgentToolLimitV1) ProtoMessage() {}
 
 func (x *AgentToolLimitV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[12]
+	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1820,7 +1895,7 @@ func (x *AgentToolLimitV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentToolLimitV1.ProtoReflect.Descriptor instead.
 func (*AgentToolLimitV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_agent_proto_rawDescGZIP(), []int{12}
+	return file_elitea_runtime_v1_agent_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *AgentToolLimitV1) GetTool() string {
@@ -1857,7 +1932,7 @@ type AgentFloorV1 struct {
 
 func (x *AgentFloorV1) Reset() {
 	*x = AgentFloorV1{}
-	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[13]
+	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1869,7 +1944,7 @@ func (x *AgentFloorV1) String() string {
 func (*AgentFloorV1) ProtoMessage() {}
 
 func (x *AgentFloorV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[13]
+	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1882,7 +1957,7 @@ func (x *AgentFloorV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentFloorV1.ProtoReflect.Descriptor instead.
 func (*AgentFloorV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_agent_proto_rawDescGZIP(), []int{13}
+	return file_elitea_runtime_v1_agent_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *AgentFloorV1) GetCause() string {
@@ -1923,7 +1998,7 @@ type AgentFloorPeerV1 struct {
 
 func (x *AgentFloorPeerV1) Reset() {
 	*x = AgentFloorPeerV1{}
-	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[14]
+	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1935,7 +2010,7 @@ func (x *AgentFloorPeerV1) String() string {
 func (*AgentFloorPeerV1) ProtoMessage() {}
 
 func (x *AgentFloorPeerV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[14]
+	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1948,7 +2023,7 @@ func (x *AgentFloorPeerV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentFloorPeerV1.ProtoReflect.Descriptor instead.
 func (*AgentFloorPeerV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_agent_proto_rawDescGZIP(), []int{14}
+	return file_elitea_runtime_v1_agent_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *AgentFloorPeerV1) GetParticipantId() string {
@@ -2007,7 +2082,7 @@ type ContextViewV1 struct {
 
 func (x *ContextViewV1) Reset() {
 	*x = ContextViewV1{}
-	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[15]
+	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2019,7 +2094,7 @@ func (x *ContextViewV1) String() string {
 func (*ContextViewV1) ProtoMessage() {}
 
 func (x *ContextViewV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[15]
+	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2032,7 +2107,7 @@ func (x *ContextViewV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContextViewV1.ProtoReflect.Descriptor instead.
 func (*ContextViewV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_agent_proto_rawDescGZIP(), []int{15}
+	return file_elitea_runtime_v1_agent_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ContextViewV1) GetHistory() string {
@@ -2077,7 +2152,7 @@ type RecalledMemoryEntryV1 struct {
 
 func (x *RecalledMemoryEntryV1) Reset() {
 	*x = RecalledMemoryEntryV1{}
-	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[16]
+	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2089,7 +2164,7 @@ func (x *RecalledMemoryEntryV1) String() string {
 func (*RecalledMemoryEntryV1) ProtoMessage() {}
 
 func (x *RecalledMemoryEntryV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[16]
+	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2102,7 +2177,7 @@ func (x *RecalledMemoryEntryV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecalledMemoryEntryV1.ProtoReflect.Descriptor instead.
 func (*RecalledMemoryEntryV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_agent_proto_rawDescGZIP(), []int{16}
+	return file_elitea_runtime_v1_agent_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *RecalledMemoryEntryV1) GetEntryId() string {
@@ -2134,7 +2209,7 @@ type ChatHistoryRefV1 struct {
 
 func (x *ChatHistoryRefV1) Reset() {
 	*x = ChatHistoryRefV1{}
-	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[17]
+	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2146,7 +2221,7 @@ func (x *ChatHistoryRefV1) String() string {
 func (*ChatHistoryRefV1) ProtoMessage() {}
 
 func (x *ChatHistoryRefV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[17]
+	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2159,7 +2234,7 @@ func (x *ChatHistoryRefV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChatHistoryRefV1.ProtoReflect.Descriptor instead.
 func (*ChatHistoryRefV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_agent_proto_rawDescGZIP(), []int{17}
+	return file_elitea_runtime_v1_agent_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *ChatHistoryRefV1) GetMessageId() string {
@@ -2196,7 +2271,7 @@ type ModelReasoningV1 struct {
 
 func (x *ModelReasoningV1) Reset() {
 	*x = ModelReasoningV1{}
-	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[18]
+	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2208,7 +2283,7 @@ func (x *ModelReasoningV1) String() string {
 func (*ModelReasoningV1) ProtoMessage() {}
 
 func (x *ModelReasoningV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[18]
+	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2221,7 +2296,7 @@ func (x *ModelReasoningV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ModelReasoningV1.ProtoReflect.Descriptor instead.
 func (*ModelReasoningV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_agent_proto_rawDescGZIP(), []int{18}
+	return file_elitea_runtime_v1_agent_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *ModelReasoningV1) GetControl() string {
@@ -2295,7 +2370,7 @@ type UnattendedGrantV1 struct {
 
 func (x *UnattendedGrantV1) Reset() {
 	*x = UnattendedGrantV1{}
-	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[19]
+	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2307,7 +2382,7 @@ func (x *UnattendedGrantV1) String() string {
 func (*UnattendedGrantV1) ProtoMessage() {}
 
 func (x *UnattendedGrantV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[19]
+	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2320,7 +2395,7 @@ func (x *UnattendedGrantV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnattendedGrantV1.ProtoReflect.Descriptor instead.
 func (*UnattendedGrantV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_agent_proto_rawDescGZIP(), []int{19}
+	return file_elitea_runtime_v1_agent_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *UnattendedGrantV1) GetGrantId() string {
@@ -2405,7 +2480,7 @@ type UnattendedGrantToolV1 struct {
 
 func (x *UnattendedGrantToolV1) Reset() {
 	*x = UnattendedGrantToolV1{}
-	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[20]
+	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2417,7 +2492,7 @@ func (x *UnattendedGrantToolV1) String() string {
 func (*UnattendedGrantToolV1) ProtoMessage() {}
 
 func (x *UnattendedGrantToolV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[20]
+	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2430,7 +2505,7 @@ func (x *UnattendedGrantToolV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnattendedGrantToolV1.ProtoReflect.Descriptor instead.
 func (*UnattendedGrantToolV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_agent_proto_rawDescGZIP(), []int{20}
+	return file_elitea_runtime_v1_agent_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *UnattendedGrantToolV1) GetToolkitName() string {
@@ -2463,7 +2538,7 @@ type UnattendedChainLimitsV1 struct {
 
 func (x *UnattendedChainLimitsV1) Reset() {
 	*x = UnattendedChainLimitsV1{}
-	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[21]
+	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2475,7 +2550,7 @@ func (x *UnattendedChainLimitsV1) String() string {
 func (*UnattendedChainLimitsV1) ProtoMessage() {}
 
 func (x *UnattendedChainLimitsV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[21]
+	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2488,7 +2563,7 @@ func (x *UnattendedChainLimitsV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnattendedChainLimitsV1.ProtoReflect.Descriptor instead.
 func (*UnattendedChainLimitsV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_agent_proto_rawDescGZIP(), []int{21}
+	return file_elitea_runtime_v1_agent_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *UnattendedChainLimitsV1) GetMaxContinuations() uint32 {
@@ -2531,7 +2606,7 @@ type McpTokenReferenceV1 struct {
 
 func (x *McpTokenReferenceV1) Reset() {
 	*x = McpTokenReferenceV1{}
-	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[22]
+	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2543,7 +2618,7 @@ func (x *McpTokenReferenceV1) String() string {
 func (*McpTokenReferenceV1) ProtoMessage() {}
 
 func (x *McpTokenReferenceV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[22]
+	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2556,7 +2631,7 @@ func (x *McpTokenReferenceV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use McpTokenReferenceV1.ProtoReflect.Descriptor instead.
 func (*McpTokenReferenceV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_agent_proto_rawDescGZIP(), []int{22}
+	return file_elitea_runtime_v1_agent_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *McpTokenReferenceV1) GetResource() string {
@@ -2602,7 +2677,7 @@ type PlatformPreambleSnapshotV1 struct {
 
 func (x *PlatformPreambleSnapshotV1) Reset() {
 	*x = PlatformPreambleSnapshotV1{}
-	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[23]
+	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2614,7 +2689,7 @@ func (x *PlatformPreambleSnapshotV1) String() string {
 func (*PlatformPreambleSnapshotV1) ProtoMessage() {}
 
 func (x *PlatformPreambleSnapshotV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[23]
+	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2627,7 +2702,7 @@ func (x *PlatformPreambleSnapshotV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlatformPreambleSnapshotV1.ProtoReflect.Descriptor instead.
 func (*PlatformPreambleSnapshotV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_agent_proto_rawDescGZIP(), []int{23}
+	return file_elitea_runtime_v1_agent_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *PlatformPreambleSnapshotV1) GetRevision() uint32 {
@@ -2669,7 +2744,7 @@ type SummaryModelSnapshotV1 struct {
 
 func (x *SummaryModelSnapshotV1) Reset() {
 	*x = SummaryModelSnapshotV1{}
-	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[24]
+	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2681,7 +2756,7 @@ func (x *SummaryModelSnapshotV1) String() string {
 func (*SummaryModelSnapshotV1) ProtoMessage() {}
 
 func (x *SummaryModelSnapshotV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[24]
+	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2694,7 +2769,7 @@ func (x *SummaryModelSnapshotV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SummaryModelSnapshotV1.ProtoReflect.Descriptor instead.
 func (*SummaryModelSnapshotV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_agent_proto_rawDescGZIP(), []int{24}
+	return file_elitea_runtime_v1_agent_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *SummaryModelSnapshotV1) GetLlmSettings() []byte {
@@ -2742,7 +2817,7 @@ type ModelContextLimitsV1 struct {
 
 func (x *ModelContextLimitsV1) Reset() {
 	*x = ModelContextLimitsV1{}
-	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[25]
+	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2754,7 +2829,7 @@ func (x *ModelContextLimitsV1) String() string {
 func (*ModelContextLimitsV1) ProtoMessage() {}
 
 func (x *ModelContextLimitsV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[25]
+	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2767,7 +2842,7 @@ func (x *ModelContextLimitsV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ModelContextLimitsV1.ProtoReflect.Descriptor instead.
 func (*ModelContextLimitsV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_agent_proto_rawDescGZIP(), []int{25}
+	return file_elitea_runtime_v1_agent_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *ModelContextLimitsV1) GetContextWindowTokens() uint32 {
@@ -2828,7 +2903,7 @@ type ProjectContextSnapshotV1 struct {
 
 func (x *ProjectContextSnapshotV1) Reset() {
 	*x = ProjectContextSnapshotV1{}
-	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[26]
+	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2840,7 +2915,7 @@ func (x *ProjectContextSnapshotV1) String() string {
 func (*ProjectContextSnapshotV1) ProtoMessage() {}
 
 func (x *ProjectContextSnapshotV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[26]
+	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2853,7 +2928,7 @@ func (x *ProjectContextSnapshotV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProjectContextSnapshotV1.ProtoReflect.Descriptor instead.
 func (*ProjectContextSnapshotV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_agent_proto_rawDescGZIP(), []int{26}
+	return file_elitea_runtime_v1_agent_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *ProjectContextSnapshotV1) GetId() string {
@@ -2905,7 +2980,7 @@ type AgentExecutionArtifactReferenceV1 struct {
 
 func (x *AgentExecutionArtifactReferenceV1) Reset() {
 	*x = AgentExecutionArtifactReferenceV1{}
-	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[27]
+	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2917,7 +2992,7 @@ func (x *AgentExecutionArtifactReferenceV1) String() string {
 func (*AgentExecutionArtifactReferenceV1) ProtoMessage() {}
 
 func (x *AgentExecutionArtifactReferenceV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[27]
+	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2930,7 +3005,7 @@ func (x *AgentExecutionArtifactReferenceV1) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use AgentExecutionArtifactReferenceV1.ProtoReflect.Descriptor instead.
 func (*AgentExecutionArtifactReferenceV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_agent_proto_rawDescGZIP(), []int{27}
+	return file_elitea_runtime_v1_agent_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *AgentExecutionArtifactReferenceV1) GetArtifactId() string {
@@ -3016,7 +3091,7 @@ type AgentExecutionAttachmentContentV1 struct {
 
 func (x *AgentExecutionAttachmentContentV1) Reset() {
 	*x = AgentExecutionAttachmentContentV1{}
-	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[28]
+	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3028,7 +3103,7 @@ func (x *AgentExecutionAttachmentContentV1) String() string {
 func (*AgentExecutionAttachmentContentV1) ProtoMessage() {}
 
 func (x *AgentExecutionAttachmentContentV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[28]
+	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3041,7 +3116,7 @@ func (x *AgentExecutionAttachmentContentV1) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use AgentExecutionAttachmentContentV1.ProtoReflect.Descriptor instead.
 func (*AgentExecutionAttachmentContentV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_agent_proto_rawDescGZIP(), []int{28}
+	return file_elitea_runtime_v1_agent_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *AgentExecutionAttachmentContentV1) GetItemId() string {
@@ -3111,7 +3186,7 @@ type AgentExecutionResultV1 struct {
 
 func (x *AgentExecutionResultV1) Reset() {
 	*x = AgentExecutionResultV1{}
-	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[29]
+	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3123,7 +3198,7 @@ func (x *AgentExecutionResultV1) String() string {
 func (*AgentExecutionResultV1) ProtoMessage() {}
 
 func (x *AgentExecutionResultV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[29]
+	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3136,7 +3211,7 @@ func (x *AgentExecutionResultV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentExecutionResultV1.ProtoReflect.Descriptor instead.
 func (*AgentExecutionResultV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_agent_proto_rawDescGZIP(), []int{29}
+	return file_elitea_runtime_v1_agent_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *AgentExecutionResultV1) GetInputBundleId() string {
@@ -3220,7 +3295,7 @@ type AgentExecutionOutputAttachmentV1 struct {
 
 func (x *AgentExecutionOutputAttachmentV1) Reset() {
 	*x = AgentExecutionOutputAttachmentV1{}
-	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[30]
+	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3232,7 +3307,7 @@ func (x *AgentExecutionOutputAttachmentV1) String() string {
 func (*AgentExecutionOutputAttachmentV1) ProtoMessage() {}
 
 func (x *AgentExecutionOutputAttachmentV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[30]
+	mi := &file_elitea_runtime_v1_agent_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3245,7 +3320,7 @@ func (x *AgentExecutionOutputAttachmentV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentExecutionOutputAttachmentV1.ProtoReflect.Descriptor instead.
 func (*AgentExecutionOutputAttachmentV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_agent_proto_rawDescGZIP(), []int{30}
+	return file_elitea_runtime_v1_agent_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *AgentExecutionOutputAttachmentV1) GetItemId() string {
@@ -3449,12 +3524,18 @@ const file_elitea_runtime_v1_agent_proto_rawDesc = "" +
 	"\x0fdiscovery_floor\x18\x11 \x01(\bH\x00R\x0ediscoveryFloor\x88\x01\x01\x12.\n" +
 	"\x13floored_toolkit_ids\x18\x12 \x03(\tR\x11flooredToolkitIds\x12L\n" +
 	"\x0fcapability_list\x18\x10 \x01(\v2#.elitea.runtime.v1.CapabilityListV1R\x0ecapabilityListB\x12\n" +
-	"\x10_discovery_floorJ\x04\b\x06\x10\x10\"\xc3\x01\n" +
+	"\x10_discovery_floorJ\x04\b\x06\x10\x10\"\x9c\x02\n" +
 	"\x10CapabilityListV1\x12;\n" +
 	"\x04form\x18\x01 \x01(\x0e2'.elitea.runtime.v1.CapabilityListFormV1R\x04form\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\x12\x1a\n" +
 	"\bcomplete\x18\x03 \x01(\bR\bcomplete\x12<\n" +
-	"\x06limits\x18\x04 \x01(\v2$.elitea.runtime.v1.DiscoveryLimitsV1R\x06limitsJ\x04\b\x05\x10\x10\"\x8e\x02\n" +
+	"\x06limits\x18\x04 \x01(\v2$.elitea.runtime.v1.DiscoveryLimitsV1R\x06limits\x12;\n" +
+	"\x05items\x18\x05 \x03(\v2%.elitea.runtime.v1.ListedCapabilityV1R\x05items\x12\x1a\n" +
+	"\btoolkits\x18\x06 \x01(\bR\btoolkitsJ\x04\b\a\x10\x10\"I\n" +
+	"\x12ListedCapabilityV1\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
+	"\n" +
+	"version_id\x18\x02 \x01(\tR\tversionIdJ\x04\b\x03\x10\x10\"\x8e\x02\n" +
 	"\x11DiscoveryLimitsV1\x12*\n" +
 	"\x11searches_per_turn\x18\x01 \x01(\rR\x0fsearchesPerTurn\x12,\n" +
 	"\x12describes_per_turn\x18\x02 \x01(\rR\x10describesPerTurn\x12*\n" +
@@ -3613,7 +3694,7 @@ func file_elitea_runtime_v1_agent_proto_rawDescGZIP() []byte {
 }
 
 var file_elitea_runtime_v1_agent_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_elitea_runtime_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 31)
+var file_elitea_runtime_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 32)
 var file_elitea_runtime_v1_agent_proto_goTypes = []any{
 	(CapabilityListFormV1)(0),                 // 0: elitea.runtime.v1.CapabilityListFormV1
 	(AgentExecutionTerminalStateV1)(0),        // 1: elitea.runtime.v1.AgentExecutionTerminalStateV1
@@ -3625,45 +3706,46 @@ var file_elitea_runtime_v1_agent_proto_goTypes = []any{
 	(*SkillExecutionItemV1)(nil),              // 7: elitea.runtime.v1.SkillExecutionItemV1
 	(*OrchestratorConfigV1)(nil),              // 8: elitea.runtime.v1.OrchestratorConfigV1
 	(*CapabilityListV1)(nil),                  // 9: elitea.runtime.v1.CapabilityListV1
-	(*DiscoveryLimitsV1)(nil),                 // 10: elitea.runtime.v1.DiscoveryLimitsV1
-	(*SubAgentPolicyV1)(nil),                  // 11: elitea.runtime.v1.SubAgentPolicyV1
-	(*SubAgentModelV1)(nil),                   // 12: elitea.runtime.v1.SubAgentModelV1
-	(*AgentToolEnvelopeV1)(nil),               // 13: elitea.runtime.v1.AgentToolEnvelopeV1
-	(*AgentToolLimitV1)(nil),                  // 14: elitea.runtime.v1.AgentToolLimitV1
-	(*AgentFloorV1)(nil),                      // 15: elitea.runtime.v1.AgentFloorV1
-	(*AgentFloorPeerV1)(nil),                  // 16: elitea.runtime.v1.AgentFloorPeerV1
-	(*ContextViewV1)(nil),                     // 17: elitea.runtime.v1.ContextViewV1
-	(*RecalledMemoryEntryV1)(nil),             // 18: elitea.runtime.v1.RecalledMemoryEntryV1
-	(*ChatHistoryRefV1)(nil),                  // 19: elitea.runtime.v1.ChatHistoryRefV1
-	(*ModelReasoningV1)(nil),                  // 20: elitea.runtime.v1.ModelReasoningV1
-	(*UnattendedGrantV1)(nil),                 // 21: elitea.runtime.v1.UnattendedGrantV1
-	(*UnattendedGrantToolV1)(nil),             // 22: elitea.runtime.v1.UnattendedGrantToolV1
-	(*UnattendedChainLimitsV1)(nil),           // 23: elitea.runtime.v1.UnattendedChainLimitsV1
-	(*McpTokenReferenceV1)(nil),               // 24: elitea.runtime.v1.McpTokenReferenceV1
-	(*PlatformPreambleSnapshotV1)(nil),        // 25: elitea.runtime.v1.PlatformPreambleSnapshotV1
-	(*SummaryModelSnapshotV1)(nil),            // 26: elitea.runtime.v1.SummaryModelSnapshotV1
-	(*ModelContextLimitsV1)(nil),              // 27: elitea.runtime.v1.ModelContextLimitsV1
-	(*ProjectContextSnapshotV1)(nil),          // 28: elitea.runtime.v1.ProjectContextSnapshotV1
-	(*AgentExecutionArtifactReferenceV1)(nil), // 29: elitea.runtime.v1.AgentExecutionArtifactReferenceV1
-	(*AgentExecutionAttachmentContentV1)(nil), // 30: elitea.runtime.v1.AgentExecutionAttachmentContentV1
-	(*AgentExecutionResultV1)(nil),            // 31: elitea.runtime.v1.AgentExecutionResultV1
-	(*AgentExecutionOutputAttachmentV1)(nil),  // 32: elitea.runtime.v1.AgentExecutionOutputAttachmentV1
-	(*DigestV1)(nil),                          // 33: elitea.runtime.v1.DigestV1
+	(*ListedCapabilityV1)(nil),                // 10: elitea.runtime.v1.ListedCapabilityV1
+	(*DiscoveryLimitsV1)(nil),                 // 11: elitea.runtime.v1.DiscoveryLimitsV1
+	(*SubAgentPolicyV1)(nil),                  // 12: elitea.runtime.v1.SubAgentPolicyV1
+	(*SubAgentModelV1)(nil),                   // 13: elitea.runtime.v1.SubAgentModelV1
+	(*AgentToolEnvelopeV1)(nil),               // 14: elitea.runtime.v1.AgentToolEnvelopeV1
+	(*AgentToolLimitV1)(nil),                  // 15: elitea.runtime.v1.AgentToolLimitV1
+	(*AgentFloorV1)(nil),                      // 16: elitea.runtime.v1.AgentFloorV1
+	(*AgentFloorPeerV1)(nil),                  // 17: elitea.runtime.v1.AgentFloorPeerV1
+	(*ContextViewV1)(nil),                     // 18: elitea.runtime.v1.ContextViewV1
+	(*RecalledMemoryEntryV1)(nil),             // 19: elitea.runtime.v1.RecalledMemoryEntryV1
+	(*ChatHistoryRefV1)(nil),                  // 20: elitea.runtime.v1.ChatHistoryRefV1
+	(*ModelReasoningV1)(nil),                  // 21: elitea.runtime.v1.ModelReasoningV1
+	(*UnattendedGrantV1)(nil),                 // 22: elitea.runtime.v1.UnattendedGrantV1
+	(*UnattendedGrantToolV1)(nil),             // 23: elitea.runtime.v1.UnattendedGrantToolV1
+	(*UnattendedChainLimitsV1)(nil),           // 24: elitea.runtime.v1.UnattendedChainLimitsV1
+	(*McpTokenReferenceV1)(nil),               // 25: elitea.runtime.v1.McpTokenReferenceV1
+	(*PlatformPreambleSnapshotV1)(nil),        // 26: elitea.runtime.v1.PlatformPreambleSnapshotV1
+	(*SummaryModelSnapshotV1)(nil),            // 27: elitea.runtime.v1.SummaryModelSnapshotV1
+	(*ModelContextLimitsV1)(nil),              // 28: elitea.runtime.v1.ModelContextLimitsV1
+	(*ProjectContextSnapshotV1)(nil),          // 29: elitea.runtime.v1.ProjectContextSnapshotV1
+	(*AgentExecutionArtifactReferenceV1)(nil), // 30: elitea.runtime.v1.AgentExecutionArtifactReferenceV1
+	(*AgentExecutionAttachmentContentV1)(nil), // 31: elitea.runtime.v1.AgentExecutionAttachmentContentV1
+	(*AgentExecutionResultV1)(nil),            // 32: elitea.runtime.v1.AgentExecutionResultV1
+	(*AgentExecutionOutputAttachmentV1)(nil),  // 33: elitea.runtime.v1.AgentExecutionOutputAttachmentV1
+	(*DigestV1)(nil),                          // 34: elitea.runtime.v1.DigestV1
 }
 var file_elitea_runtime_v1_agent_proto_depIdxs = []int32{
-	28, // 0: elitea.runtime.v1.AgentExecutionInputV1.project_context:type_name -> elitea.runtime.v1.ProjectContextSnapshotV1
-	27, // 1: elitea.runtime.v1.AgentExecutionInputV1.model_context_limits:type_name -> elitea.runtime.v1.ModelContextLimitsV1
-	26, // 2: elitea.runtime.v1.AgentExecutionInputV1.summary_model:type_name -> elitea.runtime.v1.SummaryModelSnapshotV1
-	25, // 3: elitea.runtime.v1.AgentExecutionInputV1.platform_preamble:type_name -> elitea.runtime.v1.PlatformPreambleSnapshotV1
-	21, // 4: elitea.runtime.v1.AgentExecutionInputV1.unattended_grant:type_name -> elitea.runtime.v1.UnattendedGrantV1
-	24, // 5: elitea.runtime.v1.AgentExecutionInputV1.mcp_token_references:type_name -> elitea.runtime.v1.McpTokenReferenceV1
-	20, // 6: elitea.runtime.v1.AgentExecutionInputV1.model_reasoning:type_name -> elitea.runtime.v1.ModelReasoningV1
-	19, // 7: elitea.runtime.v1.AgentExecutionInputV1.chat_history_refs:type_name -> elitea.runtime.v1.ChatHistoryRefV1
-	17, // 8: elitea.runtime.v1.AgentExecutionInputV1.context_view:type_name -> elitea.runtime.v1.ContextViewV1
-	15, // 9: elitea.runtime.v1.AgentExecutionInputV1.floor:type_name -> elitea.runtime.v1.AgentFloorV1
-	13, // 10: elitea.runtime.v1.AgentExecutionInputV1.tool_envelope:type_name -> elitea.runtime.v1.AgentToolEnvelopeV1
-	18, // 11: elitea.runtime.v1.AgentExecutionInputV1.recalled_memory:type_name -> elitea.runtime.v1.RecalledMemoryEntryV1
-	11, // 12: elitea.runtime.v1.AgentExecutionInputV1.subagent_policy:type_name -> elitea.runtime.v1.SubAgentPolicyV1
+	29, // 0: elitea.runtime.v1.AgentExecutionInputV1.project_context:type_name -> elitea.runtime.v1.ProjectContextSnapshotV1
+	28, // 1: elitea.runtime.v1.AgentExecutionInputV1.model_context_limits:type_name -> elitea.runtime.v1.ModelContextLimitsV1
+	27, // 2: elitea.runtime.v1.AgentExecutionInputV1.summary_model:type_name -> elitea.runtime.v1.SummaryModelSnapshotV1
+	26, // 3: elitea.runtime.v1.AgentExecutionInputV1.platform_preamble:type_name -> elitea.runtime.v1.PlatformPreambleSnapshotV1
+	22, // 4: elitea.runtime.v1.AgentExecutionInputV1.unattended_grant:type_name -> elitea.runtime.v1.UnattendedGrantV1
+	25, // 5: elitea.runtime.v1.AgentExecutionInputV1.mcp_token_references:type_name -> elitea.runtime.v1.McpTokenReferenceV1
+	21, // 6: elitea.runtime.v1.AgentExecutionInputV1.model_reasoning:type_name -> elitea.runtime.v1.ModelReasoningV1
+	20, // 7: elitea.runtime.v1.AgentExecutionInputV1.chat_history_refs:type_name -> elitea.runtime.v1.ChatHistoryRefV1
+	18, // 8: elitea.runtime.v1.AgentExecutionInputV1.context_view:type_name -> elitea.runtime.v1.ContextViewV1
+	16, // 9: elitea.runtime.v1.AgentExecutionInputV1.floor:type_name -> elitea.runtime.v1.AgentFloorV1
+	14, // 10: elitea.runtime.v1.AgentExecutionInputV1.tool_envelope:type_name -> elitea.runtime.v1.AgentToolEnvelopeV1
+	19, // 11: elitea.runtime.v1.AgentExecutionInputV1.recalled_memory:type_name -> elitea.runtime.v1.RecalledMemoryEntryV1
+	12, // 12: elitea.runtime.v1.AgentExecutionInputV1.subagent_policy:type_name -> elitea.runtime.v1.SubAgentPolicyV1
 	8,  // 13: elitea.runtime.v1.AgentExecutionInputV1.orchestrator_config:type_name -> elitea.runtime.v1.OrchestratorConfigV1
 	7,  // 14: elitea.runtime.v1.AgentExecutionInputV1.skill_items:type_name -> elitea.runtime.v1.SkillExecutionItemV1
 	4,  // 15: elitea.runtime.v1.AgentExecutionInputV1.run_caps_carried:type_name -> elitea.runtime.v1.RunCapsCarriedV1
@@ -3671,28 +3753,29 @@ var file_elitea_runtime_v1_agent_proto_depIdxs = []int32{
 	6,  // 17: elitea.runtime.v1.SkillExecutionItemV1.run_settings:type_name -> elitea.runtime.v1.SkillRunSettingsV1
 	9,  // 18: elitea.runtime.v1.OrchestratorConfigV1.capability_list:type_name -> elitea.runtime.v1.CapabilityListV1
 	0,  // 19: elitea.runtime.v1.CapabilityListV1.form:type_name -> elitea.runtime.v1.CapabilityListFormV1
-	10, // 20: elitea.runtime.v1.CapabilityListV1.limits:type_name -> elitea.runtime.v1.DiscoveryLimitsV1
-	12, // 21: elitea.runtime.v1.SubAgentPolicyV1.models:type_name -> elitea.runtime.v1.SubAgentModelV1
-	27, // 22: elitea.runtime.v1.SubAgentModelV1.model_context_limits:type_name -> elitea.runtime.v1.ModelContextLimitsV1
-	20, // 23: elitea.runtime.v1.SubAgentModelV1.model_reasoning:type_name -> elitea.runtime.v1.ModelReasoningV1
-	14, // 24: elitea.runtime.v1.AgentToolEnvelopeV1.tool_limits:type_name -> elitea.runtime.v1.AgentToolLimitV1
-	16, // 25: elitea.runtime.v1.AgentFloorV1.peers:type_name -> elitea.runtime.v1.AgentFloorPeerV1
-	22, // 26: elitea.runtime.v1.UnattendedGrantV1.sensitive_tools:type_name -> elitea.runtime.v1.UnattendedGrantToolV1
-	23, // 27: elitea.runtime.v1.UnattendedGrantV1.chain:type_name -> elitea.runtime.v1.UnattendedChainLimitsV1
-	27, // 28: elitea.runtime.v1.SummaryModelSnapshotV1.model_context_limits:type_name -> elitea.runtime.v1.ModelContextLimitsV1
-	20, // 29: elitea.runtime.v1.SummaryModelSnapshotV1.model_reasoning:type_name -> elitea.runtime.v1.ModelReasoningV1
-	33, // 30: elitea.runtime.v1.AgentExecutionArtifactReferenceV1.digest:type_name -> elitea.runtime.v1.DigestV1
-	33, // 31: elitea.runtime.v1.AgentExecutionResultV1.input_bundle_digest:type_name -> elitea.runtime.v1.DigestV1
-	33, // 32: elitea.runtime.v1.AgentExecutionResultV1.request_content_digest:type_name -> elitea.runtime.v1.DigestV1
-	1,  // 33: elitea.runtime.v1.AgentExecutionResultV1.terminal_state:type_name -> elitea.runtime.v1.AgentExecutionTerminalStateV1
-	29, // 34: elitea.runtime.v1.AgentExecutionResultV1.result_artifact:type_name -> elitea.runtime.v1.AgentExecutionArtifactReferenceV1
-	30, // 35: elitea.runtime.v1.AgentExecutionResultV1.attachment_contents:type_name -> elitea.runtime.v1.AgentExecutionAttachmentContentV1
-	32, // 36: elitea.runtime.v1.AgentExecutionResultV1.output_attachments:type_name -> elitea.runtime.v1.AgentExecutionOutputAttachmentV1
-	37, // [37:37] is the sub-list for method output_type
-	37, // [37:37] is the sub-list for method input_type
-	37, // [37:37] is the sub-list for extension type_name
-	37, // [37:37] is the sub-list for extension extendee
-	0,  // [0:37] is the sub-list for field type_name
+	11, // 20: elitea.runtime.v1.CapabilityListV1.limits:type_name -> elitea.runtime.v1.DiscoveryLimitsV1
+	10, // 21: elitea.runtime.v1.CapabilityListV1.items:type_name -> elitea.runtime.v1.ListedCapabilityV1
+	13, // 22: elitea.runtime.v1.SubAgentPolicyV1.models:type_name -> elitea.runtime.v1.SubAgentModelV1
+	28, // 23: elitea.runtime.v1.SubAgentModelV1.model_context_limits:type_name -> elitea.runtime.v1.ModelContextLimitsV1
+	21, // 24: elitea.runtime.v1.SubAgentModelV1.model_reasoning:type_name -> elitea.runtime.v1.ModelReasoningV1
+	15, // 25: elitea.runtime.v1.AgentToolEnvelopeV1.tool_limits:type_name -> elitea.runtime.v1.AgentToolLimitV1
+	17, // 26: elitea.runtime.v1.AgentFloorV1.peers:type_name -> elitea.runtime.v1.AgentFloorPeerV1
+	23, // 27: elitea.runtime.v1.UnattendedGrantV1.sensitive_tools:type_name -> elitea.runtime.v1.UnattendedGrantToolV1
+	24, // 28: elitea.runtime.v1.UnattendedGrantV1.chain:type_name -> elitea.runtime.v1.UnattendedChainLimitsV1
+	28, // 29: elitea.runtime.v1.SummaryModelSnapshotV1.model_context_limits:type_name -> elitea.runtime.v1.ModelContextLimitsV1
+	21, // 30: elitea.runtime.v1.SummaryModelSnapshotV1.model_reasoning:type_name -> elitea.runtime.v1.ModelReasoningV1
+	34, // 31: elitea.runtime.v1.AgentExecutionArtifactReferenceV1.digest:type_name -> elitea.runtime.v1.DigestV1
+	34, // 32: elitea.runtime.v1.AgentExecutionResultV1.input_bundle_digest:type_name -> elitea.runtime.v1.DigestV1
+	34, // 33: elitea.runtime.v1.AgentExecutionResultV1.request_content_digest:type_name -> elitea.runtime.v1.DigestV1
+	1,  // 34: elitea.runtime.v1.AgentExecutionResultV1.terminal_state:type_name -> elitea.runtime.v1.AgentExecutionTerminalStateV1
+	30, // 35: elitea.runtime.v1.AgentExecutionResultV1.result_artifact:type_name -> elitea.runtime.v1.AgentExecutionArtifactReferenceV1
+	31, // 36: elitea.runtime.v1.AgentExecutionResultV1.attachment_contents:type_name -> elitea.runtime.v1.AgentExecutionAttachmentContentV1
+	33, // 37: elitea.runtime.v1.AgentExecutionResultV1.output_attachments:type_name -> elitea.runtime.v1.AgentExecutionOutputAttachmentV1
+	38, // [38:38] is the sub-list for method output_type
+	38, // [38:38] is the sub-list for method input_type
+	38, // [38:38] is the sub-list for extension type_name
+	38, // [38:38] is the sub-list for extension extendee
+	0,  // [0:38] is the sub-list for field type_name
 }
 
 func init() { file_elitea_runtime_v1_agent_proto_init() }
@@ -3704,14 +3787,14 @@ func file_elitea_runtime_v1_agent_proto_init() {
 	file_elitea_runtime_v1_agent_proto_msgTypes[1].OneofWrappers = []any{}
 	file_elitea_runtime_v1_agent_proto_msgTypes[4].OneofWrappers = []any{}
 	file_elitea_runtime_v1_agent_proto_msgTypes[6].OneofWrappers = []any{}
-	file_elitea_runtime_v1_agent_proto_msgTypes[25].OneofWrappers = []any{}
+	file_elitea_runtime_v1_agent_proto_msgTypes[26].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_elitea_runtime_v1_agent_proto_rawDesc), len(file_elitea_runtime_v1_agent_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   31,
+			NumMessages:   32,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

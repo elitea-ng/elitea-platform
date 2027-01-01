@@ -343,3 +343,33 @@ fn a_kept_toolkit_is_under_the_floor_and_its_neighbour_is_not() {
     let child = ToolAdmissionPolicy::for_agent_version(&root, version);
     assert!(!asks(&child, "Kept"));
 }
+
+/// A mail or a calendar entry asks at every tier, and an answer that a person
+/// gave for the chat never answers it. Another change of the mailbox can have
+/// such an answer.
+#[test]
+fn a_tool_that_always_asks_takes_no_answer_for_the_chat() {
+    let floored = policy(RiskTier::Low)
+        .with_call_clearance(Arc::new(Unasked))
+        .with_discovery_floor();
+    let kept = policy(RiskTier::Low)
+        .with_call_clearance(Arc::new(Unasked))
+        .with_floored_toolkits([Box::from("Kit")]);
+    for policy in [floored, kept] {
+        for (toolkit, tool) in [
+            ("outlook", "send_mail"),
+            ("outlook", "delete_message"),
+            ("outlook_calendar", "create_event"),
+        ] {
+            let question = policy
+                .sensitive_tool(toolkit, "Kit", tool)
+                .expect("the tool asks");
+            assert_eq!(question.rule(), ApprovalRule::Builtin);
+            assert!(question.always_asks() && question.under_discovery_floor());
+        }
+        let question = policy
+            .sensitive_tool("outlook", "Kit", "mark_as_read")
+            .expect("the tool asks");
+        assert!(!question.always_asks());
+    }
+}

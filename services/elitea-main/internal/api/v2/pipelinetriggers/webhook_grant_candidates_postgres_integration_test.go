@@ -409,3 +409,39 @@ func TestAtTheLowTierNoToolIsOfferedForAGrant(t *testing.T) {
 		t.Fatalf("the low tier lists tools that stop a run: %v", tools)
 	}
 }
+
+// A tool that always asks stops an unattended run at every tier, so it is
+// listed at the low tier too, and only when the toolkit's access lets the agent
+// have it: a read only toolkit has no tool that sends.
+func TestAToolThatAlwaysAsksIsListedAtTheLowTierWhenTheAccessLetsItIn(t *testing.T) {
+	h := newWebhookHarness(t)
+	agent := h.seedGrantAgent(t)
+	h.allowGrants(t)
+	h.setTier(t, agent, "low")
+	use := func(settings string) map[string]candidate {
+		t.Helper()
+		if _, err := h.pool.Exec(context.Background(), fmt.Sprintf(
+			`UPDATE %s.elitea_tools SET name = 'mail', type = 'outlook', settings = $2::jsonb WHERE id = $1::uuid`, homeSchema),
+			agent.toolID, settings); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.pool.Exec(context.Background(), fmt.Sprintf(
+			`UPDATE %s.entity_tool_mapping SET selected_tools = '["list_messages","send_mail","mark_as_read"]'::jsonb WHERE tool_id = $1::uuid`, homeSchema),
+			agent.toolID); err != nil {
+			t.Fatal(err)
+		}
+		_, tools := readCandidates(t, h, agent.hook.id)
+		return tools
+	}
+	tools := use(`{"access":"read_write"}`)
+	send, listed := tools["mail/send_mail"]
+	if !listed || !slices.Contains(send.stops, any("policy")) {
+		t.Fatalf("a send of a read and write toolkit = %+v, listed %v", send, listed)
+	}
+	if len(tools) != 1 {
+		t.Fatalf("a tool that never stops a run is listed: %v", tools)
+	}
+	if tools := use(`{}`); len(tools) != 0 {
+		t.Fatalf("a read only toolkit lists a tool the agent does not have: %v", tools)
+	}
+}

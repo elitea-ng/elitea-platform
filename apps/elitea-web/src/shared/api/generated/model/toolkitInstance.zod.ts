@@ -56,7 +56,13 @@ export const ToolkitInstance = zod
       .boolean()
       .optional()
       .describe(
-        "Client contract 2.8. True when the toolkit is switched out of the chat's Auto-discovery. Read-only here: a save of the toolkit keeps the stored value; setToolkitDiscovery writes it.",
+        "Client contract 2.8. True when the toolkit is switched out of the chat's Auto-discovery; an MCP toolkit is, until an editor switches it on. Read-only here: a save of the toolkit keeps the stored value; setToolkitDiscovery writes it.",
+      ),
+    discovery_weak_description: zod
+      .boolean()
+      .optional()
+      .describe(
+        "Client contract 2.9. True when the description does not say what the toolkit does (empty, under 20 characters, the name again, or placeholder words). A chat's Auto-discovery then names its tools instead.",
       ),
   })
   .describe(

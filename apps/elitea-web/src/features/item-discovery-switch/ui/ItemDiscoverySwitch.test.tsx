@@ -13,6 +13,7 @@ import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import type { ApplicationVersionDetail } from '@/shared/api/generated/model';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { renderWithTheme } from '@/shared/ui/lib/testTheme';
 
@@ -98,6 +99,21 @@ describe('ItemDiscoverySwitch', () => {
     mount({ target: versionTarget, off: false, weakDescription: true });
     expect(screen.getByRole('switch', { name: 'Auto-discovery' })).toBeChecked();
     expect(screen.getByTestId('item-discovery-weak-description')).toHaveTextContent('Listed only by search: the description is too short.');
+  });
+
+  it('takes the weak-description line of a version from its detail', () => {
+    const version: ApplicationVersionDetail = { id: VERSION, application_id: APP, name: 'base', status: 'draft', discovery_off: false };
+    const show = (detail: ApplicationVersionDetail) =>
+      renderWithTheme(
+        <QueryClientProvider client={new QueryClient()}>
+          <VersionDiscoverySwitch projectId={PROJECT} applicationId={APP} version={detail} disabled={false} />
+        </QueryClientProvider>,
+      );
+    const strong = show({ ...version, discovery_weak_description: false });
+    expect(screen.queryByTestId('item-discovery-weak-description')).toBeNull();
+    strong.unmount();
+    show({ ...version, discovery_weak_description: true });
+    expect(screen.getByTestId('item-discovery-weak-description')).toBeInTheDocument();
   });
 
   it('hides the weak-description line until the server sends the field', () => {

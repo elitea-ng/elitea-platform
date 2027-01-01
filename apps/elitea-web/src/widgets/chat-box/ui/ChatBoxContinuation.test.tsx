@@ -54,6 +54,27 @@ describe('buildChatBoxContinuationProps', () => {
     expect(screen.getByText(/mcp\.example\.com/)).toBeInTheDocument();
   });
 
+  it('renderAuthModal opens the Microsoft sign-in for a toolkit whose credential signs in through Main', () => {
+    const continuation = buildChatBoxContinuationProps(baseHandlers(), 'proj-1');
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const element = continuation.renderAuthModal!({
+      open: true,
+      mcpAuthMetadata: { authServers: ['https://login.microsoftonline.com/t'], configurationUuid: 'c-1' },
+      serverUrl: 'https://graph.microsoft.com',
+      tokenStorageKey: 'c-1:https://login.microsoftonline.com/t',
+      toolkitId: 'tk-1',
+      toolkitType: 'outlook',
+      onClose: vi.fn(),
+      onCancel: vi.fn(),
+    });
+
+    renderWithTheme(<QueryClientProvider client={client}>{element}</QueryClientProvider>);
+
+    expect(screen.queryByTestId('mcp-auth-modal')).not.toBeInTheDocument();
+    expect(screen.getByTestId('microsoft-run-sign-in')).toBeInTheDocument();
+    expect(screen.getByTestId('microsoft-login-button')).toBeEnabled();
+  });
+
   it('strips HITL, continue, staticPause, stop, and steering controls when readOnly is true', () => {
     const continuation = buildChatBoxContinuationProps(
       baseHandlers(),

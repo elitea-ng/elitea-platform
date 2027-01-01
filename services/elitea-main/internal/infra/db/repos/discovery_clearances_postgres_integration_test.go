@@ -342,6 +342,28 @@ func TestPostgresOnlyADeclaredWriteCanBeAllowedForTheChat(t *testing.T) {
 	}
 }
 
+// A mail is asked for each time, whatever the worker says, and the Access
+// setting of a mailbox holds for every call.
+func TestPostgresAMailboxKeepsItsOwnRules(t *testing.T) {
+	h := newDiscoveryHarness(t)
+	mailbox := objectids.ToolkitIDFromTestNumber(520)
+	h.toolkit(mailbox, "outlook", "mail", `{"access":"read_write"}`)
+	response := h.turn(interruptAsker)
+	send := h.call(response, "mail", "outlook", "send_mail")
+	if answer := h.expect(send, discoveryclearance.Ask, "a mail"); answer.MayAllow {
+		t.Fatal("a mail offers the chat")
+	}
+	if err := h.answerCard(interruptAsker, response, send, "approve", true); !errors.Is(err, agentexecutionapp.ErrDiscoveryAnswerNotOffered) {
+		t.Fatalf("a mail for the whole chat: err = %v", err)
+	}
+	h.allow(interruptAsker, response, h.call(response, "mail", "outlook", "mark_as_read"))
+	h.expect(h.call(response, "mail", "outlook", "mark_as_read"), discoveryclearance.Run, "an allowed change")
+	h.expect(h.call(response, "mail", "outlook", "send_mail"), discoveryclearance.Ask, "a mail after it")
+	h.exec(`UPDATE p_00000000000000000000000000000001.elitea_tools SET settings = '{}'::jsonb WHERE id = $1`, mailbox)
+	h.refused(h.call(response, "mail", "outlook", "mark_as_read"), discoveryclearance.RefusedNotOffered)
+	h.expect(h.call(response, "mail", "outlook", "list_messages"), discoveryclearance.Run, "a read")
+}
+
 func TestPostgresAChangeOfTheToolkitAsksAgain(t *testing.T) {
 	h := newDiscoveryHarness(t)
 	h.credential(h.project, "other-git")

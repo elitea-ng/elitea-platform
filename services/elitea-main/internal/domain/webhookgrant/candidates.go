@@ -20,7 +20,8 @@ const (
 
 // Why a tool stops an unattended run, as the screen names it.
 const (
-	// StopsPolicy: the approval policy names the category at the tier.
+	// StopsPolicy: the approval policy names the category at the tier, or the
+	// tool asks at every tier.
 	StopsPolicy = "policy"
 	// StopsUntrustedInput: the tier asks for this category only after the agent
 	// read content from outside.
@@ -36,6 +37,10 @@ type Tool struct {
 	Category toolcategory.Category
 	// Sensitive is the tool being marked as sensitive by the administrators.
 	Sensitive bool
+	// AlwaysAsks is the tool asking a person first whatever the approval policy
+	// says (package toolkitaccess). A grant lifts that question, as it lifts one
+	// of the policy.
+	AlwaysAsks bool
 	// HasTargets is the toolkit being of a family that has a list of allowed
 	// targets, and Targets is that list (empty when none is set).
 	HasTargets bool
@@ -65,7 +70,7 @@ func (r Rules) Candidates(tier agentlifecycle.Tier, governed bool, tools []Tool)
 	out := make([]Candidate, 0, len(tools))
 	for _, tool := range tools {
 		var stops []string
-		if r.Policy.Requires(tier, tool.Category) {
+		if r.Policy.Requires(tier, tool.Category) || tool.AlwaysAsks {
 			stops = append(stops, StopsPolicy)
 		} else if r.UntrustedReadThenAct != nil && r.UntrustedReadThenAct(tier) && actCategory(tool.Category) {
 			stops = append(stops, StopsUntrustedInput)

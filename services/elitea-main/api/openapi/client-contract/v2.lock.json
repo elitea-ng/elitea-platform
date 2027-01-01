@@ -8075,6 +8075,9 @@
                     "discovery_off": {
                       "type": "boolean"
                     },
+                    "discovery_weak_description": {
+                      "type": "boolean"
+                    },
                     "id": {
                       "type": "string",
                       "format": "uuid"
@@ -24357,6 +24360,9 @@
                         "type": "string"
                       },
                       "discovery_off": {
+                        "type": "boolean"
+                      },
+                      "discovery_weak_description": {
                         "type": "boolean"
                       },
                       "id": {

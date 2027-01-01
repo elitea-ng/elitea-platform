@@ -11,6 +11,7 @@ import (
 	"net/http"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/toolcategory"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/toolkitaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/toolkittargets"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/webhookgrant"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
@@ -147,6 +148,9 @@ func (h *Handler) GetWebhookGrantCandidates(w http.ResponseWriter, r *http.Reque
 			continue
 		}
 		for _, name := range names {
+			if toolkitaccess.Withholds(toolkit.Type, toolkit.Settings, name) {
+				continue // the agent does not have the tool
+			}
 			_, category, _ := resolveGrantTool([]grantToolkit{toolkit}, toolkit.Name, name)
 			_, sensitive := guardrails.SensitiveMatch(name, toolkit.Type, toolkit.Name)
 			family := toolkittargets.HasTargets(toolkit.Type)
@@ -155,7 +159,8 @@ func (h *Handler) GetWebhookGrantCandidates(w http.ResponseWriter, r *http.Reque
 				targets, _ = toolkittargets.Parse(toolkit.Type, toolkit.Settings)
 			}
 			tools = append(tools, webhookgrant.Tool{
-				Toolkit: toolkit.Name, Name: name, Category: category, Sensitive: sensitive, HasTargets: family, Targets: targets,
+				Toolkit: toolkit.Name, Name: name, Category: category, Sensitive: sensitive,
+				AlwaysAsks: toolkitaccess.AlwaysAsks(toolkit.Type, name), HasTargets: family, Targets: targets,
 			})
 		}
 	}

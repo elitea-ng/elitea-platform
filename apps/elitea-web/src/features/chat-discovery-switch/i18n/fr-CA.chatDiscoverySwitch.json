@@ -1,5 +1,5 @@
 {
-  "features.chatDiscoverySwitch.description": "Si activée, une conversation de ce projet peut rechercher ses agents, pipelines, toolkits et compétences, et utiliser ce qu'elle trouve. Si désactivée, les conversations répondent ici comme une simple conversation avec un modèle. Une réponse en cours ne trouve ni ne démarre rien de nouveau ; ce qu'elle a déjà démarré continue.",
+  "features.chatDiscoverySwitch.description": "Si activée, une conversation de ce projet peut rechercher ses agents, pipelines et toolkits, et utiliser ce qu'elle trouve. Si désactivée, les conversations répondent ici comme une simple conversation avec un modèle. Une réponse en cours ne trouve ni ne démarre rien de nouveau ; ce qu'elle a déjà démarré continue.",
   "features.chatDiscoverySwitch.error.forbidden": "Vous n'avez pas la permission de modifier ce paramètre.",
   "features.chatDiscoverySwitch.error.generic": "Impossible de lire ou d'enregistrer le paramètre de découverte automatique.",
   "features.chatDiscoverySwitch.error.notFound": "Ce projet n'existe plus.",

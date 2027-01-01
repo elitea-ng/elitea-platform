@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -28,6 +29,7 @@ import (
 	refreshapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/inventoryrefresh"
 	discovery "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitdiscovery"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/chatdiscovery"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/discoveryoff"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/toolkittargets"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
@@ -2063,9 +2065,9 @@ func (r *pgRepo) ForkToolkit(ctx context.Context, projectID string, body map[str
 	// the handler's contract rather than to this statement.
 	q := fmt.Sprintf(`
 		INSERT INTO %s.elitea_tools (name, type, description, owner_id, author_id, settings, env_vars, meta, created_at)
-		SELECT left(name, $2) || ' (copy)', type, description, owner_id, author_id, settings, env_vars, meta, now() AT TIME ZONE 'UTC'
+		SELECT left(name, $2) || ' (copy)', type, description, owner_id, author_id, settings, env_vars, %s, now() AT TIME ZONE 'UTC'
 		FROM %s.elitea_tools WHERE id = $1
-		RETURNING id, name, type, COALESCE(description, '')`, s, s)
+		RETURNING id, name, type, COALESCE(description, '')`, s, discoveryoff.CopiedToolkitMetaSQL, s)
 	var t Tool
 	// The suffix must fit inside the name limit (issue 1968): left() counts characters, as the
 	// limit does.
@@ -2224,15 +2226,16 @@ func (r *pgRepo) ListToolkitInstances(ctx context.Context, projectID string, fil
 		_ = json.Unmarshal(settingsRaw, &settings)
 		_ = json.Unmarshal(metaRaw, &meta)
 		items = append(items, map[string]any{
-			"id":            id,
-			"type":          typ,
-			"name":          name,
-			"description":   desc,
-			"settings":      storedSettings{settings},
-			"meta":          meta,
-			"discovery_off": discoveryOffOf(meta),
-			"created_at":    createdAt,
-			"author_id":     authorID,
+			"id":                         id,
+			"type":                       typ,
+			"name":                       name,
+			"description":                desc,
+			"settings":                   storedSettings{settings},
+			"meta":                       meta,
+			"discovery_off":              discoveryOffOf(typ, meta),
+			"discovery_weak_description": chatdiscovery.WeakDescription(name, desc),
+			"created_at":                 createdAt,
+			"author_id":                  authorID,
 		})
 	}
 	return items, total, nil
@@ -2401,6 +2404,12 @@ func (r *pgRepo) createToolkit(
 	if settingsJSON == nil || string(settingsJSON) == "null" {
 		settingsJSON = []byte("{}")
 	}
+	// Only the switch turns an MCP toolkit on, so a copied meta cannot.
+	if meta, ok := body["meta"].(map[string]any); ok && !discoveryoff.Off(meta) {
+		meta = maps.Clone(meta)
+		discoveryoff.Drop(meta)
+		body["meta"] = meta
+	}
 	metaJSON, _ := json.Marshal(body["meta"])
 	if metaJSON == nil || string(metaJSON) == "null" {
 		metaJSON = []byte("{}")
@@ -2430,15 +2439,16 @@ func (r *pgRepo) createToolkit(
 	_ = json.Unmarshal(settingsRaw, &settings)
 	_ = json.Unmarshal(metaRaw, &meta)
 	return map[string]any{
-		"id":            id,
-		"type":          retType,
-		"name":          retName,
-		"description":   retDesc,
-		"settings":      storedSettings{settings},
-		"meta":          meta,
-		"discovery_off": discoveryOffOf(meta),
-		"created_at":    createdAt,
-		"author_id":     authorID,
+		"id":                         id,
+		"type":                       retType,
+		"name":                       retName,
+		"description":                retDesc,
+		"settings":                   storedSettings{settings},
+		"meta":                       meta,
+		"discovery_off":              discoveryOffOf(typ, meta),
+		"discovery_weak_description": chatdiscovery.WeakDescription(retName, retDesc),
+		"created_at":                 createdAt,
+		"author_id":                  authorID,
 	}, nil
 }
 
@@ -2491,19 +2501,20 @@ func (r *pgRepo) GetToolkit(ctx context.Context, projectID, toolkitID string) (m
 	sanitizedName := toolkitnaming.RuntimeName(name, typ)
 
 	result := map[string]any{
-		"id":            id,
-		"type":          typ,
-		"name":          name,
-		"toolkit_name":  sanitizedName,
-		"description":   desc,
-		"settings":      storedSettings{settings},
-		"meta":          meta,
-		"discovery_off": discoveryOffOf(meta),
-		"created_at":    createdAt,
-		"author_id":     authorID,
-		"author":        author,
-		"agent_type":    nil,
-		"online":        nil,
+		"id":                         id,
+		"type":                       typ,
+		"name":                       name,
+		"toolkit_name":               sanitizedName,
+		"description":                desc,
+		"settings":                   storedSettings{settings},
+		"meta":                       meta,
+		"discovery_off":              discoveryOffOf(typ, meta),
+		"discovery_weak_description": chatdiscovery.WeakDescription(name, desc),
+		"created_at":                 createdAt,
+		"author_id":                  authorID,
+		"author":                     author,
+		"agent_type":                 nil,
+		"online":                     nil,
 	}
 	return result, nil
 }
@@ -2594,15 +2605,16 @@ func (r *pgRepo) updateToolkit(
 	_ = json.Unmarshal(settingsRaw, &settings)
 	_ = json.Unmarshal(metaRaw, &meta)
 	return map[string]any{
-		"id":            id,
-		"type":          typ,
-		"name":          name,
-		"description":   desc,
-		"settings":      storedSettings{settings},
-		"meta":          meta,
-		"discovery_off": discoveryOffOf(meta),
-		"created_at":    createdAt,
-		"author_id":     authorID,
+		"id":                         id,
+		"type":                       typ,
+		"name":                       name,
+		"description":                desc,
+		"settings":                   storedSettings{settings},
+		"meta":                       meta,
+		"discovery_off":              discoveryOffOf(typ, meta),
+		"discovery_weak_description": chatdiscovery.WeakDescription(name, desc),
+		"created_at":                 createdAt,
+		"author_id":                  authorID,
 	}, nil
 }
 
@@ -2635,8 +2647,8 @@ func refuseOverlongText(w http.ResponseWriter, body map[string]any) bool {
 }
 
 // discoveryOffOf reads the Auto-discovery setting of a toolkit from its meta,
-// for the read shapes (ADR-0080).
-func discoveryOffOf(meta any) bool {
+// for the read shapes (ADR-0080). An MCP toolkit that nobody switched on is off.
+func discoveryOffOf(toolkitType string, meta any) bool {
 	object, _ := meta.(map[string]any)
-	return discoveryoff.Off(object)
+	return discoveryoff.ToolkitOff(toolkitType, object)
 }

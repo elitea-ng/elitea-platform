@@ -84,7 +84,7 @@ export const RuntimeCapabilities = zod
           .enum(["platform_forbidden", "project_off", "nothing_to_find"])
           .optional()
           .describe(
-            "Why it is not available. `platform_forbidden`: an administrator ended it for the installation. `project_off`: the project administrator switched it off. `nothing_to_find`: the project has no agent, pipeline, toolkit or skill to find (only when the installation's release guard is past `legacy`). Absent when available.\n",
+            "Why it is not available. `platform_forbidden`: an administrator ended it for the installation. `project_off`: the project administrator switched it off. `nothing_to_find`: the project has no agent and no pipeline to find, and no toolkit where the installation's release guard lets chats find toolkits (only when the guard is past `legacy`). Absent when available.\n",
           ),
       })
       .optional()

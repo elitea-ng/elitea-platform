@@ -48,6 +48,10 @@ use super::families::index_tools::{
 };
 use super::families::jira;
 use super::families::memory::{MemoryToolName, MemoryToolsetError, build_memory_toolset};
+use super::families::microsoft_delegated::config::{DelegatedConfigError, DelegatedToolkitConfig};
+use super::families::microsoft_delegated::toolset::{
+    DelegatedToolsetError, MaterializedDelegatedToolset,
+};
 use super::families::provider::{self, ProviderListingFailure};
 use super::families::qtest;
 #[cfg(feature = "toolkit-sql")]
@@ -57,9 +61,9 @@ use super::families::testrail;
 use super::families::xray_cloud;
 use super::families::{
     aha, artifact, azure, azure_search, bitbucket, browser, carrier, elastic, figma, gcp, github,
-    gitlab, gitlab_org, google_places, keycloak, kubernetes, openapi, postman, rally,
-    report_portal, salesforce, service_now, sharepoint, slack, sonar, web, yagmail, zephyr,
-    zephyr_squad,
+    gitlab, gitlab_org, google_places, keycloak, kubernetes, openapi, outlook, outlook_calendar,
+    postman, rally, report_portal, salesforce, service_now, sharepoint, slack, sonar, web, yagmail,
+    zephyr, zephyr_squad,
 };
 #[cfg(feature = "toolkit-office")]
 use super::families::{docx, pptx, xlsx};
@@ -69,6 +73,7 @@ use super::governed::github_wait;
 use super::governed::{GovernedBuild, GovernedError, GovernedOperationClient, is_credential_free};
 use super::policy::ToolAdmissionPolicy;
 use super::snapshot::{AdmittedToolSnapshot, FrozenToolKind, FrozenToolReference};
+use super::toolkit_access::{AccessScope, NothingAllowed, REASON_READ_ONLY, RulesMissing};
 
 const MAX_AGENT_TOOLSETS: usize = 1_024;
 
@@ -1075,6 +1080,8 @@ fn family_tool_catalog(tool_type: &str) -> Option<Vec<(&'static str, bool)>> {
             .iter()
             .map(|tool| (tool.as_str(), false))
             .collect(),
+        "outlook" => outlook::tools::tool_catalog(),
+        "outlook_calendar" => outlook_calendar::tools::tool_catalog(),
         "postman" => postman::tools::tool_catalog(),
         #[cfg(feature = "toolkit-office")]
         "pptx" => pptx::schema::tool_catalog(),
@@ -1250,6 +1257,7 @@ fn report_unserved_selected_tools(
     };
     let unserved = omitted_selection(&catalog, &selected, file_store);
     let mut omitted: Vec<(String, LeftOutReason, &'static str)> = Vec::new();
+    omitted.extend(withheld_by_access(reference, &selected));
     for (name, needs_file_store) in unserved {
         if super::families::index_tools::is_sdk_index_tool_name(&name) {
             if name == "index_data" {
@@ -1303,6 +1311,31 @@ fn report_unserved_selected_tools(
             },
         );
     }
+}
+
+/// The selected tools that the toolkit's own read only access withholds, for
+/// the run's notice ([`AccessScope`]).
+fn withheld_by_access(
+    reference: &FrozenToolReference<'_>,
+    selected: &[Box<str>],
+) -> Vec<(String, LeftOutReason, &'static str)> {
+    let Some(Ok(Some(access))) = reference
+        .settings()
+        .map(|settings| AccessScope::of(reference.tool_type(), settings))
+    else {
+        return Vec::new();
+    };
+    selected
+        .iter()
+        .filter(|name| access.withholds(name.trim()))
+        .map(|name| {
+            (
+                name.to_string(),
+                LeftOutReason::ToolNotServed,
+                REASON_READ_ONLY,
+            )
+        })
+        .collect()
 }
 
 /// Whether, with the index toolset composed, this toolkit has no family
@@ -1421,10 +1454,10 @@ fn index_toolset_for(
     })
 }
 
-#[allow(
-    clippy::too_many_lines,
-    reason = "one dispatch table over the toolkit families; each arm is a call"
-)]
+/// Build the family half of one toolkit. A type with the Access setting
+/// ([`super::toolkit_access`]) is built from the tools its access allows and
+/// comes back behind the guard that judges each call again, on every path: a
+/// chat, a pipeline, a nested agent, a direct run and a governed run.
 async fn materialize(
     reference: &FrozenToolReference<'_>,
     policy: &Arc<ToolAdmissionPolicy>,
@@ -1436,6 +1469,47 @@ async fn materialize(
         return Err(unsupported_toolkit());
     }
     let stored = reference.settings().ok_or_else(invalid_configuration)?;
+    let access = AccessScope::of(reference.tool_type(), stored).map_err(|RulesMissing| {
+        ToolsetMaterializationError::refused(UnsupportedSetting::AccessRulesMissing)
+    })?;
+    let Some(access) = access else {
+        return materialize_family(
+            reference,
+            stored,
+            policy,
+            delegated_tokens,
+            artifacts,
+            governed,
+        )
+        .await;
+    };
+    let allowed = access.narrow(stored).map_err(|NothingAllowed| {
+        ToolsetMaterializationError::refused(UnsupportedSetting::AccessReadOnly)
+    })?;
+    let (toolset, authorization) = materialize_family(
+        reference,
+        &allowed,
+        policy,
+        delegated_tokens,
+        artifacts,
+        governed,
+    )
+    .await?;
+    Ok((access.guard(toolset), authorization))
+}
+
+#[allow(
+    clippy::too_many_lines,
+    reason = "one dispatch table over the toolkit families; each arm is a call"
+)]
+async fn materialize_family(
+    reference: &FrozenToolReference<'_>,
+    stored: &serde_json::Map<String, serde_json::Value>,
+    policy: &Arc<ToolAdmissionPolicy>,
+    delegated_tokens: &serde_json::Map<String, serde_json::Value>,
+    artifacts: Option<&ArtifactToolAuthority>,
+    governed: Option<&Arc<GovernedOperationClient>>,
+) -> Result<(Arc<dyn Toolset>, DelegatedAuthorizationCatalog), ToolsetMaterializationError> {
     let pruned = prune_unserved_selection(reference, stored);
     let settings = pruned.as_ref().unwrap_or(stored);
     let name = reference.toolkit_name();
@@ -1617,6 +1691,22 @@ async fn materialize(
         let materialized =
             sharepoint::tools::build_sharepoint_toolset(name, config, policy, office)
                 .map_err(|error| sharepoint_toolset_materialization_error(error.code()))?;
+        return Ok((
+            Arc::new(materialized.toolset),
+            materialized.delegated_authorization,
+        ));
+    }
+    if let Some((credential, build)) = materialize_delegated_family(reference.tool_type()) {
+        let config = DelegatedToolkitConfig::parse(
+            reference.tool_type(),
+            name,
+            credential,
+            settings,
+            delegated_tokens,
+        )
+        .map_err(delegated_config_error)?
+        .with_toolkit_id(reference.tool_id());
+        let materialized = build(name, config, policy).map_err(delegated_toolset_error)?;
         return Ok((
             Arc::new(materialized.toolset),
             materialized.delegated_authorization,
@@ -2436,6 +2526,51 @@ const fn openapi_toolset_materialization_error(
     }
 }
 
+type BuildDelegatedToolset = fn(
+    &str,
+    DelegatedToolkitConfig,
+    &Arc<ToolAdmissionPolicy>,
+) -> Result<MaterializedDelegatedToolset, DelegatedToolsetError>;
+
+/// The types that act as the signed-in Microsoft person: the settings field of
+/// the credential, and the builder. Main's tests read the served types from the
+/// arms of the `materialize*` functions, hence the name.
+fn materialize_delegated_family(
+    toolkit_type: &str,
+) -> Option<(&'static str, BuildDelegatedToolset)> {
+    match toolkit_type {
+        "outlook" => Some((
+            "outlook_configuration",
+            outlook::tools::build_outlook_toolset,
+        )),
+        "outlook_calendar" => Some((
+            "outlook_configuration",
+            outlook_calendar::tools::build_outlook_calendar_toolset,
+        )),
+        _ => None,
+    }
+}
+
+const fn delegated_config_error(error: DelegatedConfigError) -> ToolsetMaterializationError {
+    match error {
+        DelegatedConfigError::CredentialMissing => {
+            ToolsetMaterializationError::refused(UnsupportedSetting::CredentialMissing)
+        }
+        DelegatedConfigError::AppUnavailable => {
+            ToolsetMaterializationError::refused(UnsupportedSetting::MicrosoftAppUnavailable)
+        }
+        DelegatedConfigError::Invalid => settings_invalid(),
+        DelegatedConfigError::TooLarge => resource_exhausted(),
+    }
+}
+
+const fn delegated_toolset_error(error: DelegatedToolsetError) -> ToolsetMaterializationError {
+    match error {
+        DelegatedToolsetError::UnsupportedSelection => unsupported_toolkit(),
+        DelegatedToolsetError::Invalid => invalid_configuration(),
+    }
+}
+
 const fn sharepoint_materialization_error(
     code: sharepoint::config::SharePointConfigErrorCode,
 ) -> ToolsetMaterializationError {
@@ -2863,6 +2998,14 @@ mod materialize_matrix_tests {
                 // and the readers and upload still need the Office host.
                 "sharepoint",
                 json!({"sharepoint_configuration": {"client_id": "client-id", "client_secret": "secret", "site_url": "https://tenant.sharepoint.com/sites/default", "oauth_discovery_endpoint": "https://login.example.test/.well-known/openid-configuration", "configuration_uuid": "00000000-0000-4000-8000-000000000123", "scopes": ["Sites.Read.All"]}, "site_path": "teams/project"}),
+            ),
+            (
+                "outlook",
+                json!({"outlook_configuration": {"client_id": "client-id", "oauth_discovery_endpoint": "https://login.example.test/tenant/v2.0", "configuration_uuid": "00000000-0000-4000-8000-000000000124", "scopes": ["Mail.Read"]}, "access": "read_write"}),
+            ),
+            (
+                "outlook_calendar",
+                json!({"outlook_configuration": {"client_id": "client-id", "oauth_discovery_endpoint": "https://login.example.test/tenant/v2.0", "configuration_uuid": "00000000-0000-4000-8000-000000000124", "scopes": ["Calendars.Read"]}, "access": "read_write"}),
             ),
         ];
         if cfg!(feature = "toolkit-delta-lake") {
@@ -3517,6 +3660,69 @@ mod materialize_matrix_tests {
                 error.refusal_reason(),
                 Some(UnsupportedSetting::ProviderToolkitNotLent.reason()),
                 "{tool_type}"
+            );
+        }
+    }
+
+    /// A toolkit type with the Access setting: a read only toolkit whose
+    /// selection is change tools only is refused with a sentence that says
+    /// what to do, and each change tool of a mixed selection is named.
+    #[tokio::test]
+    async fn read_only_access_is_applied_before_the_family_and_named_in_the_notice() {
+        use super::{LeftOutReason, REASON_READ_ONLY, UnsupportedSetting, withheld_by_access};
+        let policy = policy();
+        for (settings, refused, withheld) in [
+            (
+                json!({"selected_tools": ["send_mail"]}),
+                true,
+                vec!["send_mail"],
+            ),
+            (
+                json!({"selected_tools": ["list_messages", "send_mail"], "access": "read_only"}),
+                false,
+                vec!["send_mail"],
+            ),
+            (
+                json!({"selected_tools": ["send_mail"], "access": "read_write"}),
+                false,
+                vec![],
+            ),
+        ] {
+            let version = json!({"tools": [{"id": "00000000-0000-0000-0000-000000000042", "type": "outlook", "toolkit_name": "kit", "settings": settings}]});
+            let snapshot =
+                FrozenToolSnapshot::from_version_details(version.as_object().expect("version"))
+                    .expect("snapshot")
+                    .apply_policy(&policy);
+            let reference = snapshot.iter().next().expect("reference");
+            let refusal = materialize(reference, &policy, &serde_json::Map::new(), None, None)
+                .await
+                .err()
+                .and_then(super::ToolsetMaterializationError::refusal_reason);
+            assert_eq!(
+                refusal == Some(UnsupportedSetting::AccessReadOnly.reason()),
+                refused,
+                "{settings}"
+            );
+            let selected: Vec<Box<str>> = settings["selected_tools"]
+                .as_array()
+                .expect("a selection")
+                .iter()
+                .map(|name| name.as_str().expect("a name").into())
+                .collect();
+            let named: Vec<_> = withheld
+                .iter()
+                .map(|name| {
+                    (
+                        (*name).to_owned(),
+                        LeftOutReason::ToolNotServed,
+                        REASON_READ_ONLY,
+                    )
+                })
+                .collect();
+            assert_eq!(
+                withheld_by_access(reference, &selected),
+                named,
+                "{settings}"
             );
         }
     }

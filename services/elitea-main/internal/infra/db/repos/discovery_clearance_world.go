@@ -22,6 +22,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/discoveryclearance"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/guardrails"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/toolcategory"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/toolkitaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 )
 
@@ -346,9 +347,12 @@ func (s *DiscoveryClearanceStore) factsOf(
 		Suspended: safety.CheckSnapshot(suspended, safety.Subject{
 			ProjectID: turn.project, ApplicationID: item.application, ToolkitType: item.toolkitType,
 		}) != nil,
-		Blocked:        policy.ToolkitBlocked(item.toolkitType) || policy.ToolBlocked(item.toolkitType, call.ToolName),
-		Offered:        offered(item.settings["selected_tools"], call.ToolName) && offered(item.linkSelection, call.ToolName),
-		AlwaysAsk:      call.AlwaysAsk,
+		Blocked: policy.ToolkitBlocked(item.toolkitType) || policy.ToolBlocked(item.toolkitType, call.ToolName),
+		Offered: offered(item.settings["selected_tools"], call.ToolName) && offered(item.linkSelection, call.ToolName) &&
+			!toolkitaccess.Withholds(item.toolkitType, item.settings, call.ToolName),
+		// A send or a delete of the contract asks every time, also when the worker
+		// does not say so.
+		AlwaysAsk:      call.AlwaysAsk || toolkitaccess.AlwaysAsks(item.toolkitType, call.ToolName),
 		PersonalSignIn: item.signIn != "",
 		// A tool of the platform itself has no toolkit to find. Any other name
 		// that Main cannot find is asked on every call.

@@ -57,8 +57,8 @@ use super::orchestrator_list::{
     CapabilityList, GOVERNED_PREAMBLE, MAX_GOVERNED_SEARCH_ROWS, MAX_LIST_BYTES,
 };
 use crate::protocol::elitea::runtime::v1::{
-    CapabilityListFormV1, CapabilityListV1, DiscoveryLimitsV1, OrchestratorConfigV1,
-    RootBudgetEnvelopeV1,
+    CapabilityListFormV1, CapabilityListV1, DiscoveryLimitsV1, ListedCapabilityV1,
+    OrchestratorConfigV1, RootBudgetEnvelopeV1,
 };
 
 fn test_receipt(depth: u32) -> DelegatedLaunchReceipt {
@@ -391,6 +391,8 @@ fn listed_config(form: CapabilityListFormV1, complete: bool) -> OrchestratorConf
                 child_tokens_per_turn: 300_000,
                 child_cost_micros_per_turn: 5_000_000,
             }),
+            items: Vec::new(),
+            toolkits: false,
         }),
         discovery_floor: None,
         floored_toolkit_ids: Vec::new(),
@@ -533,6 +535,121 @@ async fn a_listed_turn_gets_short_search_rows() {
             {"id": guid_text(43), "kind": "agent", "name": "Incident Writer", "trust": "untrusted"},
         ])
     );
+}
+
+/// A launch sends the version the model was last shown, which the model does
+/// not see in the list or in a row; a version the model names goes first, and a
+/// `legacy` turn sends none.
+#[tokio::test]
+async fn a_launch_sends_the_version_that_was_shown() {
+    let version = |number| ApplicationVersionId::from_test_number(number).to_string();
+    let fake = FakeInternalTools::new("elmrt_tok")
+        .with_capabilities(vec![pb::CapabilityIndexEntryV1 {
+            id: guid_text(10),
+            version_id: version(3),
+            kind: "agent".to_owned(),
+            name: "Desk".to_owned(),
+            ..pb::CapabilityIndexEntryV1::default()
+        }])
+        .with_admit_launch(
+            "agent",
+            ApplicationId::from_test_number(10),
+            pb::AdmitDelegatedLaunchResponseV1 {
+                refusal_code: "refused".to_owned(),
+                ..pb::AdmitDelegatedLaunchResponseV1::default()
+            },
+        );
+    let mut proto = listed_config(CapabilityListFormV1::Names, true);
+    if let Some(list) = proto.capability_list.as_mut() {
+        list.items.push(ListedCapabilityV1 {
+            id: guid_text(10),
+            version_id: version(2),
+        });
+    }
+    let config = OrchestratorConfig::from_proto(&proto).expect("valid list");
+    let resume = ApplicationResumeCoordinator::default();
+    let launch = |toolset: Arc<dyn Toolset>, call: &'static str, arguments: Value| {
+        let resume = resume.clone();
+        async move {
+            let tool = tool_named(&toolset, "launch_capability").await;
+            let context =
+                launch_ctx_with_observed_call(&resume, call, call, call, &arguments).await;
+            tool.execute(context, arguments).await.expect("launch");
+        }
+    };
+    let toolset = |list: Option<&CapabilityList>| {
+        let mut runtime = Arc::into_inner(skill_answer_runtime(fake.clone())).expect("one owner");
+        runtime.resume = Some(resume.clone());
+        listed_orchestrator_toolset(Arc::new(runtime), list)
+    };
+    let plain = json!({"kind": "agent", "id": guid_text(10), "task": "go"});
+    let listed = toolset(config.capability_list.as_ref());
+    launch(Arc::clone(&listed), "from-list", plain.clone()).await;
+    let search = tool_named(&listed, "search_capabilities").await;
+    let rows = search
+        .execute(
+            Arc::new(SimpleToolContext::new("rows")),
+            json!({"query": "desk"}),
+        )
+        .await
+        .expect("search");
+    assert!(!rows.to_string().contains(&version(3)), "{rows}");
+    launch(Arc::clone(&listed), "from-search", plain.clone()).await;
+    let mut named = plain.clone();
+    named["version_id"] = json!(version(9));
+    launch(listed, "from-model", named).await;
+    launch(toolset(None), "legacy", plain).await;
+    let sent: Vec<String> = fake
+        .admit_requests()
+        .iter()
+        .map(|request| request.version_id.clone())
+        .collect();
+    assert_eq!(sent, [version(2), version(3), version(9), String::new()]);
+
+    if let Some(list) = proto.capability_list.as_mut() {
+        list.items[0].version_id = "7".to_owned();
+    }
+    assert!(OrchestratorConfig::from_proto(&proto).is_err());
+}
+
+/// Main says whether the turn finds toolkits. Then the search and the
+/// description take them; the launch takes none in any mode.
+#[tokio::test]
+async fn only_a_turn_that_finds_toolkits_names_them() {
+    let mut proto = listed_config(CapabilityListFormV1::Counts, false);
+    for toolkits in [false, true] {
+        if let Some(list) = proto.capability_list.as_mut() {
+            list.toolkits = toolkits;
+        }
+        let config = OrchestratorConfig::from_proto(&proto).expect("valid list");
+        let toolset = listed_orchestrator_toolset(
+            skill_answer_runtime(FakeInternalTools::new("elmrt_tok")),
+            config.capability_list.as_ref(),
+        );
+        let kinds = if toolkits {
+            json!(["agent", "pipeline", "toolkit"])
+        } else {
+            json!(["agent", "pipeline"])
+        };
+        let search = tool_named(&toolset, "search_capabilities").await;
+        let describe = tool_named(&toolset, "describe_capability").await;
+        let launch = tool_named(&toolset, "launch_capability").await;
+        let schema = |tool: &Arc<dyn Tool>| tool.parameters_schema().expect("schema");
+        assert_eq!(
+            schema(&search)["properties"]["kinds"]["items"]["enum"],
+            kinds
+        );
+        assert_eq!(schema(&describe)["properties"]["kind"]["enum"], kinds);
+        assert_eq!(
+            schema(&launch)["properties"]["kind"]["enum"],
+            json!(["agent", "pipeline"])
+        );
+        assert_eq!(
+            search.description().contains("pipelines and toolkits"),
+            toolkits
+        );
+        assert_eq!(describe.description().contains("one toolkit has"), toolkits);
+    }
 }
 
 /// The call over a limit is answered with a text and reaches no server; a

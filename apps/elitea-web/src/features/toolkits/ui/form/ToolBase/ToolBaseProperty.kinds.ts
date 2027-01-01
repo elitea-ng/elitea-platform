@@ -90,9 +90,18 @@ export function enumFieldEditValue(schema: ToolPropertySchema, picked: string): 
   return picked === '' && isOptionalChoice(schema) ? null : picked;
 }
 
+/** The choice a field shows: the stored one, else the schema's default, else none. */
+export function enumFieldValue(schema: ToolPropertySchema, stored: unknown, options: readonly EnumFieldOption[]): string {
+  const known = (value: unknown): value is string => options.some((option) => option.value === value);
+  if (known(stored)) return stored;
+  const schemaDefault = resolveAnyOfDefault(schema);
+  return known(schemaDefault) ? schemaDefault : '';
+}
+
 export type FieldKind =
   | 'openapiSpec'
   | 'oauthAppSelect'
+  | 'toolkitAccess'
   | 'selectedTools'
   | 'array'
   | 'secret'
@@ -133,6 +142,7 @@ function resolveStringFieldKind(schema: ToolPropertySchema): FieldKind | undefin
 export function resolveFieldKind({ key, schema, isSecret }: ResolveFieldKindParams): FieldKind {
   if (schema.ui_component === 'openapi_spec') return 'openapiSpec';
   if (schema.ui_component === 'oauth_app_select') return 'oauthAppSelect';
+  if (schema.ui_component === 'toolkit_access') return 'toolkitAccess';
   if (key === 'selected_tools') return 'selectedTools';
   if (isArrayKind(key, schema)) return 'array';
   if (isSecret) return 'secret';

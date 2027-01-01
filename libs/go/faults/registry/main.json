@@ -754,6 +754,14 @@
       "owner": "elitea-main"
     },
     {
+      "code": "toolkit.access_invalid",
+      "sentence": "The toolkit's Access setting must be Read only or Read and write, so the toolkit was not saved.",
+      "action": "Select Read only or Read and write in the toolkit form, then save again.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
       "code": "toolkit.allowed_targets_invalid",
       "sentence": "The toolkit's list of allowed targets has an entry in the wrong form, so the toolkit was not saved.",
       "action": "Write each entry in the form this toolkit type shows in the field, then save again.",

@@ -93,7 +93,7 @@ func serveRunToken(next http.Handler, w http.ResponseWriter, r *http.Request, cf
 	if !admitRunScope(w, r, source, scope, user, binding) {
 		return
 	}
-	serveAuthenticated(next, w, r, user, auth.AuthenticationSourceToken)
+	serveAuthenticated(next, w, r.WithContext(auth.ContextWithRunExecution(r.Context(), binding.ExecutionID)), user, auth.AuthenticationSourceToken)
 }
 
 // admitRunScope refuses a request that names another project or execution

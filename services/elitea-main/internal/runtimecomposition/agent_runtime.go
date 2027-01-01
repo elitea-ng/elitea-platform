@@ -161,6 +161,11 @@ func newCurrentToolkitSettingsGraphWith(
 		return nil, nil, nil, err
 	}
 	settings.WithWebProviders(webProviders)
+	microsoftApps, err := newMicrosoftAppIdentitySource(pool)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	settings.WithMicrosoftApps(microsoftApps)
 	return settings, names, prebuilt, nil
 }
 
