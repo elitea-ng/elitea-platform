@@ -1261,6 +1261,10 @@ fn report_unserved_selected_tools(
     let mut omitted: Vec<(String, LeftOutReason, &'static str)> = Vec::new();
     omitted.extend(withheld_by_access(reference, &selected));
     for (name, needs_file_store) in unserved {
+        // One reason for a tool: a file store would not bring this one back.
+        if omitted.iter().any(|(omitted, ..)| *omitted == name) {
+            continue;
+        }
         if super::families::index_tools::is_sdk_index_tool_name(&name) {
             if name == "index_data" {
                 omitted.push((name, LeftOutReason::ToolNotServed, REASON_INDEX_RUN));
@@ -1350,7 +1354,14 @@ fn index_tools_stand_alone(
     reference: &FrozenToolReference<'_>,
     artifacts: Option<&ArtifactToolAuthority>,
 ) -> Result<Option<bool>, ToolsetMaterializationError> {
-    let settings = reference.settings().ok_or_else(invalid_configuration)?;
+    let stored = reference.settings().ok_or_else(invalid_configuration)?;
+    // The Access setting can take every tool of the family out of a mixed
+    // selection; the index tools, which it does not judge, are still served.
+    let allowed = AccessScope::of(reference.tool_type(), stored)
+        .ok()
+        .flatten()
+        .and_then(|access| access.narrow(stored).ok());
+    let settings = allowed.as_ref().unwrap_or(stored);
     if selection_is_index_only(settings).map_err(|_| invalid_configuration())? {
         return Ok(Some(true));
     }

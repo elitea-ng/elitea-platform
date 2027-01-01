@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { newToolkitSettingsDefaults, scalarSchemaDefaults, withMissingSettingsDefaults } from './schemaDefaults';
+import { newToolkitAccess, newToolkitSettingsDefaults, scalarSchemaDefaults, withMissingSettingsDefaults } from './schemaDefaults';
 
 describe('scalarSchemaDefaults', () => {
   it('keeps boolean and number defaults, including false and 0', () => {
@@ -71,5 +71,13 @@ describe('withMissingSettingsDefaults', () => {
     expect(withMissingSettingsDefaults('mcp', properties, settings)).toBe(settings);
     const jira = {};
     expect(withMissingSettingsDefaults('jira', properties, jira)).toBe(jira);
+  });
+});
+
+describe('newToolkitAccess', () => {
+  it('starts a new toolkit of a type with the Access setting read only, and gives no other type a value', () => {
+    expect(newToolkitAccess({ access: { ui_component: 'toolkit_access', absent: 'read_write' } })).toEqual({ access: 'read_only' });
+    expect(newToolkitAccess({ access: { type: 'string' } })).toEqual({});
+    expect(newToolkitAccess(undefined)).toEqual({});
   });
 });

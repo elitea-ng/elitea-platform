@@ -12,6 +12,7 @@ use super::DelegatedAuthorizationRequirement;
 use super::delegated_auth::delegated_authorization_requirement;
 use super::families::UnsupportedSetting;
 use super::families::index_tools::{IndexToolSupport, IndexToolsWithheld};
+use super::families::microsoft_drive::files::DriveSpace;
 use super::families::sharepoint::client::{
     SharePointApi, SharePointClient, SharePointClientError, SharePointClientErrorCode,
     SharePointFile, SharePointFileListOptions, SharePointHttpResponse, SharePointTransport,
@@ -645,6 +646,10 @@ impl SharePointApi for AuthenticationApi {
 
     async fn onenote_delete_page(&self, _: &str) -> Result<(), SharePointClientError> {
         Err(Self::error())
+    }
+
+    fn files(&self) -> &dyn DriveSpace {
+        panic!("this fixture has no document library")
     }
 }
 

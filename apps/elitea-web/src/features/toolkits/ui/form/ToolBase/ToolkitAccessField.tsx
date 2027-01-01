@@ -23,11 +23,11 @@ interface ToolkitAccessContext {
  * something out of the selection, so the saved toolkit names only tools it has.
  */
 export function renderToolkitAccess(ctx: ToolkitAccessContext): ReactNode {
-  const access = accessOf(ctx.settings[ctx.key]);
+  const access = accessOf(ctx.schema, ctx.settings[ctx.key]);
   const permissions = permissionsFor(ctx.schema, access);
 
   const handleChange = (picked: string): void => {
-    const next = accessOf(picked);
+    const next = accessOf(ctx.schema, picked);
     ctx.editField(ctx.buildEditFieldPath(ctx.key), next);
     const selected = ctx.settings['selected_tools'];
     if (next !== READ_ONLY || !Array.isArray(selected)) return;

@@ -10,6 +10,8 @@ use crate::toolkits::delegated_auth::{
     DelegatedAuthorizationCatalog, DelegatedAuthorizationRequirement, delegated_authorization_error,
 };
 use crate::toolkits::families::integer_like::integer_like;
+use crate::toolkits::families::microsoft_drive::tools::FileTool;
+use crate::toolkits::families::microsoft_graph_common::missing_permission_hint;
 use crate::toolkits::families::office_host::{
     MAX_OFFICE_OBJECT_BYTES, OfficeFailure, OfficeHostError, SharedOfficeToolHost,
 };
@@ -298,6 +300,8 @@ enum SharePointToolKind {
     OneNoteDeletePage,
     OneNoteListAttachments,
     OneNoteReadAttachment,
+    /// A file tool that every Microsoft drive toolkit has.
+    Files(FileTool),
 }
 
 /// The names of every tool the family serves, from its own enumeration. The
@@ -312,7 +316,7 @@ pub(in crate::toolkits) fn served_tool_names() -> Vec<String> {
 }
 
 impl SharePointToolKind {
-    const ALL: [Self; 22] = [
+    const ALL: [Self; 29] = [
         Self::ReadList,
         Self::GetLists,
         Self::GetListColumns,
@@ -335,6 +339,13 @@ impl SharePointToolKind {
         Self::OneNoteDeletePage,
         Self::OneNoteListAttachments,
         Self::OneNoteReadAttachment,
+        Self::Files(FileTool::Search),
+        Self::Files(FileTool::Info),
+        Self::Files(FileTool::Save),
+        Self::Files(FileTool::CreateFolder),
+        Self::Files(FileTool::Move),
+        Self::Files(FileTool::Copy),
+        Self::Files(FileTool::Delete),
     ];
 
     const fn name(self) -> &'static str {
@@ -361,6 +372,7 @@ impl SharePointToolKind {
             Self::OneNoteDeletePage => "onenote_delete_page",
             Self::OneNoteListAttachments => "onenote_list_attachments",
             Self::OneNoteReadAttachment => "onenote_read_attachment",
+            Self::Files(tool) => tool.name(),
         }
     }
 
@@ -389,31 +401,80 @@ impl SharePointToolKind {
             | Self::OneNoteUpdatePage
             | Self::OneNoteReplacePageContent
             | Self::OneNoteDeletePage
-            | Self::OneNoteListAttachments => false,
+            | Self::OneNoteListAttachments
+            | Self::Files(_) => false,
         }
     }
 
-    /// The tools that use the Office host at all: the text readers, and the
-    /// upload (which reads an artifact). The one list the worker builds the
-    /// host from.
+    /// The tools that use the Office host at all: the text readers, the
+    /// upload (which reads an artifact) and the saved original (which writes
+    /// one). The one list the worker builds the host from.
     const fn uses_office_host(self) -> bool {
-        self.reads_text() || matches!(self, Self::UploadFile)
+        match self {
+            Self::UploadFile => true,
+            Self::Files(tool) => tool.uses_office_host(),
+            _ => self.reads_text(),
+        }
     }
 
     /// The tools that change something: created once, never retried, never
     /// run by a direct (read-only) toolkit call.
     const fn is_effect(self) -> bool {
+        match self {
+            Self::Files(tool) => tool.is_effect(),
+            _ => self.changes_site(),
+        }
+    }
+
+    /// The tools that change something in the site.
+    const fn changes_site(self) -> bool {
+        match self {
+            Self::Files(tool) => tool.changes_drive(),
+            _ => matches!(
+                self,
+                Self::CreateListItem
+                    | Self::UploadFile
+                    | Self::OneNoteCreateNotebook
+                    | Self::OneNoteCreateSection
+                    | Self::OneNoteCreatePage
+                    | Self::OneNoteUpdatePage
+                    | Self::OneNoteReplacePageContent
+                    | Self::OneNoteDeletePage
+            ),
+        }
+    }
+
+    const fn is_onenote(self) -> bool {
         matches!(
             self,
-            Self::CreateListItem
-                | Self::UploadFile
+            Self::OneNoteGetNotebooks
+                | Self::OneNoteGetSections
+                | Self::OneNoteGetPages
+                | Self::OneNoteGetPageContent
+                | Self::OneNoteReadPage
+                | Self::OneNoteReadPageItems
                 | Self::OneNoteCreateNotebook
                 | Self::OneNoteCreateSection
                 | Self::OneNoteCreatePage
                 | Self::OneNoteUpdatePage
                 | Self::OneNoteReplacePageContent
                 | Self::OneNoteDeletePage
+                | Self::OneNoteListAttachments
+                | Self::OneNoteReadAttachment
         )
+    }
+
+    /// The delegated Microsoft Graph permission a refused call can lack. The
+    /// site itself is found with `Sites.Read.All`, also for `OneNote`. Graph
+    /// opens a sharing link only with a permission to write.
+    const fn permission(self) -> &'static str {
+        match (self.is_onenote(), self.changes_site()) {
+            (true, true) => "Notes.ReadWrite.All (with Sites.Read.All)",
+            (true, false) => "Notes.Read.All (with Sites.Read.All)",
+            (false, true) => "Sites.ReadWrite.All",
+            (false, false) if matches!(self, Self::ReadFileFromSharingLink) => "Files.ReadWrite",
+            (false, false) => "Sites.Read.All",
+        }
     }
 
     const fn description(self) -> &'static str {
@@ -484,6 +545,7 @@ impl SharePointToolKind {
             Self::OneNoteReadAttachment => {
                 "Download and parse one file attachment of a OneNote page, named exactly as onenote_list_attachments returned it (case-sensitive), and return its text (PDF, DOCX, XLSX, PPTX, text and code files). Up to 20 MB. Images are not described in this runtime."
             }
+            Self::Files(tool) => tool.description(),
         }
     }
 }
@@ -514,7 +576,24 @@ impl SharePointTool {
     /// A Graph failure of one of the original reads, as the runtime reports a
     /// tool error: a rejected token asks for authorization.
     fn graph_error(&self, error: SharePointClientError) -> AdkError {
-        map_client_error(self.client.as_ref(), error)
+        if error.code() == SharePointClientErrorCode::Authentication {
+            return delegated_authorization_error(self.client.authorization());
+        }
+        self.worded(error)
+    }
+
+    /// A refused call names the permission it needs.
+    fn worded(&self, error: SharePointClientError) -> AdkError {
+        let refused = error.code() == SharePointClientErrorCode::Authorization;
+        let mut error = error.into_adk();
+        if refused {
+            error.message = format!(
+                "{}.{} If the permission is there, the signed-in person has no right to do this in the site",
+                error.message,
+                missing_permission_hint(Some(self.kind.permission()))
+            );
+        }
+        error
     }
 
     /// The end of a tool that words its own failures.
@@ -538,7 +617,7 @@ impl SharePointTool {
                 if error.code() == SharePointClientErrorCode::Authentication {
                     return Err(delegated_authorization_error(self.client.authorization()));
                 }
-                error.into_adk()
+                self.worded(error)
             }
             Err(Failure::Tool(error)) => error,
         };
@@ -778,6 +857,13 @@ impl Tool for SharePointTool {
                             .await
                             .map(Value::String);
                     self.finish("read the attachment", outcome)
+                }
+                SharePointToolKind::Files(tool) => {
+                    let given = Value::Object(arguments.clone());
+                    let outcome = tool
+                        .run(self.client.files(), self.host.as_ref(), &given)
+                        .await;
+                    self.finish(tool.action(), outcome)
                 }
             }
         }
@@ -1080,6 +1166,7 @@ fn with_notice(result: Value, unapplied: &[&'static str]) -> Value {
 )]
 fn schema_for(kind: SharePointToolKind) -> Value {
     let (properties, required) = match kind {
+        SharePointToolKind::Files(tool) => return tool.schema(),
         SharePointToolKind::ReadList => (
             json!({
                 "list_title":{"type":"string","minLength":1,"maxLength":8192,"description":"Name of the SharePoint list to read."},
@@ -1578,14 +1665,6 @@ fn artifact_failure(error: &OfficeHostError) -> AdkError {
     AdkError::new(ErrorComponent::Tool, category, code, message)
 }
 
-fn map_client_error(client: &dyn SharePointApi, error: SharePointClientError) -> AdkError {
-    if error.code() == SharePointClientErrorCode::Authentication {
-        delegated_authorization_error(client.authorization())
-    } else {
-        error.into_adk()
-    }
-}
-
 fn map_client_error_without_requirement(error: SharePointClientError) -> AdkError {
     error.into_adk()
 }
@@ -1658,5 +1737,26 @@ pub(crate) fn tool_catalog() -> Vec<(&'static str, bool)> {
     SharePointToolKind::ALL
         .iter()
         .map(|kind| (kind.name(), kind.uses_office_host()))
+        .collect()
+}
+
+/// Every tool, with whether it changes something in the site.
+#[cfg(test)]
+pub(in crate::toolkits) fn tools_by_access() -> Vec<(&'static str, bool)> {
+    SharePointToolKind::ALL
+        .iter()
+        .map(|kind| (kind.name(), kind.changes_site()))
+        .collect()
+}
+
+/// The tools the SDK does not have, for the catalogue the editor reads.
+#[cfg(all(test, feature = "toolkit-office"))]
+pub(in crate::toolkits) fn added_tool_schemas() -> Vec<(&'static str, Value)> {
+    SharePointToolKind::ALL
+        .iter()
+        .filter_map(|kind| match kind {
+            SharePointToolKind::Files(tool) => Some((tool.name(), tool.schema())),
+            _ => None,
+        })
         .collect()
 }

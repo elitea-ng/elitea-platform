@@ -110,9 +110,10 @@ export interface ToolPropertySchema extends ToolPropertySchemaBranch {
   readonly tool_groups?: Readonly<Record<string, string>>;
   /** The served fixed group order that goes with `tool_groups`. */
   readonly tool_group_order?: readonly string[];
-  /** Of the Access setting (`toolkitAccess.ts`): the tools that change something, and the permissions of each choice. */
+  /** Of the Access setting (`toolkitAccess.ts`): the tools that change something, the permissions of each choice, and the access of a toolkit with no stored value. */
   readonly change_tools?: readonly string[];
   readonly permissions?: Readonly<Record<string, readonly string[]>>;
+  readonly absent?: string;
   readonly toolkit_filter?: unknown;
   readonly agent_filter?: unknown;
   readonly pipeline_filter?: unknown;

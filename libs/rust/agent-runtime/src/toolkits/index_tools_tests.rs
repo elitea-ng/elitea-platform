@@ -1114,3 +1114,45 @@ async fn index_tools_with_an_unknown_name_stand_alone_and_report_the_name() {
         LeftOutReason::ToolNotServed
     );
 }
+
+/// A read only `SharePoint` toolkit whose other tools all change something
+/// still serves its index tools: the Access setting does not judge them.
+#[tokio::test]
+async fn index_tools_are_served_when_read_only_access_withholds_the_rest() {
+    let (authority, _) = lend(false);
+    let version = json!({"tools": [{
+        "id": "00000000-0000-0000-0000-000000000052",
+        "type": "sharepoint",
+        "toolkit_name": "site",
+        "indexes": catalog_value(),
+        "settings": {
+            "sharepoint_configuration": {
+                "client_id": "client",
+                "client_secret": "private",
+                "site_url": "https://tenant.sharepoint.com/sites/x",
+                "oauth_discovery_endpoint": "https://login.microsoftonline.com/tenant/v2.0"
+            },
+            "access": "read_only",
+            "selected_tools": ["search_index", "upload_file"]
+        }
+    }]});
+    let snapshot = FrozenToolSnapshot::from_version_details(version.as_object().expect("version"))
+        .expect("snapshot")
+        .apply_policy(policy().as_ref());
+    let materialized = materialize_configured_toolsets_reporting_refusals(
+        &snapshot,
+        &policy(),
+        &Map::new(),
+        None,
+        IndexToolSupport::Lent(&authority),
+    )
+    .await
+    .expect("materialized");
+    assert_eq!(tool_names(&materialized.toolsets).await, ["search_index"]);
+    let left_out: Vec<_> = materialized
+        .left_out
+        .iter()
+        .map(super::materialize::LeftOutToolkit::tool_name)
+        .collect();
+    assert_eq!(left_out, [Some("upload_file")]);
+}

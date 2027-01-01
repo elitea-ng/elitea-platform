@@ -3728,9 +3728,16 @@
       "icon_url": "sharepoint.svg",
       "label": "Sharepoint",
       "unavailable_tools": [
+        "copy_file",
+        "create_folder",
+        "delete_file",
+        "get_file_info",
         "index_data",
         "list_indexes",
+        "move_file",
         "remove_index",
+        "save_file_to_artifacts",
+        "search_files",
         "search_index",
         "stepback_search_index",
         "stepback_summary_index"
@@ -3738,6 +3745,15 @@
     },
     "name_required": true,
     "properties": {
+      "access": {
+        "enum": [
+          "read_only",
+          "read_write"
+        ],
+        "title": "Access",
+        "type": "string",
+        "ui_component": "toolkit_access"
+      },
       "embedding_model": {
         "anyOf": [
           {
@@ -3752,22 +3768,22 @@
       },
       "selected_tools": {
         "args_schemas": {
+          "copy_file": {
+            "type": "object"
+          },
+          "create_folder": {
+            "type": "object"
+          },
           "create_list_item": {
             "type": "object"
           },
-          "get_files_list": {
+          "delete_file": {
             "type": "object"
           },
-          "get_list_columns": {
-            "type": "object"
-          },
-          "get_lists": {
+          "get_file_info": {
             "type": "object"
           },
           "index_data": {
-            "type": "object"
-          },
-          "list_indexes": {
             "type": "object"
           }
         },

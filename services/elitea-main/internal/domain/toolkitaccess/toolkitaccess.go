@@ -2,7 +2,9 @@
 // and write. A toolkit type that has the setting is listed in the shared
 // contract libs/proto/contracts/toolkit-access-v1.json with the tools that
 // read, the tools that change something and the tools that always ask a person
-// first. An absent value is read only.
+// first. An unknown value is read only. What a toolkit without a value may do is
+// the contract's "absent": read only, but for SharePoint, whose toolkits were
+// saved before the setting existed and keep their change tools.
 //
 // The worker is what holds a toolkit to its access
 // (libs/rust/agent-runtime/src/toolkits/toolkit_access.rs). Main checks the
@@ -33,6 +35,7 @@ const contractName = "elitea.toolkit-access.v1"
 var contractJSON []byte
 
 type rules struct {
+	Absent      string              `json:"absent"`
 	Read        []string            `json:"read"`
 	Change      []string            `json:"change"`
 	AlwaysAsk   []string            `json:"always_ask"`
@@ -52,7 +55,8 @@ func mustLoad(raw []byte) map[string]rules {
 }
 
 // load reads and checks one contract: a tool is listed once, only a change tool
-// always asks, and each value of the setting names the permissions it needs.
+// always asks, each value of the setting names the permissions it needs, and
+// "absent" is one of the two values.
 func load(raw []byte) (map[string]rules, error) {
 	var document struct {
 		Contract string           `json:"contract"`
@@ -65,6 +69,9 @@ func load(raw []byte) (map[string]rules, error) {
 		return nil, fmt.Errorf("toolkitaccess: the contract is %q", document.Contract)
 	}
 	for toolkitType, entry := range document.Toolkits {
+		if entry.Absent != ReadOnly && entry.Absent != ReadWrite {
+			return nil, fmt.Errorf("toolkitaccess: %s does not say what an absent value means", toolkitType)
+		}
 		read := map[string]bool{}
 		for _, tool := range entry.Read {
 			if read[tool] {
@@ -96,8 +103,8 @@ func load(raw []byte) (map[string]rules, error) {
 }
 
 // Valid reports whether the settings hold a value the setting can have. A type
-// without the setting, and a toolkit that does not say (absent or null, which
-// is read only), are valid.
+// without the setting, and a toolkit that does not say (absent or null), are
+// valid.
 func Valid(toolkitType string, settings map[string]any) bool {
 	if _, listed := toolkits[toolkitType]; !listed {
 		return true
@@ -106,10 +113,33 @@ func Valid(toolkitType string, settings map[string]any) bool {
 	return value == nil || value == ReadOnly || value == ReadWrite
 }
 
+// Of is the access a toolkit has: the saved value, what no value means for its
+// type, and read only for any other value. It is empty for a type without the
+// setting.
+func Of(toolkitType string, settings map[string]any) string {
+	entry, listed := toolkits[toolkitType]
+	switch value := settings[SettingKey]; {
+	case !listed:
+		return ""
+	case value == nil:
+		return entry.Absent
+	case value == ReadWrite:
+		return ReadWrite
+	default:
+		return ReadOnly
+	}
+}
+
+// OlderThanTheSetting reports whether toolkits of the type were saved before
+// the setting existed, so that no value means read and write.
+func OlderThanTheSetting(toolkitType string) bool {
+	return toolkits[toolkitType].Absent == ReadWrite
+}
+
 // Withholds reports whether the access of a toolkit keeps the tool from it: the
 // tool changes something and the toolkit is not read and write.
 func Withholds(toolkitType string, settings map[string]any, tool string) bool {
-	return toolkits[toolkitType].change[tool] && settings[SettingKey] != ReadWrite
+	return toolkits[toolkitType].change[tool] && Of(toolkitType, settings) != ReadWrite
 }
 
 // AlwaysAsks reports whether the tool asks a person first whatever the approval

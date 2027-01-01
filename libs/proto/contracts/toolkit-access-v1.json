@@ -1,8 +1,9 @@
 {
   "contract": "elitea.toolkit-access.v1",
-  "description": "The Access setting of a toolkit (settings.access: read_only or read_write; absent or any other value means read_only). For each toolkit type that has the setting: the tools that read, the tools that change something, the tools that always ask a person first, and the permissions the credential needs for each choice. The Rust worker compiles this file in; elitea-main embeds an equal copy. Add a toolkit type here and both sides apply the setting to it.",
+  "description": "The Access setting of a toolkit (settings.access: read_only or read_write; any other value means read_only). For each toolkit type that has the setting: what a toolkit without a value means (absent: read_only, or read_write for a type whose toolkits were saved before the setting existed), the tools that read, the tools that change something, the tools that always ask a person first, and the permissions the credential needs for each choice. The Rust worker compiles this file in; elitea-main embeds an equal copy. Add a toolkit type here and both sides apply the setting to it.",
   "toolkits": {
     "outlook": {
+      "absent": "read_only",
       "read": [
         "list_messages",
         "get_message",
@@ -30,6 +31,7 @@
       }
     },
     "outlook_calendar": {
+      "absent": "read_only",
       "read": [
         "list_calendars",
         "list_events",
@@ -73,6 +75,49 @@
       "permissions": {
         "read_only": ["User.ReadBasic.All", "Chat.Read", "Team.ReadBasic.All", "Channel.ReadBasic.All"],
         "read_write": ["User.ReadBasic.All", "Chat.Read", "Team.ReadBasic.All", "Channel.ReadBasic.All", "ChatMessage.Send", "Chat.Create", "ChannelMessage.Send"]
+      }
+    },
+    "sharepoint": {
+      "absent": "read_write",
+      "read": [
+        "read_list",
+        "get_lists",
+        "get_list_columns",
+        "get_files_list",
+        "read_document",
+        "read_file_from_sharing_link",
+        "onenote_get_notebooks",
+        "onenote_get_sections",
+        "onenote_get_pages",
+        "onenote_get_page_content",
+        "onenote_read_page",
+        "onenote_read_page_items",
+        "onenote_list_attachments",
+        "onenote_read_attachment",
+        "search_files",
+        "get_file_info",
+        "save_file_to_artifacts"
+      ],
+      "change": [
+        "create_list_item",
+        "upload_file",
+        "onenote_create_notebook",
+        "onenote_create_section",
+        "onenote_create_page",
+        "onenote_update_page",
+        "onenote_replace_page_content",
+        "onenote_delete_page",
+        "create_folder",
+        "move_file",
+        "copy_file",
+        "delete_file"
+      ],
+      "always_ask": [
+        "delete_file"
+      ],
+      "permissions": {
+        "read_only": ["Sites.Read.All"],
+        "read_write": ["Sites.ReadWrite.All"]
       }
     }
   }

@@ -25,7 +25,7 @@ import (
 //   - figma: families/figma/client.rs API_ROOT
 //   - google_places: families/google_places/client.rs GOOGLE_MAPS_ORIGIN,
 //     GOOGLE_PLACES_ORIGIN
-//   - sharepoint: families/sharepoint/client.rs GRAPH_BASE (the token is a
+//   - sharepoint: families/microsoft_drive/wire.rs GRAPH_BASE (the token is a
 //     delegated one Main redeems; the worker calls no token endpoint)
 //   - outlook, outlook_calendar, teams, ms_graph: families/microsoft_graph_common.rs
 //     GRAPH_ORIGIN (ADR-0057 decision 10; likewise a delegated token, and

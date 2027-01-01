@@ -212,6 +212,8 @@ mod service_now_tests;
 #[cfg(test)]
 mod sharepoint_content_tests;
 #[cfg(test)]
+mod sharepoint_files_tests;
+#[cfg(test)]
 mod sharepoint_tests;
 #[cfg(test)]
 mod slack_tests;
