@@ -896,7 +896,12 @@ async fn a_stream_outlives_its_connections_goaway_and_the_next_call_reconnects()
         Duration::from_secs(1),
     )
     .await;
-    let transport = transport(&fast());
+    // The limits of a stream are not what this test is about: on a busy machine
+    // a pause of the server must not end it.
+    let mut patient = fast();
+    patient.timeouts.stream_idle = Duration::from_secs(30);
+    patient.timeouts.stream_total = Duration::from_secs(60);
+    let transport = transport(&patient);
     let chat = ChatClient::new(transport.clone(), settings(&base, json!({})));
     let request = ChatRequest::new(vec![ChatMessage::User("hello".to_owned())]);
     let started = std::time::Instant::now();

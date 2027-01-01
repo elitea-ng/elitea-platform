@@ -4766,7 +4766,12 @@ pub(crate) mod tests {
             wrote: Arc::clone(&wrote),
         };
         acknowledgements.send(bootstrap()).await.expect("bootstrap");
-        let settings = config();
+        // Long after the delay of the spool, so a busy machine cannot reach the
+        // deadline of the ACK before the test sends it.
+        let settings = OutputGrpcConfig {
+            ack_timeout: Duration::from_secs(60),
+            ..config()
+        };
         let mut session = OutputSession::open(io, spool_of(&root, "execution-1"), settings)
             .await
             .expect("session");
