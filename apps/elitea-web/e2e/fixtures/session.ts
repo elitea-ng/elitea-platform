@@ -43,6 +43,17 @@ import { BASE_URL } from '../../playwright.config';
  * that can never appear.
  */
 export async function signInThroughOidc(page: Page, email: string, targetTo?: string): Promise<void> {
+  // A browser with no saved state shows the first-visit notice about error
+  // reports, a panel in the corner that lies over the last row of a long list.
+  // `auth.setup.ts` settles it for the saved sessions; its own journey does not
+  // sign in through here.
+  await page.context().addInitScript(() => {
+    try {
+      localStorage.setItem('el.telemetry.noticeShown', '1');
+    } catch {
+      // A page without storage, such as the client's loopback address.
+    }
+  });
   // `targetTo` lands the round trip on that page, so the caller needs no
   // second document navigation over the signed-in shell's boot traffic (the
   // one WebKit fails with "WebKit encountered an internal error").

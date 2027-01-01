@@ -78,7 +78,7 @@ import { testGuid } from '../../scripts/lib/test-guids.mjs';
 import { PROJECT_SIEM_SETTINGS_EXAMPLE, PROJECT_SIEM_SINK_EXAMPLE } from '../fixtures/projectSiemExportExample';
 import { SECURITY_SIGNAL_LIST_EXAMPLE } from '../fixtures/securitySignalListExample';
 import { keepThemeOffTheServer } from '../fixtures/serverTheme';
-import { SNAPSHOT_TOLERANCE, chatLandmark, selectProject, settle, shellSettled, volatileRegions } from './lib/settle';
+import { SEEDED_WIKI_NOW, SNAPSHOT_TOLERANCE, chatLandmark, selectProject, settle, shellSettled, volatileRegions } from './lib/settle';
 
 
 /*
@@ -116,6 +116,8 @@ interface VisualRoute {
    * to catch.
    */
   readonly project?: { readonly id: string; readonly name: string };
+  /** The browser's time, for a page that shows the age of a fixture with a fixed date. */
+  readonly now?: Date;
   /**
    * An interaction the shot needs after the shell has settled — opening a
    * drawer, toggling a panel. Runs before the landmark is awaited, so the
@@ -438,6 +440,7 @@ const ROUTES: readonly VisualRoute[] = [
     // in. Without it the baseline photographs the persona's own project, which
     // has no wiki toolkit.
     project: { id: testGuid(90200), name: 'e2e-deepwiki' },
+    now: SEEDED_WIKI_NOW,
     // THE SEEDED WIKI'S TITLE, which lives only in a manifest object in the
     // artifact store. Every other candidate on this screen fails the rule:
     // the page has no static heading of its own, the toolkit chooser does not
@@ -462,6 +465,7 @@ const ROUTES: readonly VisualRoute[] = [
     // /app/deepwiki renders the chooser, not a wiki.
     path: `/app/deepwiki/${testGuid(9001)}`,
     project: { id: testGuid(90200), name: 'e2e-deepwiki' },
+    now: SEEDED_WIKI_NOW,
     // Settings open in a side drawer from the header's ⋮ menu (issue 3984).
     prepare: async (page) => {
       await page.getByTestId('wiki-header-menu').click();
@@ -479,6 +483,7 @@ const ROUTES: readonly VisualRoute[] = [
     // /app/deepwiki renders the chooser, not a wiki.
     path: `/app/deepwiki/${testGuid(9001)}`,
     project: { id: testGuid(90200), name: 'e2e-deepwiki' },
+    now: SEEDED_WIKI_NOW,
     prepare: async (page) => {
       await page.getByRole('button', { name: 'Ask about this repository' }).click();
     },
@@ -562,6 +567,7 @@ const ROUTES: readonly VisualRoute[] = [
 
 for (const route of ROUTES) {
   test(`@visual ${route.name}`, async ({ page }) => {
+    if (route.now) await page.clock.setFixedTime(route.now);
     const projectName = await selectProject(page, route.project);
     await page.goto(BASE_URL + route.path, { waitUntil: 'domcontentloaded' });
     await shellSettled(page, projectName);
@@ -672,6 +678,7 @@ async function useLightScheme(page: Page): Promise<void> {
 for (const route of ROUTES.filter((r) => r.light)) {
   test(`@visual ${route.name}-light`, async ({ page }) => {
     await useLightScheme(page);
+    if (route.now) await page.clock.setFixedTime(route.now);
     const projectName = await selectProject(page, route.project);
 
     await page.goto(BASE_URL + route.path, { waitUntil: 'domcontentloaded' });
