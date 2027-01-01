@@ -16,5 +16,5 @@ The track has `shape.radiusPill` in place of a fixed 7 px.
 the app reads these two tokens.
 
 **What to do.** Nothing for the default brand. If your brand pack states its own switch colours, look at a switch that is on,
-off and disabled, in both themes. The knob needs a contrast of 3:1 to the track: state `background.switch.default.*.thumb` and
+off and disabled, in both themes. The knob of a switch that a person can change needs a contrast of 3:1 to the track: state `background.switch.default.*.thumb` and
 `background.switch.default.*.track`.

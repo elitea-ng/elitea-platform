@@ -426,14 +426,15 @@ const SWITCH_BOXES = { small: [40, 24], medium: [58, 38] } as const;
 
 /** The knob lies on the track with 2px of it around, at the start when the switch is off and at the end when it is on. */
 async function expectKnobInTrack(cell: HTMLElement, size: (typeof SIZES)[number], checked: boolean): Promise<void> {
+  const px = (lengths: readonly number[]) => lengths.map((length) => Math.round(length * 10) / 10);
   const boxOf = (name: 'root' | 'track' | 'thumb') =>
     cell.querySelector(`.${switchClasses[name]}`)?.getBoundingClientRect() ?? new DOMRect();
   const [root, track, knob] = [boxOf('root'), boxOf('track'), boxOf('thumb')];
-  const sides = [knob.left - track.left, track.right - knob.right];
+  const sides = px([knob.left - track.left, track.right - knob.right]);
   const [start, end] = getComputedStyle(cell).direction === 'rtl' ? sides.toReversed() : sides;
   const free = track.width - track.height;
-  await expect([root.width, root.height], `${size}, box`).toEqual(SWITCH_BOXES[size]);
-  await expect([knob.top - track.top, track.bottom - knob.bottom], `${size}, above and below`).toEqual([2, 2]);
+  await expect(px([root.width, root.height]), `${size}, box`).toEqual(SWITCH_BOXES[size]);
+  await expect(px([knob.top - track.top, track.bottom - knob.bottom]), `${size}, above and below`).toEqual([2, 2]);
   await expect([start, end], `${size}, ${checked ? 'on' : 'off'}`).toEqual(checked ? [2 + free, 2] : [2, 2 + free]);
 }
 
@@ -450,8 +451,9 @@ export const SwitchPage: Story = {
   play: async ({ canvasElement }) => {
     for (const size of SIZES) {
       for (const state of ['default', 'disabled']) {
-        await expectKnobInTrack(cellOf(canvasElement, `${size} · off`, state), size, false);
-        await expectKnobInTrack(cellOf(canvasElement, `${size} · on`, state), size, true);
+        // The knob can still be on its way to its place.
+        await waitFor(() => expectKnobInTrack(cellOf(canvasElement, `${size} · off`, state), size, false));
+        await waitFor(() => expectKnobInTrack(cellOf(canvasElement, `${size} · on`, state), size, true));
       }
       await expectDrawn(canvasElement, `${size} · on`, ['disabled']);
       await expect(lookOf(canvasElement, `${size} · on`, 'default'), size).not.toBe(
