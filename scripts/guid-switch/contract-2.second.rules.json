@@ -204,6 +204,7 @@
     "ProjectContext": "configuration",
     "SyncTombstone": "object",
     "ConversationSkillPin": "object",
+    "DiscoveryClearance": "object",
     "VersionRevision": "object",
     "MonitoringTurnFigure": "object",
     "MonitoringRunFigures": "object",

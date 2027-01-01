@@ -189,6 +189,7 @@
     "DbActionRule": "stay",
     "DelegationGrant": "stay",
     "DelegationNotice": "stay",
+    "DiscoveryClearance": "stay",
     "Elevation": "stay",
     "ElevationPerson": "stay",
     "ElevationProvisionalGrant": "stay",

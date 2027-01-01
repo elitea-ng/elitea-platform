@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "2.8"
+  x-elitea-client-contract: "2.10"
   x-elitea-client-retired:
     "GET /admin/security_signals/{signal_id}": { since: "2.2", reason: "moved to a neutral address: GET /security_signals/{signal_id}" }
   description: |
@@ -4972,6 +4972,81 @@ components:
             agent and model of the conversation, the Orchestrator included.
             Changed with updateConversationSkillSettings.
 
+    DiscoveryClearance:
+      type: object
+      description: One answer of the caller that is kept for the chat.
+      required: [id, decision, kind, toolkit_id, version_id, name, tool_name, decided_at]
+      properties:
+        id: { type: string, format: uuid }
+        decision:
+          type: string
+          enum: [allow_tool, allow_agent, consent, deny]
+          description: >
+            `allow_tool`: one tool of a toolkit that is declared `write` runs
+            without a question. `allow_agent`: the declared `write` tools of an
+            agent or a pipeline version do. `consent`: the caller's own sign-in
+            may be used for the toolkit. `deny`: the tool, or the agent or
+            pipeline, does not run.
+        kind:
+          type: string
+          enum: [toolkit, agent]
+          description: What the answer is about. `agent` is an agent or a pipeline version.
+        toolkit_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: Set when `kind` is `toolkit`.
+        version_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: Set when `kind` is `agent`.
+        name:
+          type: string
+          description: The name of the toolkit, agent or pipeline now. Empty when it is gone.
+        tool_name:
+          type: string
+          description: Empty for an answer about the whole toolkit, agent or pipeline.
+        decided_at: { type: string, format: date-time }
+
+    DiscoveryQuestion:
+      type: object
+      description: >
+        An open question of the caller, with what the card of this call may
+        offer. Match it to the card by `response_message_id` and `tool_call_id`.
+      required: [response_message_id, tool_call_id, toolkit_name, tool_name, allow_in_chat, sign_in, offer_stop]
+      properties:
+        response_message_id: { type: string, format: uuid }
+        tool_call_id: { type: string }
+        toolkit_name: { type: string }
+        tool_name: { type: string }
+        allow_in_chat:
+          type: boolean
+          description: The decision may carry `in_this_chat`.
+        sign_in:
+          type: string
+          description: The name of the caller's own sign-in that the call would use for the first time in this chat, or empty.
+        offer_stop:
+          type: boolean
+          description: True from the third question of a turn. The card may offer to stop the turn.
+
+    DiscoveryClearanceList:
+      type: object
+      description: >
+        The caller's own answers in one chat for the tools that Auto-discovery
+        found, and the caller's open questions. NOTE(W2):
+        internal/api/v2/discoveryclearances/handler.go.
+      required: [rows, questions]
+      properties:
+        rows:
+          type: array
+          items:
+            $ref: "#/components/schemas/DiscoveryClearance"
+        questions:
+          type: array
+          items:
+            $ref: "#/components/schemas/DiscoveryQuestion"
+
     MessageInvokedSkill:
       type: object
       description: >
@@ -6841,7 +6916,11 @@ components:
             refuse an empty value (internal/application/agentexecution/continue.go:313).
         hitl_decisions:
           type: array
-          description: Per-interrupt decisions for a multi-pause frame, instead of `hitl_action`.
+          description: >-
+            Per-interrupt decisions for a multi-pause frame, instead of `hitl_action`.
+            Client contract 2.10: an entry may carry `in_this_chat: true` beside
+            `approve`, `reject` or `block_with_comment`, when
+            listDiscoveryClearances says that its question offers that.
           items:
             type: object
             additionalProperties: true
@@ -9499,6 +9578,13 @@ components:
           type: string
           pattern: '^[A-Za-z0-9_-]{16,128}$'
           description: Token-store reference; required with `authorize`, forbidden otherwise. Never a secret.
+        in_this_chat:
+          type: boolean
+          description: >-
+            Client contract 2.10. Keep this answer for the rest of the chat. With
+            `approve`, `reject` or `block_with_comment` only, and only when
+            listDiscoveryClearances says that the question offers it. It is not
+            part of the recorded decision.
 
     ExecutionInterruptDecisionResult:
       type: object
@@ -9700,6 +9786,8 @@ components:
         error:
           type: string
           enum:
+            - agent_hitl_chat_answer_not_offered
+            - agent_hitl_other_person
             - agent_interrupt_already_resolved
             - agent_interrupt_credential_refused
             - agent_interrupt_invalid_decision
@@ -48801,6 +48889,106 @@ paths:
           $ref: "#/components/responses/ClientUpgradeRequired"
         "500":
           $ref: "#/components/responses/500"
+  /elitea_core/conversation_discovery_clearances/prompt_lib/{project_id}/{conversation_id}:
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+      - name: conversation_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The conversation's id.
+    get:
+      operationId: listDiscoveryClearances
+      summary: The caller's answers for the tools that Auto-discovery found in a chat
+      description: |
+        Client contract 2.10 (ADR-0080). What the caller allowed or refused for
+        the rest of this chat, and the caller's open questions with what each
+        card may offer. Another person's answers are never listed. An answer is
+        made only by a decision on a question; this route cannot make one.
+        Needs access to the conversation; a conversation the caller cannot see
+        answers 404. NOTE(W2): internal/api/v2/discoveryclearances/handler.go:86 (`List`).
+      tags:
+        - chat
+        - client
+      parameters:
+        - $ref: "#/components/parameters/XClientVersion"
+      responses:
+        "200":
+          description: The answers and the open questions.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscoveryClearanceList"
+        "400":
+          description: A native client version that does not parse (invalid_client_version).
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - $ref: "#/components/schemas/InvalidClientVersionError"
+        "401":
+          $ref: "#/components/responses/401"
+        "403":
+          $ref: "#/components/responses/403"
+        "404":
+          $ref: "#/components/responses/404"
+        "426":
+          $ref: "#/components/responses/ClientUpgradeRequired"
+        "500":
+          $ref: "#/components/responses/500"
+  /elitea_core/conversation_discovery_clearance/prompt_lib/{project_id}/{conversation_id}/{clearance_id}:
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+      - name: conversation_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The conversation's id.
+      - name: clearance_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    delete:
+      operationId: deleteDiscoveryClearance
+      summary: Remove one of the caller's answers from a chat
+      description: |
+        Client contract 2.10 (ADR-0080). Removes an answer, a yes or a no. The
+        next call of the tool asks again. Only the person who gave the answer
+        can remove it; any other id answers 404. Audited. NOTE(W2):
+        internal/api/v2/discoveryclearances/handler.go:111 (`Delete`).
+      tags:
+        - chat
+        - client
+      parameters:
+        - $ref: "#/components/parameters/XClientVersion"
+      responses:
+        "204":
+          description: The answer was removed.
+        "400":
+          description: A native client version that does not parse (invalid_client_version).
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - $ref: "#/components/schemas/InvalidClientVersionError"
+        "401":
+          $ref: "#/components/responses/401"
+        "403":
+          $ref: "#/components/responses/403"
+        "404":
+          $ref: "#/components/responses/404"
+        "426":
+          $ref: "#/components/responses/ClientUpgradeRequired"
+        "500":
+          $ref: "#/components/responses/500"
   /elitea_core/conversation_skill_settings/prompt_lib/{project_id}/{conversation_id}:
     parameters:
       - $ref: "#/components/parameters/ProjectId"
@@ -57428,6 +57616,12 @@ paths:
         8192 bytes and carries no secrets; delegated auth passes a
         token-store reference in `credential_ref`.
 
+        Client contract 2.10: `in_this_chat` keeps the answer for the rest of
+        the chat. A question that does not offer this answers 400
+        `agent_hitl_chat_answer_not_offered`. A question for a tool that
+        Auto-discovery found belongs to the person who started the turn;
+        another person gets 403 `agent_hitl_other_person`.
+
         Permission `models.chat.messages.create`. Ownership and project
         membership are rechecked inside the write transaction.
       tags: [chat, client]
@@ -57447,7 +57641,10 @@ paths:
               schema:
                 $ref: '#/components/schemas/ExecutionInterruptDecisionResult'
         '400':
-          description: '`agent_interrupt_invalid_decision`: the body or the action/value pair is not valid for this interrupt.'
+          description: >-
+            `agent_interrupt_invalid_decision`: the body or the action/value pair
+            is not valid for this interrupt. `agent_hitl_chat_answer_not_offered`:
+            the question has no answer for the whole chat.
           content:
             application/json:
               schema:

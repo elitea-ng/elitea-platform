@@ -4,7 +4,7 @@
  * Types derived from services/elitea-main/api/openapi/v2.yaml (this repository), pruned to
  * contract/client-operations.json. scripts/check-generated-client.mjs fails when it is stale.
  *
- * client contract:    2.8
+ * client contract:    2.10
  * operations sha256:  896e83234a5d550ab01462378f0420a72f5c553f8749eede1bed67eb1962a346
  */
 export interface paths {
@@ -3775,7 +3775,7 @@ export interface components {
             authorization_request_id?: string;
             /** @description The single-pause decision, one the pause frame's `available_actions` offered: `approve`, `reject`, `edit`, `block_with_comment` or `answer`. */
             hitl_action?: string;
-            /** @description Per-interrupt decisions for a multi-pause frame, instead of `hitl_action`. */
+            /** @description Per-interrupt decisions for a multi-pause frame, instead of `hitl_action`. Client contract 2.10: an entry may carry `in_this_chat: true` beside `approve`, `reject` or `block_with_comment`, when listDiscoveryClearances says that its question offers that. */
             hitl_decisions?: {
                 [key: string]: unknown;
             }[];

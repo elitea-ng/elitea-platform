@@ -90,6 +90,12 @@ export const ExecutionInterruptDecisionRequest = zod.object({
     .describe(
       "Token-store reference; required with `authorize`, forbidden otherwise. Never a secret.",
     ),
+  in_this_chat: zod
+    .boolean()
+    .optional()
+    .describe(
+      "Client contract 2.10. Keep this answer for the rest of the chat. With `approve`, `reject` or `block_with_comment` only, and only when listDiscoveryClearances says that the question offers it. It is not part of the recorded decision.",
+    ),
 });
 
 export type ExecutionInterruptDecisionRequest = zod.input<

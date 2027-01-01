@@ -46,6 +46,8 @@ export const executionInterruptErrorMessageMax = 512;
 
 export const ExecutionInterruptError = zod.object({
   error: zod.enum([
+    "agent_hitl_chat_answer_not_offered",
+    "agent_hitl_other_person",
     "agent_interrupt_already_resolved",
     "agent_interrupt_credential_refused",
     "agent_interrupt_invalid_decision",

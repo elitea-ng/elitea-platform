@@ -3593,6 +3593,48 @@ func (e DelegationNoticeReason) Valid() bool {
 	}
 }
 
+// Defines values for DiscoveryClearanceDecision.
+const (
+	AllowAgent DiscoveryClearanceDecision = "allow_agent"
+	AllowTool  DiscoveryClearanceDecision = "allow_tool"
+	Consent    DiscoveryClearanceDecision = "consent"
+	Deny       DiscoveryClearanceDecision = "deny"
+)
+
+// Valid indicates whether the value is a known member of the DiscoveryClearanceDecision enum.
+func (e DiscoveryClearanceDecision) Valid() bool {
+	switch e {
+	case AllowAgent:
+		return true
+	case AllowTool:
+		return true
+	case Consent:
+		return true
+	case Deny:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DiscoveryClearanceKind.
+const (
+	DiscoveryClearanceKindAgent   DiscoveryClearanceKind = "agent"
+	DiscoveryClearanceKindToolkit DiscoveryClearanceKind = "toolkit"
+)
+
+// Valid indicates whether the value is a known member of the DiscoveryClearanceKind enum.
+func (e DiscoveryClearanceKind) Valid() bool {
+	switch e {
+	case DiscoveryClearanceKindAgent:
+		return true
+	case DiscoveryClearanceKindToolkit:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DiscoveryDocumentDeploymentKind.
 const (
 	Saas       DiscoveryDocumentDeploymentKind = "saas"
@@ -4195,6 +4237,8 @@ func (e ExecutionInterruptDecisionResultState) Valid() bool {
 
 // Defines values for ExecutionInterruptErrorError.
 const (
+	AgentHitlChatAnswerNotOffered   ExecutionInterruptErrorError = "agent_hitl_chat_answer_not_offered"
+	AgentHitlOtherPerson            ExecutionInterruptErrorError = "agent_hitl_other_person"
 	AgentInterruptAlreadyResolved   ExecutionInterruptErrorError = "agent_interrupt_already_resolved"
 	AgentInterruptCredentialRefused ExecutionInterruptErrorError = "agent_interrupt_credential_refused"
 	AgentInterruptInvalidDecision   ExecutionInterruptErrorError = "agent_interrupt_invalid_decision"
@@ -4205,6 +4249,10 @@ const (
 // Valid indicates whether the value is a known member of the ExecutionInterruptErrorError enum.
 func (e ExecutionInterruptErrorError) Valid() bool {
 	switch e {
+	case AgentHitlChatAnswerNotOffered:
+		return true
+	case AgentHitlOtherPerson:
+		return true
 	case AgentInterruptAlreadyResolved:
 		return true
 	case AgentInterruptCredentialRefused:
@@ -16066,7 +16114,7 @@ type ChatContinueRequest struct {
 	// HitlAction The single-pause decision, one the pause frame's `available_actions` offered: `approve`, `reject`, `edit`, `block_with_comment` or `answer`.
 	HitlAction *string `json:"hitl_action,omitempty"`
 
-	// HitlDecisions Per-interrupt decisions for a multi-pause frame, instead of `hitl_action`.
+	// HitlDecisions Per-interrupt decisions for a multi-pause frame, instead of `hitl_action`. Client contract 2.10: an entry may carry `in_this_chat: true` beside `approve`, `reject` or `block_with_comment`, when listDiscoveryClearances says that its question offers that.
 	HitlDecisions *[]map[string]interface{} `json:"hitl_decisions,omitempty"`
 
 	// HitlResume True for `agent.continue.hitl.v1` and for a batched authorization answer.
@@ -19041,6 +19089,42 @@ type DeviceRevokedError struct {
 	ErrorDescription *string `json:"error_description,omitempty"`
 }
 
+// DiscoveryClearance One answer of the caller that is kept for the chat.
+type DiscoveryClearance struct {
+	DecidedAt time.Time `json:"decided_at"`
+
+	// Decision `allow_tool`: one tool of a toolkit that is declared `write` runs without a question. `allow_agent`: the declared `write` tools of an agent or a pipeline version do. `consent`: the caller's own sign-in may be used for the toolkit. `deny`: the tool, or the agent or pipeline, does not run.
+	Decision DiscoveryClearanceDecision `json:"decision"`
+	Id       objectids.ObjectID         `json:"id"`
+
+	// Kind What the answer is about. `agent` is an agent or a pipeline version.
+	Kind DiscoveryClearanceKind `json:"kind"`
+
+	// Name The name of the toolkit, agent or pipeline now. Empty when it is gone.
+	Name string `json:"name"`
+
+	// ToolName Empty for an answer about the whole toolkit, agent or pipeline.
+	ToolName string `json:"tool_name"`
+
+	// ToolkitId Set when `kind` is `toolkit`.
+	ToolkitId *objectids.ToolkitID `json:"toolkit_id"`
+
+	// VersionId Set when `kind` is `agent`.
+	VersionId *objectids.ApplicationVersionID `json:"version_id"`
+}
+
+// DiscoveryClearanceDecision `allow_tool`: one tool of a toolkit that is declared `write` runs without a question. `allow_agent`: the declared `write` tools of an agent or a pipeline version do. `consent`: the caller's own sign-in may be used for the toolkit. `deny`: the tool, or the agent or pipeline, does not run.
+type DiscoveryClearanceDecision string
+
+// DiscoveryClearanceKind What the answer is about. `agent` is an agent or a pipeline version.
+type DiscoveryClearanceKind string
+
+// DiscoveryClearanceList The caller's own answers in one chat for the tools that Auto-discovery found, and the caller's open questions. NOTE(W2): internal/api/v2/discoveryclearances/handler.go.
+type DiscoveryClearanceList struct {
+	Questions []DiscoveryQuestion  `json:"questions"`
+	Rows      []DiscoveryClearance `json:"rows"`
+}
+
 // DiscoveryDocument The public discovery document served at `/.well-known/elitea-client` (ADR-0025 decision 1). The key set is a contract: adding a key is additive, renaming or removing one bumps `client_contract`. NOTE(W2): marshalled from internal/api/v2/discovery/document.go:36 (`Document`).
 type DiscoveryDocument struct {
 	// Attachments The deployment's chat attachment limits (client contract 1.1), so a client can refuse a file before uploading it; the server enforces every one of them again. Byte values are bytes. A project's storage policy may set a different per-file cap, which the upload's 400 names. NOTE(W2): internal/api/v2/discovery/document.go:60 (`AttachmentPolicy`), filled by internal/api/v2/conversations/attachment_limits.go:47 (`CurrentAttachmentLimits`).
@@ -19073,6 +19157,22 @@ type DiscoveryDocument struct {
 
 // DiscoveryDocumentDeploymentKind Who operates the deployment (ELITEA_DEPLOYMENT_KIND).
 type DiscoveryDocumentDeploymentKind string
+
+// DiscoveryQuestion An open question of the caller, with what the card of this call may offer. Match it to the card by `response_message_id` and `tool_call_id`.
+type DiscoveryQuestion struct {
+	// AllowInChat The decision may carry `in_this_chat`.
+	AllowInChat bool `json:"allow_in_chat"`
+
+	// OfferStop True from the third question of a turn. The card may offer to stop the turn.
+	OfferStop         bool                `json:"offer_stop"`
+	ResponseMessageId objectids.MessageID `json:"response_message_id"`
+
+	// SignIn The name of the caller's own sign-in that the call would use for the first time in this chat, or empty.
+	SignIn      string `json:"sign_in"`
+	ToolCallId  string `json:"tool_call_id"`
+	ToolName    string `json:"tool_name"`
+	ToolkitName string `json:"toolkit_name"`
+}
 
 // DocumentLoadersResponse NOTE(W2): ONE body answers two clients, and the deployment decides which half is real.
 // `items` and `total` are the published contract. With ELITEA_INDEX_TYPES_ENABLED off the compatibility handler answered them as a six-element hand-written list that no SDK, snapshot, database or configuration produced; that handler now refuses with 501 instead.
@@ -20316,6 +20416,9 @@ type ExecutionInterruptDecisionRequest struct {
 
 	// ExpectedRevision The `revision` of the card the caller is answering.
 	ExpectedRevision int64 `json:"expected_revision"`
+
+	// InThisChat Client contract 2.10. Keep this answer for the rest of the chat. With `approve`, `reject` or `block_with_comment` only, and only when listDiscoveryClearances says that the question offers it. It is not part of the recorded decision.
+	InThisChat *bool `json:"in_this_chat,omitempty"`
 
 	// RequestId Idempotency key; the same id with the same bytes replays the recorded decision.
 	RequestId string `json:"request_id"`
@@ -34207,7 +34310,7 @@ type ContinueChatExecutionJSONBody struct {
 	// HitlAction The single-pause decision, one the pause frame's `available_actions` offered: `approve`, `reject`, `edit`, `block_with_comment` or `answer`.
 	HitlAction *string `json:"hitl_action,omitempty"`
 
-	// HitlDecisions Per-interrupt decisions for a multi-pause frame, instead of `hitl_action`.
+	// HitlDecisions Per-interrupt decisions for a multi-pause frame, instead of `hitl_action`. Client contract 2.10: an entry may carry `in_this_chat: true` beside `approve`, `reject` or `block_with_comment`, when listDiscoveryClearances says that its question offers that.
 	HitlDecisions *[]map[string]interface{} `json:"hitl_decisions,omitempty"`
 
 	// HitlResume True for `agent.continue.hitl.v1` and for a batched authorization answer.
@@ -34279,6 +34382,28 @@ type UnarchiveConversationParams struct {
 type ArchiveConversationParams struct {
 	// XClientVersion The native client's version, MAJOR.MINOR.PATCH with an optional -prerelease (ADR-0025 decision 5). Judged only for a caller authenticated by a native access token (and on the native token endpoint): below the minimum answers 426, a value that does not parse answers 400. Ignored for every other caller.
 	XClientVersion *XClientVersion `json:"X-Client-Version,omitempty"`
+}
+
+// DeleteDiscoveryClearanceParams defines parameters for DeleteDiscoveryClearance.
+type DeleteDiscoveryClearanceParams struct {
+	// XClientVersion The native client's version, MAJOR.MINOR.PATCH with an optional -prerelease (ADR-0025 decision 5). Judged only for a caller authenticated by a native access token (and on the native token endpoint): below the minimum answers 426, a value that does not parse answers 400. Ignored for every other caller.
+	XClientVersion *XClientVersion `json:"X-Client-Version,omitempty"`
+}
+
+// DeleteDiscoveryClearance400JSONResponseBody defines parameters for DeleteDiscoveryClearance.
+type DeleteDiscoveryClearance400JSONResponseBody struct {
+	union json.RawMessage
+}
+
+// ListDiscoveryClearancesParams defines parameters for ListDiscoveryClearances.
+type ListDiscoveryClearancesParams struct {
+	// XClientVersion The native client's version, MAJOR.MINOR.PATCH with an optional -prerelease (ADR-0025 decision 5). Judged only for a caller authenticated by a native access token (and on the native token endpoint): below the minimum answers 426, a value that does not parse answers 400. Ignored for every other caller.
+	XClientVersion *XClientVersion `json:"X-Client-Version,omitempty"`
+}
+
+// ListDiscoveryClearances400JSONResponseBody defines parameters for ListDiscoveryClearances.
+type ListDiscoveryClearances400JSONResponseBody struct {
+	union json.RawMessage
 }
 
 // ExportConversationParams defines parameters for ExportConversation.
@@ -48170,6 +48295,130 @@ func (t *UpdateConversation400JSONResponseBody) UnmarshalJSON(b []byte) error {
 	return err
 }
 
+// AsErrorResponse returns the union data inside the DeleteDiscoveryClearance400JSONResponseBody as a ErrorResponse
+func (t DeleteDiscoveryClearance400JSONResponseBody) AsErrorResponse() (ErrorResponse, error) {
+	var body ErrorResponse
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromErrorResponse overwrites any union data inside the DeleteDiscoveryClearance400JSONResponseBody as the provided ErrorResponse
+func (t *DeleteDiscoveryClearance400JSONResponseBody) FromErrorResponse(v ErrorResponse) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeErrorResponse performs a merge with any union data inside the DeleteDiscoveryClearance400JSONResponseBody, using the provided ErrorResponse
+func (t *DeleteDiscoveryClearance400JSONResponseBody) MergeErrorResponse(v ErrorResponse) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsInvalidClientVersionError returns the union data inside the DeleteDiscoveryClearance400JSONResponseBody as a InvalidClientVersionError
+func (t DeleteDiscoveryClearance400JSONResponseBody) AsInvalidClientVersionError() (InvalidClientVersionError, error) {
+	var body InvalidClientVersionError
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromInvalidClientVersionError overwrites any union data inside the DeleteDiscoveryClearance400JSONResponseBody as the provided InvalidClientVersionError
+func (t *DeleteDiscoveryClearance400JSONResponseBody) FromInvalidClientVersionError(v InvalidClientVersionError) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeInvalidClientVersionError performs a merge with any union data inside the DeleteDiscoveryClearance400JSONResponseBody, using the provided InvalidClientVersionError
+func (t *DeleteDiscoveryClearance400JSONResponseBody) MergeInvalidClientVersionError(v InvalidClientVersionError) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t DeleteDiscoveryClearance400JSONResponseBody) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *DeleteDiscoveryClearance400JSONResponseBody) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsErrorResponse returns the union data inside the ListDiscoveryClearances400JSONResponseBody as a ErrorResponse
+func (t ListDiscoveryClearances400JSONResponseBody) AsErrorResponse() (ErrorResponse, error) {
+	var body ErrorResponse
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromErrorResponse overwrites any union data inside the ListDiscoveryClearances400JSONResponseBody as the provided ErrorResponse
+func (t *ListDiscoveryClearances400JSONResponseBody) FromErrorResponse(v ErrorResponse) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeErrorResponse performs a merge with any union data inside the ListDiscoveryClearances400JSONResponseBody, using the provided ErrorResponse
+func (t *ListDiscoveryClearances400JSONResponseBody) MergeErrorResponse(v ErrorResponse) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsInvalidClientVersionError returns the union data inside the ListDiscoveryClearances400JSONResponseBody as a InvalidClientVersionError
+func (t ListDiscoveryClearances400JSONResponseBody) AsInvalidClientVersionError() (InvalidClientVersionError, error) {
+	var body InvalidClientVersionError
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromInvalidClientVersionError overwrites any union data inside the ListDiscoveryClearances400JSONResponseBody as the provided InvalidClientVersionError
+func (t *ListDiscoveryClearances400JSONResponseBody) FromInvalidClientVersionError(v InvalidClientVersionError) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeInvalidClientVersionError performs a merge with any union data inside the ListDiscoveryClearances400JSONResponseBody, using the provided InvalidClientVersionError
+func (t *ListDiscoveryClearances400JSONResponseBody) MergeInvalidClientVersionError(v InvalidClientVersionError) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t ListDiscoveryClearances400JSONResponseBody) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *ListDiscoveryClearances400JSONResponseBody) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
 // AsErrorResponse returns the union data inside the ForkConversation400JSONResponseBody as a ErrorResponse
 func (t ForkConversation400JSONResponseBody) AsErrorResponse() (ErrorResponse, error) {
 	var body ErrorResponse
@@ -52824,6 +53073,12 @@ type ServerInterface interface {
 	// Archive a conversation in its project
 	// (PUT /elitea_core/conversation_archive/prompt_lib/{project_id}/{conversation_id})
 	ArchiveConversation(w http.ResponseWriter, r *http.Request, projectId ProjectId, conversationId objectids.Ref[objectids.ConversationID], params ArchiveConversationParams)
+	// Remove one of the caller's answers from a chat
+	// (DELETE /elitea_core/conversation_discovery_clearance/prompt_lib/{project_id}/{conversation_id}/{clearance_id})
+	DeleteDiscoveryClearance(w http.ResponseWriter, r *http.Request, projectId ProjectId, conversationId objectids.Ref[objectids.ConversationID], clearanceId openapi_types.UUID, params DeleteDiscoveryClearanceParams)
+	// The caller's answers for the tools that Auto-discovery found in a chat
+	// (GET /elitea_core/conversation_discovery_clearances/prompt_lib/{project_id}/{conversation_id})
+	ListDiscoveryClearances(w http.ResponseWriter, r *http.Request, projectId ProjectId, conversationId objectids.Ref[objectids.ConversationID], params ListDiscoveryClearancesParams)
 	// Download one conversation's transcript as a document
 	// (GET /elitea_core/conversation_export/prompt_lib/{project_id}/{conversation_id})
 	ExportConversation(w http.ResponseWriter, r *http.Request, projectId ProjectId, conversationId objectids.Ref[objectids.ConversationID], params ExportConversationParams)
@@ -56313,6 +56568,18 @@ func (_ Unimplemented) UnarchiveConversation(w http.ResponseWriter, r *http.Requ
 // Archive a conversation in its project
 // (PUT /elitea_core/conversation_archive/prompt_lib/{project_id}/{conversation_id})
 func (_ Unimplemented) ArchiveConversation(w http.ResponseWriter, r *http.Request, projectId ProjectId, conversationId objectids.Ref[objectids.ConversationID], params ArchiveConversationParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Remove one of the caller's answers from a chat
+// (DELETE /elitea_core/conversation_discovery_clearance/prompt_lib/{project_id}/{conversation_id}/{clearance_id})
+func (_ Unimplemented) DeleteDiscoveryClearance(w http.ResponseWriter, r *http.Request, projectId ProjectId, conversationId objectids.Ref[objectids.ConversationID], clearanceId openapi_types.UUID, params DeleteDiscoveryClearanceParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// The caller's answers for the tools that Auto-discovery found in a chat
+// (GET /elitea_core/conversation_discovery_clearances/prompt_lib/{project_id}/{conversation_id})
+func (_ Unimplemented) ListDiscoveryClearances(w http.ResponseWriter, r *http.Request, projectId ProjectId, conversationId objectids.Ref[objectids.ConversationID], params ListDiscoveryClearancesParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -78888,6 +79155,153 @@ func (siw *ServerInterfaceWrapper) ArchiveConversation(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ArchiveConversation(w, r, projectId, conversationId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteDiscoveryClearance operation middleware
+func (siw *ServerInterfaceWrapper) DeleteDiscoveryClearance(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project_id" -------------
+	var projectId ProjectId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project_id", chi.URLParam(r, "project_id"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "conversation_id" -------------
+	var conversationId objectids.Ref[objectids.ConversationID]
+
+	err = runtime.BindStyledParameterWithOptions("simple", "conversation_id", chi.URLParam(r, "conversation_id"), &conversationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "conversation_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "clearance_id" -------------
+	var clearanceId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "clearance_id", chi.URLParam(r, "clearance_id"), &clearanceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "clearance_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, BearerAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, SessionCookieScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteDiscoveryClearanceParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "X-Client-Version" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Client-Version")]; found {
+		var XClientVersion XClientVersion
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Client-Version", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Client-Version", valueList[0], &XClientVersion, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Client-Version", Err: err})
+			return
+		}
+
+		params.XClientVersion = &XClientVersion
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteDiscoveryClearance(w, r, projectId, conversationId, clearanceId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListDiscoveryClearances operation middleware
+func (siw *ServerInterfaceWrapper) ListDiscoveryClearances(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project_id" -------------
+	var projectId ProjectId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project_id", chi.URLParam(r, "project_id"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "conversation_id" -------------
+	var conversationId objectids.Ref[objectids.ConversationID]
+
+	err = runtime.BindStyledParameterWithOptions("simple", "conversation_id", chi.URLParam(r, "conversation_id"), &conversationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "conversation_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, BearerAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, SessionCookieScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListDiscoveryClearancesParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "X-Client-Version" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Client-Version")]; found {
+		var XClientVersion XClientVersion
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Client-Version", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Client-Version", valueList[0], &XClientVersion, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Client-Version", Err: err})
+			return
+		}
+
+		params.XClientVersion = &XClientVersion
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListDiscoveryClearances(w, r, projectId, conversationId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -104435,6 +104849,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Put(options.BaseURL+"/elitea_core/conversation_archive/prompt_lib/{project_id}/{conversation_id}", wrapper.ArchiveConversation)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/elitea_core/conversation_discovery_clearance/prompt_lib/{project_id}/{conversation_id}/{clearance_id}", wrapper.DeleteDiscoveryClearance)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/elitea_core/conversation_discovery_clearances/prompt_lib/{project_id}/{conversation_id}", wrapper.ListDiscoveryClearances)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/elitea_core/conversation_export/prompt_lib/{project_id}/{conversation_id}", wrapper.ExportConversation)

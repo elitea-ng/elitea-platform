@@ -473,6 +473,10 @@ Contract 2.1 adds `getClientSecuritySignal`, `GET /security_signals/{signal_id}`
 
 Contract 2.3 names a new internal tool, `web_search`, wherever the names are listed: the conversation's `meta.internal_tools` (`updateConversationInternalTools`), an agent version's `meta.internal_tools`, and a person's default modules (`personalization.default_web_search_enabled` and `default_agent_web_search_enabled`). Main turns the name into one `web` toolkit with the tools `web_search` and `web_fetch` when a run starts, so a worker never receives the name. `getRuntimeCapabilities` answers `internal_tools.web_search` (true only when a search provider is usable for the project of the request, and never which one). The text of `addConversationParticipants` no longer says that a conversation with a toolkit and an agent is refused: since #3591 the agent's turns get the toolkit. No operation, parameter or schema of the `client` subset changes, so the lock changes only in its version. Additive.
 
+### Contract 2.10: answers for one chat
+
+Contract 2.10 adds `listDiscoveryClearances` (`GET /elitea_core/conversation_discovery_clearances/prompt_lib/{project_id}/{conversation_id}`) and `deleteDiscoveryClearance` (`DELETE /elitea_core/conversation_discovery_clearance/prompt_lib/{project_id}/{conversation_id}/{clearance_id}`): what the caller allowed or refused for the rest of a chat for the tools that Auto-discovery found, and the caller's open questions with what each card may offer (ADR-0080). A decision (`decideExecutionInterrupt`, and an entry of `hitl_decisions`) takes the optional `in_this_chat`. `ExecutionInterruptError` adds `agent_hitl_other_person` (403) and `agent_hitl_chat_answer_not_offered` (400). A client before 2.10 never sends the flag, so each of its answers is for one call. Additive.
+
 ### The additive-only rule
 
 Within one major version, the `client` subset may only grow. `internal/api/clientcontract` enforces this in `go test` (`task test` and the ci-go Test job). It compares the spec with the committed lock of its major, `api/openapi/client-contract/v<major>.lock.json`.

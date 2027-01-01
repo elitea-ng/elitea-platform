@@ -68,7 +68,7 @@ export const ChatContinueRequest = zod
       .array(zod.record(zod.string(), zod.unknown()))
       .optional()
       .describe(
-        "Per-interrupt decisions for a multi-pause frame, instead of `hitl_action`.",
+        "Per-interrupt decisions for a multi-pause frame, instead of `hitl_action`. Client contract 2.10: an entry may carry `in_this_chat: true` beside `approve`, `reject` or `block_with_comment`, when listDiscoveryClearances says that its question offers that.",
       ),
     mcp_tokens: zod.record(zod.string(), zod.unknown()).optional(),
     ignored_mcp_servers: zod.array(zod.string()).optional(),

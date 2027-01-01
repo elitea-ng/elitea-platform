@@ -92,6 +92,7 @@ import type {
   CreateSupportConversationBody,
   CreatedConversation,
   DesktopOperationError,
+  DiscoveryClearanceList,
   ErrorResponse,
   ExecutionInterruptDecisionRequest,
   ExecutionInterruptDecisionResult,
@@ -3988,6 +3989,617 @@ export function useUnpinConversationSkill<
     projectId,
     conversationId,
     pinId,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type listDiscoveryClearancesResponse200 = {
+  data: DiscoveryClearanceList;
+  status: 200;
+};
+
+export type listDiscoveryClearancesResponse400 = {
+  data: ErrorResponse | InvalidClientVersionError;
+  status: 400;
+};
+
+export type listDiscoveryClearancesResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type listDiscoveryClearancesResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type listDiscoveryClearancesResponse404 = {
+  data: N404Response;
+  status: 404;
+};
+
+export type listDiscoveryClearancesResponse426 = {
+  data: ClientUpgradeRequiredResponse;
+  status: 426;
+};
+
+export type listDiscoveryClearancesResponse500 = {
+  data: N500Response;
+  status: 500;
+};
+
+export type listDiscoveryClearancesResponseSuccess =
+  listDiscoveryClearancesResponse200 & {
+    headers: Headers;
+  };
+export type listDiscoveryClearancesResponseError = (
+  | listDiscoveryClearancesResponse400
+  | listDiscoveryClearancesResponse401
+  | listDiscoveryClearancesResponse403
+  | listDiscoveryClearancesResponse404
+  | listDiscoveryClearancesResponse426
+  | listDiscoveryClearancesResponse500
+) & {
+  headers: Headers;
+};
+
+export type listDiscoveryClearancesResponse =
+  listDiscoveryClearancesResponseSuccess | listDiscoveryClearancesResponseError;
+
+export const getListDiscoveryClearancesUrl = (
+  projectId: string,
+  conversationId: string,
+) => {
+  return `/elitea_core/conversation_discovery_clearances/prompt_lib/${projectId}/${conversationId}`;
+};
+
+/**
+ * Client contract 2.10 (ADR-0080). What the caller allowed or refused for
+ * the rest of this chat, and the caller's open questions with what each
+ * card may offer. Another person's answers are never listed. An answer is
+ * made only by a decision on a question; this route cannot make one.
+ * Needs access to the conversation; a conversation the caller cannot see
+ * answers 404. NOTE(W2): internal/api/v2/discoveryclearances/handler.go:86 (`List`).
+ * @summary The caller's answers for the tools that Auto-discovery found in a chat
+ */
+export const listDiscoveryClearances = async (
+  projectId: string,
+  conversationId: string,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<listDiscoveryClearancesResponse> => {
+  return eliteaFetch<listDiscoveryClearancesResponse>(
+    getListDiscoveryClearancesUrl(projectId, conversationId),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getListDiscoveryClearancesQueryKey = (
+  projectId: string,
+  conversationId: string,
+) => {
+  return [
+    `/elitea_core/conversation_discovery_clearances/prompt_lib/${projectId}/${conversationId}`,
+  ] as const;
+};
+
+export const getListDiscoveryClearancesQueryOptions = <
+  TData = Awaited<ReturnType<typeof listDiscoveryClearances>>,
+  TError =
+    | ErrorResponse
+    | InvalidClientVersionError
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse
+    | N500Response,
+>(
+  projectId: string,
+  conversationId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listDiscoveryClearances>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getListDiscoveryClearancesQueryKey(projectId, conversationId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listDiscoveryClearances>>
+  > = ({ signal }) =>
+    listDiscoveryClearances(projectId, conversationId, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      projectId !== null &&
+      projectId !== undefined &&
+      conversationId !== null &&
+      conversationId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof listDiscoveryClearances>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListDiscoveryClearancesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listDiscoveryClearances>>
+>;
+export type ListDiscoveryClearancesQueryError =
+  | ErrorResponse
+  | InvalidClientVersionError
+  | N401Response
+  | N403Response
+  | N404Response
+  | ClientUpgradeRequiredResponse
+  | N500Response;
+
+export function useListDiscoveryClearances<
+  TData = Awaited<ReturnType<typeof listDiscoveryClearances>>,
+  TError =
+    | ErrorResponse
+    | InvalidClientVersionError
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse
+    | N500Response,
+>(
+  projectId: string,
+  conversationId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listDiscoveryClearances>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listDiscoveryClearances>>,
+          TError,
+          Awaited<ReturnType<typeof listDiscoveryClearances>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListDiscoveryClearances<
+  TData = Awaited<ReturnType<typeof listDiscoveryClearances>>,
+  TError =
+    | ErrorResponse
+    | InvalidClientVersionError
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse
+    | N500Response,
+>(
+  projectId: string,
+  conversationId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listDiscoveryClearances>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listDiscoveryClearances>>,
+          TError,
+          Awaited<ReturnType<typeof listDiscoveryClearances>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListDiscoveryClearances<
+  TData = Awaited<ReturnType<typeof listDiscoveryClearances>>,
+  TError =
+    | ErrorResponse
+    | InvalidClientVersionError
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse
+    | N500Response,
+>(
+  projectId: string,
+  conversationId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listDiscoveryClearances>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary The caller's answers for the tools that Auto-discovery found in a chat
+ */
+
+export function useListDiscoveryClearances<
+  TData = Awaited<ReturnType<typeof listDiscoveryClearances>>,
+  TError =
+    | ErrorResponse
+    | InvalidClientVersionError
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse
+    | N500Response,
+>(
+  projectId: string,
+  conversationId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listDiscoveryClearances>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getListDiscoveryClearancesQueryOptions(
+    projectId,
+    conversationId,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type deleteDiscoveryClearanceResponse204 = {
+  data: void;
+  status: 204;
+};
+
+export type deleteDiscoveryClearanceResponse400 = {
+  data: ErrorResponse | InvalidClientVersionError;
+  status: 400;
+};
+
+export type deleteDiscoveryClearanceResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type deleteDiscoveryClearanceResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type deleteDiscoveryClearanceResponse404 = {
+  data: N404Response;
+  status: 404;
+};
+
+export type deleteDiscoveryClearanceResponse426 = {
+  data: ClientUpgradeRequiredResponse;
+  status: 426;
+};
+
+export type deleteDiscoveryClearanceResponse500 = {
+  data: N500Response;
+  status: 500;
+};
+
+export type deleteDiscoveryClearanceResponseSuccess =
+  deleteDiscoveryClearanceResponse204 & {
+    headers: Headers;
+  };
+export type deleteDiscoveryClearanceResponseError = (
+  | deleteDiscoveryClearanceResponse400
+  | deleteDiscoveryClearanceResponse401
+  | deleteDiscoveryClearanceResponse403
+  | deleteDiscoveryClearanceResponse404
+  | deleteDiscoveryClearanceResponse426
+  | deleteDiscoveryClearanceResponse500
+) & {
+  headers: Headers;
+};
+
+export type deleteDiscoveryClearanceResponse =
+  | deleteDiscoveryClearanceResponseSuccess
+  | deleteDiscoveryClearanceResponseError;
+
+export const getDeleteDiscoveryClearanceUrl = (
+  projectId: string,
+  conversationId: string,
+  clearanceId: string,
+) => {
+  return `/elitea_core/conversation_discovery_clearance/prompt_lib/${projectId}/${conversationId}/${clearanceId}`;
+};
+
+/**
+ * Client contract 2.10 (ADR-0080). Removes an answer, a yes or a no. The
+ * next call of the tool asks again. Only the person who gave the answer
+ * can remove it; any other id answers 404. Audited. NOTE(W2):
+ * internal/api/v2/discoveryclearances/handler.go:111 (`Delete`).
+ * @summary Remove one of the caller's answers from a chat
+ */
+export const deleteDiscoveryClearance = async (
+  projectId: string,
+  conversationId: string,
+  clearanceId: string,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<deleteDiscoveryClearanceResponse> => {
+  return eliteaFetch<deleteDiscoveryClearanceResponse>(
+    getDeleteDiscoveryClearanceUrl(projectId, conversationId, clearanceId),
+    {
+      ...options,
+      method: "DELETE",
+    },
+  );
+};
+
+export const getDeleteDiscoveryClearanceQueryKey = (
+  projectId: string,
+  conversationId: string,
+  clearanceId: string,
+) => {
+  return [
+    "DELETE",
+    `/elitea_core/conversation_discovery_clearance/prompt_lib/${projectId}/${conversationId}/${clearanceId}`,
+  ] as const;
+};
+
+export const getDeleteDiscoveryClearanceQueryOptions = <
+  TData = Awaited<ReturnType<typeof deleteDiscoveryClearance>>,
+  TError =
+    | ErrorResponse
+    | InvalidClientVersionError
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse
+    | N500Response,
+>(
+  projectId: string,
+  conversationId: string,
+  clearanceId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof deleteDiscoveryClearance>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getDeleteDiscoveryClearanceQueryKey(projectId, conversationId, clearanceId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof deleteDiscoveryClearance>>
+  > = ({ signal }) =>
+    deleteDiscoveryClearance(projectId, conversationId, clearanceId, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      projectId !== null &&
+      projectId !== undefined &&
+      conversationId !== null &&
+      conversationId !== undefined &&
+      clearanceId !== null &&
+      clearanceId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof deleteDiscoveryClearance>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type DeleteDiscoveryClearanceQueryResult = NonNullable<
+  Awaited<ReturnType<typeof deleteDiscoveryClearance>>
+>;
+export type DeleteDiscoveryClearanceQueryError =
+  | ErrorResponse
+  | InvalidClientVersionError
+  | N401Response
+  | N403Response
+  | N404Response
+  | ClientUpgradeRequiredResponse
+  | N500Response;
+
+export function useDeleteDiscoveryClearance<
+  TData = Awaited<ReturnType<typeof deleteDiscoveryClearance>>,
+  TError =
+    | ErrorResponse
+    | InvalidClientVersionError
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse
+    | N500Response,
+>(
+  projectId: string,
+  conversationId: string,
+  clearanceId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof deleteDiscoveryClearance>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof deleteDiscoveryClearance>>,
+          TError,
+          Awaited<ReturnType<typeof deleteDiscoveryClearance>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useDeleteDiscoveryClearance<
+  TData = Awaited<ReturnType<typeof deleteDiscoveryClearance>>,
+  TError =
+    | ErrorResponse
+    | InvalidClientVersionError
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse
+    | N500Response,
+>(
+  projectId: string,
+  conversationId: string,
+  clearanceId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof deleteDiscoveryClearance>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof deleteDiscoveryClearance>>,
+          TError,
+          Awaited<ReturnType<typeof deleteDiscoveryClearance>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useDeleteDiscoveryClearance<
+  TData = Awaited<ReturnType<typeof deleteDiscoveryClearance>>,
+  TError =
+    | ErrorResponse
+    | InvalidClientVersionError
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse
+    | N500Response,
+>(
+  projectId: string,
+  conversationId: string,
+  clearanceId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof deleteDiscoveryClearance>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Remove one of the caller's answers from a chat
+ */
+
+export function useDeleteDiscoveryClearance<
+  TData = Awaited<ReturnType<typeof deleteDiscoveryClearance>>,
+  TError =
+    | ErrorResponse
+    | InvalidClientVersionError
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse
+    | N500Response,
+>(
+  projectId: string,
+  conversationId: string,
+  clearanceId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof deleteDiscoveryClearance>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getDeleteDiscoveryClearanceQueryOptions(
+    projectId,
+    conversationId,
+    clearanceId,
     options,
   );
 
@@ -18732,6 +19344,12 @@ export const getDecideExecutionInterruptUrl = (
  * `agent_interrupt_invalid_decision`. The canonical body is at most
  * 8192 bytes and carries no secrets; delegated auth passes a
  * token-store reference in `credential_ref`.
+ *
+ * Client contract 2.10: `in_this_chat` keeps the answer for the rest of
+ * the chat. A question that does not offer this answers 400
+ * `agent_hitl_chat_answer_not_offered`. A question for a tool that
+ * Auto-discovery found belongs to the person who started the turn;
+ * another person gets 403 `agent_hitl_other_person`.
  *
  * Permission `models.chat.messages.create`. Ownership and project
  * membership are rechecked inside the write transaction.

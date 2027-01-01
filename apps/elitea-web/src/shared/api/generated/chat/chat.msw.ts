@@ -68,6 +68,7 @@ import type {
   ConversationSkillSettings,
   ConversationSummary,
   CreatedConversation,
+  DiscoveryClearanceList,
   ExecutionInterruptDecisionResult,
   ExecutionInterruptList,
   ExternalWaitCheckResult,
@@ -443,6 +444,42 @@ export const getPinConversationSkillResponseMock = (
       ...overrideResponse,
     },
   ]);
+
+export const getListDiscoveryClearancesResponseMock = (
+  overrideResponse: Partial<Extract<DiscoveryClearanceList, object>> = {},
+): DiscoveryClearanceList => ({
+  rows: Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    id: faker.string.uuid(),
+    decision: faker.helpers.arrayElement([
+      "allow_tool",
+      "allow_agent",
+      "consent",
+      "deny",
+    ] as const),
+    kind: faker.helpers.arrayElement(["toolkit", "agent"] as const),
+    toolkit_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
+    version_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
+    name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    tool_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    decided_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+  })),
+  questions: Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    response_message_id: faker.string.uuid(),
+    tool_call_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    toolkit_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    tool_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    allow_in_chat: faker.datatype.boolean(),
+    sign_in: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    offer_stop: faker.datatype.boolean(),
+  })),
+  ...overrideResponse,
+});
 
 export const getUpdateConversationSkillSettingsResponseMock =
   (): ConversationSkillSettings => ({ model_skills: false });
@@ -4607,6 +4644,54 @@ export const getUnpinConversationSkillMockHandler = (
   );
 };
 
+export const getListDiscoveryClearancesMockHandler = (
+  overrideResponse?:
+    | DiscoveryClearanceList
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<DiscoveryClearanceList> | DiscoveryClearanceList),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/elitea_core/conversation_discovery_clearances/prompt_lib/:projectId/:conversationId",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getListDiscoveryClearancesResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getDeleteDiscoveryClearanceMockHandler = (
+  overrideResponse?:
+    | void
+    | ((
+        info: Parameters<Parameters<typeof http.delete>[1]>[0],
+      ) => Promise<void> | void),
+  options?: RequestHandlerOptions,
+) => {
+  return http.delete(
+    "*/elitea_core/conversation_discovery_clearance/prompt_lib/:projectId/:conversationId/:clearanceId",
+    async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
+      await delay(0);
+      if (typeof overrideResponse === "function") {
+        await overrideResponse(info);
+      }
+
+      return new HttpResponse(null, { status: 204 });
+    },
+    options,
+  );
+};
+
 export const getUpdateConversationSkillSettingsMockHandler = (
   overrideResponse?:
     | ConversationSkillSettings
@@ -6761,6 +6846,8 @@ export const getChatMock = () => [
   getListConversationSkillsMockHandler(),
   getPinConversationSkillMockHandler(),
   getUnpinConversationSkillMockHandler(),
+  getListDiscoveryClearancesMockHandler(),
+  getDeleteDiscoveryClearanceMockHandler(),
   getUpdateConversationSkillSettingsMockHandler(),
   getForkConversationMockHandler(),
   getImportConversationMockHandler(),
