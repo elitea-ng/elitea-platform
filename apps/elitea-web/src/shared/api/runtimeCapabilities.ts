@@ -113,3 +113,13 @@ export function isCodeSandboxAvailable(capabilities: RuntimeCapabilities | undef
   const languages = capabilities.code_sandbox_languages;
   return languages === undefined || languages.length > 0;
 }
+
+/**
+ * Whether the chat's Auto-discovery (the Orchestrator toggle) is available for
+ * the project the capabilities were asked about. `true` while the query has
+ * not resolved and when the deployment states no answer: never withhold the
+ * toggle on missing data (the "unset means offered" rule above).
+ */
+export function isChatDiscoveryAvailable(capabilities: RuntimeCapabilities | undefined): boolean {
+  return capabilities?.chat_discovery?.available ?? true;
+}

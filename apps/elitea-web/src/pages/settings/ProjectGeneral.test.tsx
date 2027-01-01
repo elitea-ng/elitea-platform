@@ -63,6 +63,10 @@ beforeEach(() => {
     http.get(`${BASE}/elitea_core/project_info/prompt_lib/:projectId/project-info`, () =>
       HttpResponse.json({ name: 'Demo', icon_meta: null, teammates_count: 3 }),
     ),
+    // The Auto-discovery section's read (ProjectGeneral.chatDiscovery.test.tsx covers it).
+    http.get(`${BASE}/elitea_core/project_chat_discovery/prompt_lib/:projectId`, () =>
+      HttpResponse.json({ project_id: '00000007-0000-4000-8001-000000000000', enabled: true }),
+    ),
     // The Send to cloud section's read (ProjectGeneral.cloudExecutor.test.tsx covers it).
     http.get(`${BASE}/elitea_core/project_cloud_executor/prompt_lib/:projectId`, () =>
       HttpResponse.json({

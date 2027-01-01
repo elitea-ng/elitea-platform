@@ -93,6 +93,8 @@ const PLACES: Readonly<Record<string, Place>> = {
   // Providers and models. The circuit breaker stops agents, so it is an agent rule.
   web_search: 'providers-web',
   circuit_breaker: 'agent-rules',
+  // What a chat with no agent may find and start by itself is a rule about agents.
+  chat_discovery: 'agent-rules',
   // Access, tab Settings.
   session_policy: 'access',
   entitlement_export: 'access',

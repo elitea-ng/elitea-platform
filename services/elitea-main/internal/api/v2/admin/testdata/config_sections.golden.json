@@ -294,6 +294,12 @@
       "write_permission": "platform.config.manage"
     },
     {
+      "id": "chat_discovery",
+      "area": "platform",
+      "read_permission": "platform.config.view",
+      "write_permission": "platform.config.manage"
+    },
+    {
       "id": "project_backups",
       "area": "platform",
       "read_permission": "platform.config.view",
@@ -341,6 +347,7 @@
         "break_glass": "write",
         "browser": "write",
         "catalogue": "write",
+        "chat_discovery": "write",
         "circuit_breaker": "write",
         "client_telemetry": "write",
         "cloud_executor": "write",
@@ -564,6 +571,7 @@
       "sections": {
         "agent_publishing": "read",
         "analytics": "read",
+        "chat_discovery": "read",
         "client_telemetry": "read",
         "dedicated_banner": "read",
         "default_secrets": "read",
@@ -636,6 +644,7 @@
         "break_glass": "write",
         "browser": "write",
         "catalogue": "write",
+        "chat_discovery": "write",
         "circuit_breaker": "write",
         "client_telemetry": "write",
         "cloud_executor": "write",

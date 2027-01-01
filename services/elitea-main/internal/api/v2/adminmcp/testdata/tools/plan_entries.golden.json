@@ -443,6 +443,17 @@
     },
     {
       "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} chat_discovery",
+      "name": "chat_discovery",
+      "level": "none",
+      "permission": "platform.config.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
       "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} circuit_breaker",
       "name": "circuit_breaker",
       "level": "none",

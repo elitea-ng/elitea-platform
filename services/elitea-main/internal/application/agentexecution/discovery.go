@@ -1,0 +1,50 @@
+package agentexecution
+
+import (
+	"context"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/chatdiscovery"
+)
+
+// DiscoveryGate answers what the installation allows for Auto-discovery in
+// chats (ADR-0080). application/chatdiscovery.Gate implements it.
+type DiscoveryGate interface {
+	// DiscoveryMode is the installation's release guard.
+	DiscoveryMode(ctx context.Context) chatdiscovery.Mode
+	// Off is true when Auto-discovery is switched off for the project: by the
+	// installation or by the project's administrator. It holds in every mode.
+	Off(ctx context.Context, projectID objectids.ProjectID) bool
+}
+
+// WithDiscovery attaches the discovery gate, in the same after-construction
+// idiom as WithFloor. A service without it behaves exactly as before the
+// epic: the request field decides and every mode is legacy.
+func (service *CurrentApplicationStartService) WithDiscovery(gate DiscoveryGate) *CurrentApplicationStartService {
+	if service != nil {
+		service.discovery = gate
+	}
+	return service
+}
+
+// discoveryMode is the installation's guard; legacy without a gate.
+func (service *CurrentApplicationStartService) discoveryMode(ctx context.Context) chatdiscovery.Mode {
+	if service.discovery == nil {
+		return chatdiscovery.ModeLegacy
+	}
+	return service.discovery.DiscoveryMode(ctx)
+}
+
+// discoveryOff is true when something switched Auto-discovery off for this
+// turn, whatever the request field says: the installation forbids it or the
+// project administrator switched it off.
+func (service *CurrentApplicationStartService) discoveryOff(ctx context.Context, projectID objectids.ProjectID) bool {
+	return service.discovery != nil && service.discovery.Off(ctx, projectID)
+}
+
+// automatedOrchestratorRefused is true for a request that asks an automated
+// start (a schedule, a webhook, an index run) to carry the Orchestrator in a
+// mode after legacy. In legacy nothing is refused, as before.
+func (request CurrentAdhocStartRequest) automatedOrchestratorRefused() bool {
+	return request.OrchestratorEnabled && request.DiscoveryMode.Governed() && request.TriggerOrigin.Automated()
+}
