@@ -5,7 +5,8 @@ import { buildEliteaTheme } from '../buildTheme';
 import { DEFAULT_BRAND_PACK } from '../tokens';
 
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
-const { default: colours } = theme.vars.palette.background.switch;
+const { palette } = theme.vars;
+const colours = palette.background.switch.default;
 
 type Style = Record<string, Record<string, unknown>>;
 type Slot = 'root' | 'sizeSmall' | 'sizeMedium';
