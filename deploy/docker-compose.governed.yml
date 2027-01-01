@@ -202,6 +202,9 @@ services:
       # that, and this overlay leaves it as the base file has it (off).
       ELITEA_OBJECT_ENCRYPTION_ROOT: "transit"
       ELITEA_OBJECT_ENCRYPTION_TRANSIT_ROLE: "elitea-object-store"
+      # OpenBao of this stack has an address of the compose network, which is
+      # private: the outbound guard refuses it unless its range is named.
+      ELITEA_OBJECT_ENCRYPTION_EGRESS_ALLOWLIST: "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
       # The Elitea-native identity mode: Main signs a short-lived assertion
       # per credential use. The key is this stack's own (governed-material).
       ELITEA_AGENT_ASSERTION_CONFIG: >-
