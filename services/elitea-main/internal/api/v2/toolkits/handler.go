@@ -29,6 +29,7 @@ import (
 	refreshapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/inventoryrefresh"
 	discovery "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitdiscovery"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/chatdiscovery"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/discoveryoff"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/toolkittargets"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
@@ -2225,15 +2226,16 @@ func (r *pgRepo) ListToolkitInstances(ctx context.Context, projectID string, fil
 		_ = json.Unmarshal(settingsRaw, &settings)
 		_ = json.Unmarshal(metaRaw, &meta)
 		items = append(items, map[string]any{
-			"id":            id,
-			"type":          typ,
-			"name":          name,
-			"description":   desc,
-			"settings":      storedSettings{settings},
-			"meta":          meta,
-			"discovery_off": discoveryOffOf(typ, meta),
-			"created_at":    createdAt,
-			"author_id":     authorID,
+			"id":                         id,
+			"type":                       typ,
+			"name":                       name,
+			"description":                desc,
+			"settings":                   storedSettings{settings},
+			"meta":                       meta,
+			"discovery_off":              discoveryOffOf(typ, meta),
+			"discovery_weak_description": chatdiscovery.WeakDescription(name, desc),
+			"created_at":                 createdAt,
+			"author_id":                  authorID,
 		})
 	}
 	return items, total, nil
@@ -2437,15 +2439,16 @@ func (r *pgRepo) createToolkit(
 	_ = json.Unmarshal(settingsRaw, &settings)
 	_ = json.Unmarshal(metaRaw, &meta)
 	return map[string]any{
-		"id":            id,
-		"type":          retType,
-		"name":          retName,
-		"description":   retDesc,
-		"settings":      storedSettings{settings},
-		"meta":          meta,
-		"discovery_off": discoveryOffOf(typ, meta),
-		"created_at":    createdAt,
-		"author_id":     authorID,
+		"id":                         id,
+		"type":                       retType,
+		"name":                       retName,
+		"description":                retDesc,
+		"settings":                   storedSettings{settings},
+		"meta":                       meta,
+		"discovery_off":              discoveryOffOf(typ, meta),
+		"discovery_weak_description": chatdiscovery.WeakDescription(retName, retDesc),
+		"created_at":                 createdAt,
+		"author_id":                  authorID,
 	}, nil
 }
 
@@ -2498,19 +2501,20 @@ func (r *pgRepo) GetToolkit(ctx context.Context, projectID, toolkitID string) (m
 	sanitizedName := toolkitnaming.RuntimeName(name, typ)
 
 	result := map[string]any{
-		"id":            id,
-		"type":          typ,
-		"name":          name,
-		"toolkit_name":  sanitizedName,
-		"description":   desc,
-		"settings":      storedSettings{settings},
-		"meta":          meta,
-		"discovery_off": discoveryOffOf(typ, meta),
-		"created_at":    createdAt,
-		"author_id":     authorID,
-		"author":        author,
-		"agent_type":    nil,
-		"online":        nil,
+		"id":                         id,
+		"type":                       typ,
+		"name":                       name,
+		"toolkit_name":               sanitizedName,
+		"description":                desc,
+		"settings":                   storedSettings{settings},
+		"meta":                       meta,
+		"discovery_off":              discoveryOffOf(typ, meta),
+		"discovery_weak_description": chatdiscovery.WeakDescription(name, desc),
+		"created_at":                 createdAt,
+		"author_id":                  authorID,
+		"author":                     author,
+		"agent_type":                 nil,
+		"online":                     nil,
 	}
 	return result, nil
 }
@@ -2601,15 +2605,16 @@ func (r *pgRepo) updateToolkit(
 	_ = json.Unmarshal(settingsRaw, &settings)
 	_ = json.Unmarshal(metaRaw, &meta)
 	return map[string]any{
-		"id":            id,
-		"type":          typ,
-		"name":          name,
-		"description":   desc,
-		"settings":      storedSettings{settings},
-		"meta":          meta,
-		"discovery_off": discoveryOffOf(typ, meta),
-		"created_at":    createdAt,
-		"author_id":     authorID,
+		"id":                         id,
+		"type":                       typ,
+		"name":                       name,
+		"description":                desc,
+		"settings":                   storedSettings{settings},
+		"meta":                       meta,
+		"discovery_off":              discoveryOffOf(typ, meta),
+		"discovery_weak_description": chatdiscovery.WeakDescription(name, desc),
+		"created_at":                 createdAt,
+		"author_id":                  authorID,
 	}, nil
 }
 

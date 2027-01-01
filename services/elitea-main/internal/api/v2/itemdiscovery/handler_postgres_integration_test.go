@@ -69,6 +69,7 @@ func router(pool *pgxpool.Pool, events *sink, flush *flushed) chi.Router {
 	r.Put("/elitea_core"+itemdiscovery.ToolkitPath, switches.PutToolkit)
 	r.Put("/version/prompt_lib/{projectID}/{applicationID}/{versionID}", apps.UpdateVersion)
 	r.Post("/versions/prompt_lib/{projectID}/{applicationID}", apps.CreateVersion)
+	r.Get("/application/prompt_lib/{projectID}/{applicationID}", apps.Get)
 	r.Put("/tool/prompt_lib/{projectID}/{toolkitID}", toolkits.Update)
 	r.Get("/tool/prompt_lib/{projectID}/{toolkitID}", toolkits.Get)
 	return r
@@ -314,5 +315,29 @@ func TestAnMCPToolkitIsOffUntilAnEditorSwitchesItOn(t *testing.T) {
 		shows("switched off", true, true)
 		save(false)
 		shows("a save after that", true, true)
+	}
+}
+
+// The read shapes say whether a description is too weak for the list in a chat;
+// a client cannot write the field.
+func TestTheReadShapesSayThatADescriptionIsWeak(t *testing.T) {
+	db := dbtest.New(t)
+	r := router(db.Pool, &sink{}, nil)
+	for description, weak := range map[string]bool{"Helper": true, "Checks the purchase orders of one team.": false} {
+		agent := db.SeedAgent(t, dbtest.DefaultProject, dbtest.AgentSeed{Name: "Desk", Description: description})
+		_, body := call(t, r, http.MethodGet, "/application/prompt_lib/"+project+"/"+agent.ID.String(), nil)
+		details, _ := body["version_details"].(map[string]any)
+		if details["discovery_weak_description"] != weak {
+			t.Errorf("%q: the version says %v, want %v", description, details["discovery_weak_description"], weak)
+		}
+		_, body = call(t, r, http.MethodPut, "/version/prompt_lib/"+project+"/"+agent.ID.String()+"/"+agent.VersionID.String(),
+			map[string]any{"discovery_weak_description": !weak, "meta": map[string]any{"step_limit": 5}})
+		if body["discovery_weak_description"] != weak {
+			t.Errorf("%q: the save answers %v, want %v", description, body["discovery_weak_description"], weak)
+		}
+		toolkit := db.SeedToolkit(t, dbtest.DefaultProject, dbtest.ToolkitSeed{Name: "Desk", Description: description})
+		if _, body = call(t, r, http.MethodGet, "/tool/prompt_lib/"+project+"/"+toolkit.String(), nil); body["discovery_weak_description"] != weak {
+			t.Errorf("%q: the toolkit says %v, want %v", description, body["discovery_weak_description"], weak)
+		}
 	}
 }
