@@ -1,0 +1,37 @@
+name: Trial — Go lint
+on:
+  push:
+    branches: ["trial/lint-**"]
+permissions:
+  contents: read
+concurrency:
+  group: trial-lint-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  lint:
+    name: ci-go trial lint
+    runs-on: eng-runner
+    timeout-minutes: 30
+    env:
+      GOMAXPROCS: "4"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/eng-runner-env
+      - uses: actions/setup-go@v7
+        with:
+          cache: false
+          go-version-file: go.work
+      - uses: ./.github/actions/go-cache
+        with:
+          save: 'false'
+          cache-dependency-path: |
+            services/elitea-main/go.sum
+            libs/go/*/go.sum
+            libs/proto/gen/go/go.sum
+      - name: Install golangci-lint
+        env:
+          GOLANGCI_LINT_VERSION: "2.15.0"
+          GOLANGCI_LINT_SHA256: 9b7fe6a6bf6334b98decf8d86b11415ea7889afdabdd1959fdce23af2a9ebcea
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/install-golangci-lint.sh "${GOLANGCI_LINT_VERSION}" "${GOLANGCI_LINT_SHA256}" "$(go env GOPATH)/bin"
+      - run: bash scripts/go/workspace-run.sh lint
