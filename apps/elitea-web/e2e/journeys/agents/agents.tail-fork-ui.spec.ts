@@ -262,10 +262,11 @@ test('the Auto-discovery switch is kept after a reload, and a fork keeps it off'
     expect((await written).ok(), 'the switch writes through its own route').toBe(true);
     expect((await readVersion(request, agent.id, agent.versionId)).meta['discovery_off']).toBe(true);
 
+    // Before the page loads: the fork dialog offers the projects that the page read then.
+    target = await createScratchProject('fork-discovery');
     await openAgentEditor(page, agent.id);
     await expect(page.getByTestId('item-discovery-switch'), 'the switch is read back from the server').not.toBeChecked();
 
-    target = await createScratchProject('fork-discovery');
     const dialog = await openForkDialog(page);
     expect([201, 207]).toContain(await forkInto(page, dialog, target));
     copyId = await forkedCopyId(request, target.id, name, agent.id);
