@@ -1016,6 +1016,10 @@ export const getGetToolkitResponseMock = (
     faker.datatype.boolean(),
     undefined,
   ]),
+  discovery_weak_description: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
+    undefined,
+  ]),
   ...overrideResponse,
 });
 
@@ -1031,6 +1035,10 @@ export const getUpdateToolkitResponseMock = (
   created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
   author_id: faker.string.uuid(),
   discovery_off: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
+    undefined,
+  ]),
+  discovery_weak_description: faker.helpers.arrayElement([
     faker.datatype.boolean(),
     undefined,
   ]),
@@ -1119,6 +1127,10 @@ export const getListToolkitInstancesResponseMock = (
       faker.datatype.boolean(),
       undefined,
     ]),
+    discovery_weak_description: faker.helpers.arrayElement([
+      faker.datatype.boolean(),
+      undefined,
+    ]),
   })),
   total: faker.number.int(),
   ...overrideResponse,
@@ -1136,6 +1148,10 @@ export const getCreateToolkitResponseMock = (
   created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
   author_id: faker.string.uuid(),
   discovery_off: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
+    undefined,
+  ]),
+  discovery_weak_description: faker.helpers.arrayElement([
     faker.datatype.boolean(),
     undefined,
   ]),

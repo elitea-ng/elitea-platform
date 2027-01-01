@@ -16,12 +16,6 @@ export interface VersionDiscoverySwitchProps {
   readonly disabled: boolean;
 }
 
-/** The weak-description flag the server sends once it can (#5031); read without a typed field until then. */
-function weakDescriptionOf(version: ApplicationVersionDetail): boolean | undefined {
-  const flag = (version as Record<string, unknown>)['discovery_weak_description'];
-  return typeof flag === 'boolean' ? flag : undefined;
-}
-
 export function VersionDiscoverySwitch({ projectId, applicationId, version, disabled }: VersionDiscoverySwitchProps): ReactNode {
   if (projectId === undefined || applicationId === undefined || version === undefined) return null;
   return (
@@ -29,7 +23,7 @@ export function VersionDiscoverySwitch({ projectId, applicationId, version, disa
       key={version.id}
       target={{ kind: 'version', projectId, applicationId, versionId: version.id }}
       off={version.discovery_off === true}
-      weakDescription={weakDescriptionOf(version)}
+      weakDescription={version.discovery_weak_description}
       disabled={disabled}
       published={version.status === 'published'}
     />

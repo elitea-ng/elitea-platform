@@ -96,6 +96,12 @@ export const ApplicationVersionDetail = zod
       .describe(
         "Client contract 2.8. True when the version is switched out of the chat's Auto-discovery. Read-only here: a save of the version keeps the stored value; setVersionDiscovery writes it.",
       ),
+    discovery_weak_description: zod
+      .boolean()
+      .optional()
+      .describe(
+        "Client contract 2.9. True when the description of the agent or the pipeline does not say what it does (empty, under 20 characters, the name again, or placeholder words), so that a chat's Auto-discovery finds the item only by search. Absent when the server could not read the description.",
+      ),
   })
   .describe(
     'NOTE(W2): union of the version-detail maps the handlers emit. Field presence varies by endpoint (hence the minimal required set): fetchVersionDetails always adds created_at/agent_type/instructions/ welcome_message/llm_settings/meta/conversation_starters/ pipeline_settings/author_id/author/tools/tags/variables (internal/api/v2/applications/handler.go). The application and version create paths return that same stored pipeline-settings and tag state. The author object contains id, email, and name from auth_core__user. UpdateVersion emits a smaller subset without created_at, author, or tools. Fork adds is_forked and omits pipeline_settings. The import detail map has no is_forked and omits created_at, but carries meta, variables, and tags from the canonical stores. Public application details omit variables, created_at, author, and is_forked. Empty-vs-missing: instructions and welcome_message are always present as "" when the DB column is NULL (COALESCE / pointer deref to "" in applications/handler.go).\n',

@@ -14543,6 +14543,9 @@ type ApplicationVersionDetail struct {
 	// DiscoveryOff Client contract 2.8. True when the version is switched out of the chat's Auto-discovery. Read-only here: a save of the version keeps the stored value; setVersionDiscovery writes it.
 	DiscoveryOff *bool `json:"discovery_off,omitempty"`
 
+	// DiscoveryWeakDescription Client contract 2.9. True when the description of the agent or the pipeline does not say what it does (empty, under 20 characters, the name again, or placeholder words), so that a chat's Auto-discovery finds the item only by search. Absent when the server could not read the description.
+	DiscoveryWeakDescription *bool `json:"discovery_weak_description,omitempty"`
+
 	// Id The version's id.
 	Id           objectids.ApplicationVersionID `json:"id"`
 	Instructions *string                        `json:"instructions,omitempty"`
@@ -14582,8 +14585,11 @@ type ApplicationVersionDetailExpanded struct {
 	CreatedAt            *time.Time            `json:"created_at,omitempty"`
 
 	// DiscoveryOff Client contract 2.8. True when the version is switched out of the chat's Auto-discovery. Read-only here: a save of the version keeps the stored value; setVersionDiscovery writes it.
-	DiscoveryOff *bool                   `json:"discovery_off,omitempty"`
-	IconMeta     *map[string]interface{} `json:"icon_meta,omitempty"`
+	DiscoveryOff *bool `json:"discovery_off,omitempty"`
+
+	// DiscoveryWeakDescription Client contract 2.9. True when the description of the agent or the pipeline does not say what it does (empty, under 20 characters, the name again, or placeholder words), so that a chat's Auto-discovery finds the item only by search. Absent when the server could not read the description.
+	DiscoveryWeakDescription *bool                   `json:"discovery_weak_description,omitempty"`
+	IconMeta                 *map[string]interface{} `json:"icon_meta,omitempty"`
 
 	// Id The version's id.
 	Id           objectids.ApplicationVersionID `json:"id"`
@@ -28288,7 +28294,7 @@ type RuntimeCapabilities struct {
 	ChatDiscovery *struct {
 		Available bool `json:"available"`
 
-		// Reason Why it is not available. `platform_forbidden`: an administrator ended it for the installation. `project_off`: the project administrator switched it off. `nothing_to_find`: the project has no agent, pipeline, toolkit or skill to find (only when the installation's release guard is past `legacy`). Absent when available.
+		// Reason Why it is not available. `platform_forbidden`: an administrator ended it for the installation. `project_off`: the project administrator switched it off. `nothing_to_find`: the project has no agent and no pipeline to find, and no toolkit where the installation's release guard lets chats find toolkits (only when the guard is past `legacy`). Absent when available.
 		Reason *RuntimeCapabilitiesChatDiscoveryReason `json:"reason,omitempty"`
 	} `json:"chat_discovery,omitempty"`
 
@@ -28311,7 +28317,7 @@ type RuntimeCapabilities struct {
 	Worker RuntimeCapabilitiesWorker `json:"worker"`
 }
 
-// RuntimeCapabilitiesChatDiscoveryReason Why it is not available. `platform_forbidden`: an administrator ended it for the installation. `project_off`: the project administrator switched it off. `nothing_to_find`: the project has no agent, pipeline, toolkit or skill to find (only when the installation's release guard is past `legacy`). Absent when available.
+// RuntimeCapabilitiesChatDiscoveryReason Why it is not available. `platform_forbidden`: an administrator ended it for the installation. `project_off`: the project administrator switched it off. `nothing_to_find`: the project has no agent and no pipeline to find, and no toolkit where the installation's release guard lets chats find toolkits (only when the guard is past `legacy`). Absent when available.
 type RuntimeCapabilitiesChatDiscoveryReason string
 
 // RuntimeCapabilitiesWorker The worker image this deployment runs (the Rust worker, the only one), or "" when the composition root never said (see the operation description).
@@ -30661,13 +30667,16 @@ type ToolkitInstance struct {
 	CreatedAt   time.Time        `json:"created_at"`
 	Description string           `json:"description"`
 
-	// DiscoveryOff Client contract 2.8. True when the toolkit is switched out of the chat's Auto-discovery. Read-only here: a save of the toolkit keeps the stored value; setToolkitDiscovery writes it.
-	DiscoveryOff *bool                  `json:"discovery_off,omitempty"`
-	Id           objectids.ToolkitID    `json:"id"`
-	Meta         map[string]interface{} `json:"meta"`
-	Name         string                 `json:"name"`
-	Settings     map[string]interface{} `json:"settings"`
-	Type         string                 `json:"type"`
+	// DiscoveryOff Client contract 2.8. True when the toolkit is switched out of the chat's Auto-discovery; an MCP toolkit is, until an editor switches it on. Read-only here: a save of the toolkit keeps the stored value; setToolkitDiscovery writes it.
+	DiscoveryOff *bool `json:"discovery_off,omitempty"`
+
+	// DiscoveryWeakDescription Client contract 2.9. True when the description does not say what the toolkit does (empty, under 20 characters, the name again, or placeholder words). A chat's Auto-discovery then names its tools instead.
+	DiscoveryWeakDescription *bool                  `json:"discovery_weak_description,omitempty"`
+	Id                       objectids.ToolkitID    `json:"id"`
+	Meta                     map[string]interface{} `json:"meta"`
+	Name                     string                 `json:"name"`
+	Settings                 map[string]interface{} `json:"settings"`
+	Type                     string                 `json:"type"`
 }
 
 // ToolkitInstanceListResponse NOTE(W2): `{rows, total}` envelope (internal/api/v2/toolkits/handler.go:526-534). Repository failures are returned as a safe 500 error rather than an indistinguishable empty successful listing.

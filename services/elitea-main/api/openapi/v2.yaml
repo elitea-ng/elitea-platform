@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "2.8"
+  x-elitea-client-contract: "2.9"
   x-elitea-client-retired:
     "GET /admin/security_signals/{signal_id}": { since: "2.2", reason: "moved to a neutral address: GET /security_signals/{signal_id}" }
   description: |
@@ -20351,6 +20351,15 @@ components:
             Client contract 2.8. True when the version is switched out of the
             chat's Auto-discovery. Read-only here: a save of the version keeps
             the stored value; setVersionDiscovery writes it.
+        discovery_weak_description:
+          type: boolean
+          readOnly: true
+          description: >-
+            Client contract 2.9. True when the description of the agent or the
+            pipeline does not say what it does (empty, under 20 characters, the
+            name again, or placeholder words), so that a chat's Auto-discovery
+            finds the item only by search. Absent when the server could not read
+            the description.
       description: >
         NOTE(W2): union of the version-detail maps the handlers emit. Field
         presence varies by endpoint (hence the minimal required set):
@@ -23711,9 +23720,9 @@ components:
                 Why it is not available. `platform_forbidden`: an administrator
                 ended it for the installation. `project_off`: the project
                 administrator switched it off. `nothing_to_find`: the project
-                has no agent, pipeline, toolkit or skill to find (only when the
-                installation's release guard is past `legacy`). Absent when
-                available.
+                has no agent and no pipeline to find, and no toolkit where the
+                installation's release guard lets chats find toolkits (only
+                when the guard is past `legacy`). Absent when available.
         allow_project_own_llms:
           type: boolean
           description: >
@@ -29422,8 +29431,17 @@ components:
           readOnly: true
           description: >-
             Client contract 2.8. True when the toolkit is switched out of the
-            chat's Auto-discovery. Read-only here: a save of the toolkit keeps
-            the stored value; setToolkitDiscovery writes it.
+            chat's Auto-discovery; an MCP toolkit is, until an editor switches
+            it on. Read-only here: a save of the toolkit keeps the stored value;
+            setToolkitDiscovery writes it.
+        discovery_weak_description:
+          type: boolean
+          readOnly: true
+          description: >-
+            Client contract 2.9. True when the description does not say what the
+            toolkit does (empty, under 20 characters, the name again, or
+            placeholder words). A chat's Auto-discovery then names its tools
+            instead.
       description: >
         NOTE(W2): ListToolkits row (internal/api/v2/toolkits/handler.go:811-860).
         id/type/name are `elitea_tools` columns
