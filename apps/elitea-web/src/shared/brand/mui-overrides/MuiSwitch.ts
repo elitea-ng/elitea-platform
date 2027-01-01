@@ -6,9 +6,10 @@ const TRACK_EDGE = 2;
 const DISABLED_TRACK_OPACITY = 0.45;
 
 /**
- * The knob inside the track, for one size of the switch. The outer box is
- * MUI's own, so nothing beside a switch moves. All lengths are in px, as that
- * box is: a length in rem would leave the box when the browser font grows.
+ * The knob inside the track, for one size of the switch. The outer box has the
+ * size of MUI's own, so nothing beside a switch moves. It is written here, as
+ * the place of the knob is counted from it. All lengths are in px: the knob,
+ * the track and the box keep their proportions when the browser font grows.
  *
  * The box centres the track, and the round hit area (as high as the box)
  * centres the knob. No padding is set: 3px and 5px are not on the scale.
@@ -18,6 +19,8 @@ function knobInside(box: { width: number; height: number }, track: { width: numb
   return {
     alignItems: 'center',
     justifyContent: 'center',
+    width: box.width,
+    height: box.height,
     padding: 0,
     '& .MuiSwitch-track': { flexShrink: 0, width: track.width, height: track.height },
     '& .MuiSwitch-thumb': { width: knob, height: knob },
