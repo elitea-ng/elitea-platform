@@ -2839,7 +2839,7 @@ mod materialize_matrix_tests {
     use std::sync::Arc;
 
     use adk_core::ReadonlyContext;
-    use serde_json::{Value, json};
+    use serde_json::{Map, Value, json};
 
     use super::{
         LeftOutReason, family_tool_catalog, materialize,
@@ -3082,6 +3082,124 @@ mod materialize_matrix_tests {
             .filter(|toolkit| toolkit.tool_name().is_none())
             .count();
         Ok((built, reported, whole))
+    }
+
+    /// The freeze the main service writes for an agent with blocked tools
+    /// (the shared fixture, which the main service's test asserts too), and
+    /// what the worker offers from it. A toolkit whose selected tools are all
+    /// blocked is not in the frozen list, so it offers nothing; one with an
+    /// empty selection offers every tool that is not blocked, which is why an
+    /// all-blocked selection is never frozen as an empty one.
+    #[tokio::test]
+    async fn a_toolkit_whose_selected_tools_are_all_blocked_offers_nothing() {
+        let fixture: Value = serde_json::from_str(include_str!(
+            "../../tests/fixtures/blocked_selection_freeze.json"
+        ))
+        .expect("the shared fixture");
+        let blocked: BTreeMap<String, Vec<String>> =
+            serde_json::from_value(fixture["worker_blocked_tools"].clone())
+                .expect("the blocked tools");
+        let policy = Arc::new(ToolAdmissionPolicy::new(&[], &blocked).expect("policy"));
+        let version = json!({"tools": fixture["frozen_tools"]});
+        let offered = offered(&version, &policy).await.expect("the toolkits");
+        let expected: BTreeMap<String, BTreeSet<String>> =
+            serde_json::from_value(fixture["offered"].clone()).expect("the offered tools");
+        assert_eq!(offered, expected);
+    }
+
+    /// The tools a frozen version offers under `policy`, by toolkit.
+    async fn offered(
+        version: &Value,
+        policy: &Arc<ToolAdmissionPolicy>,
+    ) -> Result<BTreeMap<String, BTreeSet<String>>, String> {
+        let snapshot =
+            FrozenToolSnapshot::from_version_details(version.as_object().expect("version"))
+                .expect("snapshot")
+                .apply_policy(policy);
+        let context: Arc<dyn ReadonlyContext> =
+            Arc::new(adk_tool::SimpleToolContext::new("blocked-selection"));
+        let mut offered: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        for reference in snapshot.iter() {
+            let (toolset, _) = materialize(reference, policy, &Map::new(), None, None)
+                .await
+                .map_err(|error| format!("{}: {error:?}", reference.tool_type()))?;
+            let names = offered
+                .entry(reference.toolkit_name().to_owned())
+                .or_default();
+            for tool in toolset.tools(Arc::clone(&context)).await.expect("tools") {
+                names.insert(tool.name().to_owned());
+            }
+        }
+        Ok(offered)
+    }
+
+    /// An empty selection is the family's own set of tools. For every family a
+    /// blocked tool stays out of it and the other tools stay in. `SharePoint`
+    /// has no such set: it is not built without a selected tool.
+    #[tokio::test]
+    async fn a_blocked_tool_never_comes_back_through_an_empty_selection() {
+        let mut families = family_settings();
+        families.extend([
+            (
+                "web",
+                json!({"providers": {"tavily": {"api_key": "fixture"}}}),
+            ),
+            (
+                "host_intel",
+                json!({"providers": {"shodan": {"api_key": "fixture"}}}),
+            ),
+            (
+                "tavily",
+                json!({"tavily_configuration": {"api_key": "fixture"}}),
+            ),
+            ("browser", json!({})),
+        ]);
+        let mut failures = Vec::new();
+        for (tool_type, mut settings) in families {
+            settings["selected_tools"] = json!([]);
+            let version = json!({"tools": [{"id": "00000000-0000-0000-0000-000000000003", "type": tool_type, "toolkit_name": "kit", "settings": settings}]});
+            let built = offered(&version, &policy()).await;
+            if tool_type == "sharepoint" {
+                if let Ok(offered) = built {
+                    failures.push(format!("{tool_type}: nothing selected, offers {offered:?}"));
+                }
+                continue;
+            }
+            let all = match built {
+                Ok(mut offered) => offered.remove("kit").unwrap_or_default(),
+                Err(error) => {
+                    failures.push(error);
+                    continue;
+                }
+            };
+            let Some(blocked) = all.first().cloned() else {
+                failures.push(format!("{tool_type}: an empty selection offers nothing"));
+                continue;
+            };
+            // The main service writes a rule for Kubernetes under both names
+            // of the type (`worker_blocked_tools` of the shared fixture).
+            let names = match tool_type {
+                "k8s" => vec!["k8s", "kubernetes"],
+                other => vec![other],
+            };
+            let rules = names
+                .into_iter()
+                .map(|name| (name.to_owned(), vec![blocked.clone()]))
+                .collect();
+            let policy = Arc::new(ToolAdmissionPolicy::new(&[], &rules).expect("policy"));
+            let mut expected = all;
+            expected.remove(&blocked);
+            match offered(&version, &policy).await {
+                Ok(mut offered) => {
+                    let left = offered.remove("kit").unwrap_or_default();
+                    if left != expected {
+                        failures.push(format!("{tool_type}: {blocked} blocked, offers {left:?}"));
+                    }
+                }
+                Err(error) => failures.push(error),
+            }
+        }
+        assert!(failures.is_empty(), "{failures:#?}");
     }
 
     /// Review C6: every formerly strict family, end to end. `[served,

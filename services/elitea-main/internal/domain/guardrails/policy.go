@@ -36,6 +36,7 @@
 package guardrails
 
 import (
+	"maps"
 	"sort"
 	"strings"
 	"unicode"
@@ -134,6 +135,41 @@ func containsString(values []string, want string) bool {
 	return false
 }
 
+// otherTypeName holds the toolkit type with two names: a stored toolkit and the
+// worker's dispatch say `k8s`, the catalogue and the worker's toolkit say
+// `kubernetes`. Keys are canonical.
+var otherTypeName = map[string]string{"k8s": "kubernetes", "kubernetes": "k8s"}
+
+// toolkitTypeKeys are the canonical keys a rule for a toolkit type is stored
+// under: every name of the type. Runtime() carries them all, so a worker that
+// looks up one name finds the rule.
+func toolkitTypeKeys(toolkitType string) []string {
+	key := CanonicalKey(toolkitType)
+	if key == "" {
+		return nil
+	}
+	if other, ok := otherTypeName[key]; ok {
+		return []string{key, other}
+	}
+	return []string{key}
+}
+
+// withEveryTypeName returns the blocked tools with each rule under every name of
+// its toolkit type. Rules written under both names are joined.
+func withEveryTypeName(tools map[string]map[string]struct{}) map[string]map[string]struct{} {
+	for key, other := range otherTypeName {
+		rule, written := tools[key]
+		if !written {
+			continue
+		}
+		joined := make(map[string]struct{}, len(rule)+len(tools[other]))
+		maps.Copy(joined, rule)
+		maps.Copy(joined, tools[other])
+		tools[key], tools[other] = joined, joined
+	}
+	return tools
+}
+
 // Policy is the resolved guardrails configuration.
 //
 // Every field is already canonicalised at construction, so a Policy is
@@ -177,13 +213,13 @@ type PolicyInput struct {
 func NewPolicy(input PolicyInput) Policy {
 	policy := Policy{
 		blockedToolkits: make(map[string]struct{}, len(input.BlockedToolkits)),
-		blockedTools:    normalizeToolMapping(input.BlockedTools),
+		blockedTools:    withEveryTypeName(normalizeToolMapping(input.BlockedTools)),
 		sensitiveTools:  normalizeToolMapping(input.SensitiveTools),
 		companyName:     strings.TrimSpace(input.CompanyName),
 		messageTemplate: strings.TrimSpace(input.MessageTemplate),
 	}
 	for _, raw := range input.BlockedToolkits {
-		if key := CanonicalKey(raw); key != "" {
+		for _, key := range toolkitTypeKeys(raw) {
 			policy.blockedToolkits[key] = struct{}{}
 		}
 	}
@@ -230,7 +266,7 @@ func (p Policy) WithSuspendedToolkits(toolkitTypes []string) Policy {
 		suspended[key] = struct{}{}
 	}
 	for _, raw := range toolkitTypes {
-		if key := CanonicalKey(raw); key != "" {
+		for _, key := range toolkitTypeKeys(raw) {
 			suspended[key] = struct{}{}
 		}
 	}

@@ -466,9 +466,10 @@ func clientApplicationVersionSHA256(projectID objectids.ProjectID, applicationID
 // clientToolkitSelection is a remote toolkit's selection as the desktop reads
 // it and as AuthorizeRemoteTool admits a call: the FROZEN selection, which the
 // freeze has stripped of blocked names. allTools is true only when the author
-// selected nothing at all, which the SDK reads as every tool. A selection the
-// freeze EMPTIED (every selected tool blocked) is no tool: selected is empty
-// and allTools false, never read as "every tool".
+// selected nothing at all, which the worker reads as every tool. The freeze
+// leaves out a toolkit whose selected tools are all blocked, so a saved
+// selection never meets an empty frozen one; if it did, it is no tool, never
+// "every tool".
 func clientToolkitSelection(saved, frozen []string) (selected []string, allTools bool) {
 	if len(frozen) > 0 {
 		return append([]string{}, frozen...), false

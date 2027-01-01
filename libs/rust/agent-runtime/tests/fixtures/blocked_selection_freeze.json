@@ -1,0 +1,26 @@
+{
+  "comment": "One agent as it is saved (tools), the tools an administrator blocks (blocked_tools), the same rules as the main service writes them for the worker (worker_blocked_tools), the version the main service freezes (frozen_tools) and the tools the worker then offers, by toolkit (offered). The main service asserts worker_blocked_tools and frozen_tools, the worker asserts offered: agentexecution/tools_blocked_selection_test.go and toolkits/materialize.rs.",
+  "blocked_tools": {"slack": ["send_message", "create_slack_channel"], "web": ["web_search", "web_crawl", "web_map"], "k8s": ["execute_kubernetes"]},
+  "worker_blocked_tools": {"slack": ["createslackchannel", "sendmessage"], "web": ["webcrawl", "webmap", "websearch"], "k8s": ["executekubernetes"], "kubernetes": ["executekubernetes"]},
+  "tools": [
+    {"id": "00000000-0000-0000-0000-000000000001", "type": "slack", "name": "one-blocked", "settings": {"slack_configuration": {"name": null, "slack_token": "xoxb-fixture", "channel_id": "C12345678"}, "selected_tools": ["send_message"]}},
+    {"id": "00000000-0000-0000-0000-000000000002", "type": "slack", "name": "all-blocked", "settings": {"slack_configuration": {"name": null, "slack_token": "xoxb-fixture", "channel_id": "C12345678"}, "selected_tools": ["send_message", "create_slack_channel"]}},
+    {"id": "00000000-0000-0000-0000-000000000003", "type": "slack", "name": "some-blocked", "settings": {"slack_configuration": {"name": null, "slack_token": "xoxb-fixture", "channel_id": "C12345678"}, "selected_tools": ["send_message", "read_messages"]}},
+    {"id": "00000000-0000-0000-0000-000000000004", "type": "slack", "name": "nothing-selected", "settings": {"slack_configuration": {"name": null, "slack_token": "xoxb-fixture", "channel_id": "C12345678"}, "selected_tools": []}},
+    {"id": "00000000-0000-0000-0000-000000000005", "type": "web", "name": "web-all-blocked", "settings": {"providers": {"tavily": {"api_key": "fixture"}}, "selected_tools": ["web_crawl", "web_map"]}},
+    {"id": "00000000-0000-0000-0000-000000000006", "type": "web", "name": "web-nothing-selected", "settings": {"providers": {"tavily": {"api_key": "fixture"}}, "selected_tools": []}},
+    {"id": "00000000-0000-0000-0000-000000000007", "type": "k8s", "name": "k8s-nothing-selected", "settings": {"url": "https://k8s.example.test", "token": "fixture", "selected_tools": []}}
+  ],
+  "frozen_tools": [
+    {"id": "00000000-0000-0000-0000-000000000003", "type": "slack", "name": "some-blocked", "toolkit_name": "some-blocked", "settings": {"slack_configuration": {"name": null, "slack_token": "xoxb-fixture", "channel_id": "C12345678"}, "selected_tools": ["read_messages"]}},
+    {"id": "00000000-0000-0000-0000-000000000004", "type": "slack", "name": "nothing-selected", "toolkit_name": "nothing-selected", "settings": {"slack_configuration": {"name": null, "slack_token": "xoxb-fixture", "channel_id": "C12345678"}, "selected_tools": []}},
+    {"id": "00000000-0000-0000-0000-000000000006", "type": "web", "name": "web-nothing-selected", "toolkit_name": "web-nothing-selected", "settings": {"providers": {"tavily": {"api_key": "fixture"}}, "selected_tools": []}},
+    {"id": "00000000-0000-0000-0000-000000000007", "type": "k8s", "name": "k8s-nothing-selected", "toolkit_name": "k8s-nothing-selected", "settings": {"url": "https://k8s.example.test", "token": "fixture", "selected_tools": []}}
+  ],
+  "offered": {
+    "some-blocked": ["read_messages"],
+    "nothing-selected": ["invite_to_conversation", "list_channel_users", "list_workspace_conversations", "list_workspace_users", "read_messages"],
+    "web-nothing-selected": ["web_fetch"],
+    "k8s-nothing-selected": ["kubernetes_integration_healthcheck"]
+  }
+}

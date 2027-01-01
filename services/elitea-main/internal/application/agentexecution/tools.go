@@ -516,9 +516,17 @@ func (service *CurrentApplicationToolSnapshotService) finishFreezeCurrentApplica
 			}
 			return nil, unsupportedStartBecause("toolkit name resolution", err)
 		}
+		// A toolkit whose selected tools are all blocked is dropped, as a
+		// blocked toolkit is: the worker reads an empty selection as every tool
+		// of the toolkit, and here somebody chose, and nothing of it is left.
+		unblocked, anySelected := withoutBlockedSelectedTools(ctx, policy, toolType, toolkitName, frozen)
+		if !anySelected {
+			slog.WarnContext(ctx, "guardrails: dropped a toolkit whose selected tools are all blocked from an agent execution",
+				"toolkit_type", toolType, "toolkit_name", toolkitName, "project_id", request.ProjectID)
+			continue
+		}
 		tool["id"] = toolID.String()
-		tool["settings"] = withPinnedTools(connector,
-			withoutBlockedSelectedTools(ctx, policy, toolType, toolkitName, frozen))
+		tool["settings"] = withPinnedTools(connector, unblocked)
 		tool["toolkit_name"] = toolkitName
 		if service.indexes != nil && indexcatalog.Family(toolType) {
 			catalogToolkits = append(catalogToolkits, catalogToolkit{position: len(frozenTools), toolkitID: toolID})
@@ -1186,6 +1194,12 @@ var _ CurrentApplicationVersionFreezer = (*CurrentApplicationToolSnapshotService
 // toolkit's INSTANCE name is offered to the match alongside its type, because an
 // operator may have named either.
 //
+// The second result is false when the block removed every selected name. That
+// is not the same as a selection nobody made: an empty `selected_tools` means
+// every tool, so the caller must leave such a toolkit out instead of freezing
+// an empty list. The saved row is never changed, so the selection is back when
+// the block is lifted.
+//
 // The map is rebuilt only when something is actually removed. The common case is
 // an empty policy or a toolkit none of whose tools are blocked, and rebuilding
 // on every toolkit of every execution to change nothing is a cost paid for
@@ -1196,13 +1210,13 @@ func withoutBlockedSelectedTools(
 	toolkitType string,
 	toolkitName string,
 	settings map[string]any,
-) map[string]any {
+) (unblocked map[string]any, anySelected bool) {
 	if policy.Empty() || settings == nil {
-		return settings
+		return settings, true
 	}
 	selected, ok := settings["selected_tools"].([]any)
 	if !ok || len(selected) == 0 {
-		return settings
+		return settings, true
 	}
 
 	kept := make([]any, 0, len(selected))
@@ -1220,7 +1234,10 @@ func withoutBlockedSelectedTools(
 		kept = append(kept, entry)
 	}
 	if len(kept) == len(selected) {
-		return settings
+		return settings, true
+	}
+	if len(kept) == 0 {
+		return nil, false
 	}
 
 	rebuilt := make(map[string]any, len(settings))
@@ -1228,7 +1245,7 @@ func withoutBlockedSelectedTools(
 		rebuilt[key] = value
 	}
 	rebuilt["selected_tools"] = kept
-	return rebuilt
+	return rebuilt, true
 }
 
 // withPinnedTools writes an approved custom MCP server's pinned tools into
