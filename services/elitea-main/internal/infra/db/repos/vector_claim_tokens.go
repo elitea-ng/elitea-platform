@@ -571,13 +571,17 @@ func conversationExists(ctx context.Context, tx pgx.Tx, turn conversationTurn) (
 // direct toolkit call from the UI or an API, a toolkit discovery) or with a
 // stream that is not a chat GUID.
 func (s *VectorClaimTokens) executionConversation(ctx context.Context, executionID string, generation int64) (conversationTurn, error) {
+	return executionConversationOf(ctx, s.pool, executionID, generation)
+}
+
+func executionConversationOf(ctx context.Context, pool *pgxpool.Pool, executionID string, generation int64) (conversationTurn, error) {
 	var (
 		root       string
 		projection objectids.ProjectID
 		stream     string
 		origin     string
 	)
-	err := s.pool.QueryRow(ctx, `
+	err := pool.QueryRow(ctx, `
 WITH RECURSIVE lineage (execution_id, generation, depth) AS (
     SELECT $1::text, $2::bigint, 0
   UNION ALL

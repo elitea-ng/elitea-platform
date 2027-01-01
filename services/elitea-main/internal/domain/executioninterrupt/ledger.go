@@ -48,6 +48,9 @@ type DecideInput struct {
 	Selector     Selector
 	InterruptKey string
 	Canonical    []byte
+	// InThisChat keeps the answer for the rest of the conversation (ADR-0080). It
+	// is not a part of the decision that the worker reads.
+	InThisChat bool
 }
 
 // DecideResult is the 200 body plus what Wave 2 needs for the

@@ -12311,6 +12311,7 @@
   "projectBackup.leftOut.reason.chat_message_subagent_lanes": "The lanes of sub-agents in a chat are run data.",
   "projectBackup.leftOut.reason.chat_message_trace_step": "The trace of tool calls in a chat is run data.",
   "projectBackup.leftOut.reason.chat_messages_context": "The context of chat turns is run data.",
+  "projectBackup.leftOut.reason.conversation_discovery_clearances": "What a person allowed in one chat is authority. A backup never carries it.",
   "projectBackup.leftOut.reason.conversation_skill_settings": "The skill choices of one chat are not carried.",
   "projectBackup.leftOut.reason.conversation_skills": "The skills that a person picked in one chat are not carried.",
   "projectBackup.leftOut.reason.delegation_grants": "Delegation grants are authority. A backup never carries authority.",

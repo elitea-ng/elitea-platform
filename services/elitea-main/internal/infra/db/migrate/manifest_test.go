@@ -2612,7 +2612,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 286: tenant/0286_pipeline_trigger_conversation_indexes.sql, the partial
 	// indexes of the conversations that schedules and triggers made (ADR-0078,
 	// issue 4877).
-	require.EqualValues(t, 286, Head(tenant))
+	//
+	// 291: tenant/0291_discovery_clearances.sql, what a person allowed in one
+	// chat for the tools the model found, the questions of a turn, and the mark
+	// of a toolkit that Auto-discovery attached (ADR-0080, issue 5040). 287 to
+	// 290 belong to other changes. No permission.
+	require.EqualValues(t, 291, Head(tenant))
 
 	// The agentstate scope is this branch's, and it is counted separately: the
 	// native runtime's ADK sessions and graph checkpoints live in their own

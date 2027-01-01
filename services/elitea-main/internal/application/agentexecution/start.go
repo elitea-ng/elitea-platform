@@ -434,6 +434,9 @@ type CurrentApplicationStartService struct {
 	// discovery is the installation's gate for Auto-discovery (WithDiscovery,
 	// discovery.go); nil leaves the request field in charge, as before.
 	discovery DiscoveryGate
+	// discoveryAttachments lists the toolkits that Auto-discovery attached to a
+	// conversation (discovery_attached.go); nil marks none.
+	discoveryAttachments DiscoveryAttachments
 }
 
 // WithAttachmentImages attaches the reader that lets an attached IMAGE reach
@@ -643,6 +646,9 @@ func (service *CurrentApplicationStartService) startCurrentApplication(
 	// #1826, #1900: the entries the instructions show and their marks' tag,
 	// so a brief can name them.
 	input.RecalledMemory, input.RecalledMemoryTag = recalledMemoryInput(agentMemory, input.GetApplication())
+	if err := service.floorAttachedToolkits(ctx, request.ProjectID, request.ConversationUUID, input); err != nil {
+		return CurrentApplicationStartOutcome{}, err
+	}
 	grant, chain, err := service.admitUnattended(ctx, unattendedTarget{
 		request: request.Unattended, continuation: request.UnattendedContinuation,
 		capabilityID: executiondomain.AgentApplicationCapability, input: input,

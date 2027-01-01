@@ -334,6 +334,11 @@ message OrchestratorConfigV1 {
   // floor. Main grants a run that has it only to a claim with the worker
   // capability "runtime.orchestrator_governed.v1".
   optional bool discovery_floor = 17;
+  // The toolkits of the conversation that Auto-discovery attached, by GUID
+  // (ADR-0080, #5040). Their calls are under the floor in this turn, also when
+  // `enabled` is false: a turn without Auto-discovery sends this field alone.
+  // Empty for every other turn. The same worker capability as discovery_floor.
+  repeated string floored_toolkit_ids = 18;
   reserved 6 to 15;
   // Set when the installation's Auto-discovery mode is past `legacy`
   // (ADR-0080). It then replaces capability_index_json as what the model

@@ -6844,6 +6844,7 @@ mod internal_tools_graph {
                 max_delegation_depth: 2,
                 capability_list: None,
                 discovery_floor: None,
+                floored_toolkit_ids: Vec::new(),
             },
         )
         .expect("orchestrator config");
@@ -7065,6 +7066,7 @@ mod internal_tools_graph {
                         max_delegation_depth: 2,
                         capability_list: None,
                         discovery_floor: None,
+                        floored_toolkit_ids: Vec::new(),
                     },
                 )
                 .expect("orchestrator config"),
@@ -7285,6 +7287,7 @@ mod internal_tools_graph {
                     max_delegation_depth: 2,
                     capability_list: None,
                     discovery_floor: None,
+                    floored_toolkit_ids: Vec::new(),
                 },
             )
             .expect("orchestrator config"),

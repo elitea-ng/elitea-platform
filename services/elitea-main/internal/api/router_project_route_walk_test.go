@@ -17,6 +17,7 @@ import (
 	v2artifacts "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/artifacts"
 	v2convs "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
 	v2conversationskills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversationskills"
+	v2discoveryclearances "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/discoveryclearances"
 	v2entityfolders "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/entityfolders"
 	v2evaluation "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
 	v2folders "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/folders"
@@ -111,6 +112,9 @@ func newProjectRouteWalkRouter(t *testing.T) chi.Router {
 		EntityFoldersRepo:  struct{ v2entityfolders.Repository }{},
 		ConversationSkillsRepo: struct {
 			v2conversationskills.Repository
+		}{},
+		DiscoveryClearancesRepo: struct {
+			v2discoveryclearances.Repository
 		}{},
 		SkillTrustRepo:     struct{ v2skilltrust.Repository }{},
 		TagsRepo:           struct{ v2tags.Repository }{},

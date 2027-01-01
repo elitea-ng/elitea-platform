@@ -16,11 +16,11 @@ use super::runtime_context::{
     AgentMemoryRememberRequest, AgentMemoryRemembered, ArtifactDeleteOutcome,
     ArtifactDeleteRequest, ArtifactListOutcome, ArtifactListRequest, ArtifactReadOutcome,
     ArtifactReadRequest, ArtifactWriteOutcome, ArtifactWriteRequest, ClaimScopedEliteaContext,
-    HandFloorRequest, HttpActionRpcError, HttpActionRpcResponse, MarketplaceWorkforceRequest,
-    ProjectContextWriteOutcome, ProjectContextWriteRequest, ProposeAgentRequest,
-    ProposeDismissalRequest, RuntimeApplicationVersion, RuntimeAttachmentObject,
-    RuntimeContextClient, RuntimeContextError, SkillWriteOutcome, SkillWriteRequest,
-    WebhookGrantUseAnswer, WebhookGrantUseRequest,
+    DiscoveryCallAnswer, DiscoveryCallRequest, HandFloorRequest, HttpActionRpcError,
+    HttpActionRpcResponse, MarketplaceWorkforceRequest, ProjectContextWriteOutcome,
+    ProjectContextWriteRequest, ProposeAgentRequest, ProposeDismissalRequest,
+    RuntimeApplicationVersion, RuntimeAttachmentObject, RuntimeContextClient, RuntimeContextError,
+    SkillWriteOutcome, SkillWriteRequest, WebhookGrantUseAnswer, WebhookGrantUseRequest,
 };
 
 /// Shared platform transport facade. Invocation authority is always supplied
@@ -201,6 +201,18 @@ impl PlatformClient {
     ) -> Result<WebhookGrantUseAnswer, RuntimeContextError> {
         self.runtime_context
             .use_webhook_grant(authority, request)
+            .await
+    }
+
+    /// The check of one call of a tool that the model found itself (ADR-0080,
+    /// #5040). An error is never a yes.
+    pub(crate) async fn check_discovery_call(
+        &self,
+        authority: &ClaimBoundRuntimeContextAuthority,
+        request: &DiscoveryCallRequest<'_>,
+    ) -> Result<DiscoveryCallAnswer, RuntimeContextError> {
+        self.runtime_context
+            .check_discovery_call(authority, request)
             .await
     }
 

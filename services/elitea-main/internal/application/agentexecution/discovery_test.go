@@ -406,12 +406,15 @@ func TestALaunchIsRefusedForAWorkerThatDoesNotKnowTheFloor(t *testing.T) {
 // carried: a legacy continuation is as it was.
 func TestAContinuationKeepsTheDiscoveryFloor(t *testing.T) {
 	floored := &runtimev1.OrchestratorConfigV1{Enabled: true, CapabilityIndexJson: []byte("[]"), DiscoveryFloor: proto.Bool(true)}
+	// A turn without Auto-discovery in a chat with a toolkit that it attached.
+	kept := &runtimev1.OrchestratorConfigV1{FlooredToolkitIds: []string{objectids.ToolkitIDFromTestNumber(5).String()}}
 	for name, tc := range map[string]struct {
 		config *runtimev1.OrchestratorConfigV1
 		kept   bool
 	}{
 		"floored": {floored, true},
 		"legacy":  {&runtimev1.OrchestratorConfigV1{Enabled: true}, false},
+		"kept":    {kept, true},
 		"none":    {nil, false},
 	} {
 		paused := &runtimev1.AgentExecutionInputV1{OrchestratorConfig: tc.config, ContextSettings: []byte(`{}`)}
@@ -420,7 +423,7 @@ func TestAContinuationKeepsTheDiscoveryFloor(t *testing.T) {
 		if err := restoreContinuationContext(policy, continued); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		if got := continued.GetOrchestratorConfig(); (got != nil) != tc.kept || (tc.kept && !proto.Equal(got, floored)) {
+		if got := continued.GetOrchestratorConfig(); (got != nil) != tc.kept || (tc.kept && !proto.Equal(got, tc.config)) {
 			t.Errorf("%s: continued with %v", name, got)
 		}
 	}

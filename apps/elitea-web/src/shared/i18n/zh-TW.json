@@ -12301,6 +12301,7 @@
   "projectBackup.leftOut.reason.chat_message_subagent_lanes": "聊天中子代理的分支屬於執行資料。",
   "projectBackup.leftOut.reason.chat_message_trace_step": "聊天中工具呼叫的追蹤屬於執行資料。",
   "projectBackup.leftOut.reason.chat_messages_context": "聊天輪次的上下文屬於執行資料。",
+  "projectBackup.leftOut.reason.conversation_discovery_clearances": "某人在單一聊天中允許的內容屬於權限。備份一律不會帶走。",
   "projectBackup.leftOut.reason.conversation_skill_settings": "單一聊天中的技能選擇不會帶走。",
   "projectBackup.leftOut.reason.conversation_skills": "某人在單一聊天中選用的技能不會帶走。",
   "projectBackup.leftOut.reason.delegation_grants": "委派授權屬於權限。備份一律不會帶走權限。",

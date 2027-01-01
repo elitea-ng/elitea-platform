@@ -12301,6 +12301,7 @@
   "projectBackup.leftOut.reason.chat_message_subagent_lanes": "聊天中子智能体的分支属于运行数据。",
   "projectBackup.leftOut.reason.chat_message_trace_step": "聊天中工具调用的跟踪属于运行数据。",
   "projectBackup.leftOut.reason.chat_messages_context": "聊天轮次的上下文属于运行数据。",
+  "projectBackup.leftOut.reason.conversation_discovery_clearances": "某人在单个聊天中允许的内容属于权限。备份一律不会带走。",
   "projectBackup.leftOut.reason.conversation_skill_settings": "单个聊天中的技能选择不会带走。",
   "projectBackup.leftOut.reason.conversation_skills": "某人在单个聊天中选用的技能不会带走。",
   "projectBackup.leftOut.reason.delegation_grants": "委托授权属于权限。备份一律不会带走权限。",

@@ -33,10 +33,10 @@ use crate::protocol::control::{
     ClaimBoundRuntimeContextAuthority, RuntimeContextRedemptionBinding,
 };
 use crate::protocol::elitea::runtime::v1::{
-    AdmitExternalWaitRequestV1, ExternalWaitAdmissionOutcomeV1, ForgetAgentMemoryRequestV1,
-    HandFloorRequestV1, MarketplaceWorkforceRequestV1, ProposeAgentRequestV1,
-    ProposeDismissalRequestV1, RecallAgentMemoryRequestV1, RememberAgentMemoryRequestV1,
-    UseWebhookGrantRequestV1,
+    AdmitExternalWaitRequestV1, CheckDiscoveryCallRequestV1, ExternalWaitAdmissionOutcomeV1,
+    ForgetAgentMemoryRequestV1, HandFloorRequestV1, MarketplaceWorkforceRequestV1,
+    ProposeAgentRequestV1, ProposeDismissalRequestV1, RecallAgentMemoryRequestV1,
+    RememberAgentMemoryRequestV1, UseWebhookGrantRequestV1,
 };
 use crate::protocol::elitea::runtime::v1::{
     BoundToolInvocationV1, CredentialEnvelopeKindV1, DigestAlgorithmV1, DigestV1,
@@ -92,6 +92,7 @@ const AGENT_MEMORY_FORGET_SCHEMA: &str = "elitea.runtime.agent-memory-forget.v1"
 /// The turn-taking hand-off's schema (ADR-0050 decision 11, #1611).
 const HAND_FLOOR_SCHEMA: &str = "elitea.runtime.hand-floor.v1";
 const WEBHOOK_GRANT_USE_SCHEMA: &str = "elitea.runtime.webhook-grant-use.v1";
+const DISCOVERY_CLEARANCE_SCHEMA: &str = "elitea.runtime.discovery-clearance.v1";
 const EXTERNAL_WAIT_AUTHORITY_MALFORMED: &str = "the wait admission authority is malformed";
 /// The bound of an admission's tool result (ADR-0045 A1.1: the ledger's bound
 /// on a decision).
@@ -1115,6 +1116,49 @@ impl RuntimeContextClient {
         timeout(self.config.deadline, operation)
             .await
             .map_err(|_| RuntimeContextError::Timeout("the webhook grant check timed out"))?
+    }
+
+    /// Ask Main about ONE call of a tool that the model found itself
+    /// (ADR-0080, #5040): whether it runs, asks the person or does not run.
+    /// Main writes the question down in the same step. Any error is the
+    /// caller's "ask" before a question and its "do not run" after one.
+    pub(crate) async fn check_discovery_call(
+        &self,
+        authority: &ClaimBoundRuntimeContextAuthority,
+        request: &DiscoveryCallRequest<'_>,
+    ) -> Result<DiscoveryCallAnswer, RuntimeContextError> {
+        let binding = authority.redemption_binding();
+        validate_binding(&binding)?;
+        let request = scoped(
+            &binding,
+            CheckDiscoveryCallRequestV1 {
+                scope: Some(scope(&binding)),
+                request_json: encode_bounded_body(request, MAX_DISCOVERY_CALL_REQUEST_BYTES)?,
+            },
+            DISCOVERY_CALL_AUTHORITY_MALFORMED,
+        )?;
+        let mut rpc = self.rpc();
+        let operation = async {
+            let body = rpc
+                .check_discovery_call(request)
+                .await
+                .map_err(|status| {
+                    context_status(
+                        status,
+                        Some(RuntimeContextError::Rejected(
+                            "the check of a found tool's call was refused",
+                        )),
+                    )
+                })?
+                .into_inner()
+                .response_json;
+            discovery_call_response(&bounded_document(body, self.config.max_response_bytes)?)
+        };
+        timeout(self.config.deadline, operation)
+            .await
+            .map_err(|_| {
+                RuntimeContextError::Timeout("the check of a found tool's call timed out")
+            })?
     }
 
     /// Hand the floor to other agents in the claimed run's conversation
@@ -2477,6 +2521,72 @@ fn webhook_grant_use_response(body: &[u8]) -> Result<WebhookGrantUseAnswer, Runt
     if answer.schema_version != WEBHOOK_GRANT_USE_SCHEMA {
         return Err(RuntimeContextError::InvalidResponse(
             "the webhook grant check response has an unexpected schema",
+        ));
+    }
+    Ok(answer)
+}
+
+/// When the call is checked.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum DiscoveryCallPhase {
+    /// Before a question: does the call need one.
+    Judge,
+    /// A person approved the call: may it still run.
+    Dispatch,
+}
+
+/// The check of one call (`RuntimeDiscoveryClearanceRequest` in Main). The
+/// person, the chat and the turn are Main's: the claim names the run.
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize)]
+pub(crate) struct DiscoveryCallRequest<'a> {
+    pub(crate) phase: DiscoveryCallPhase,
+    pub(crate) call_id: &'a str,
+    pub(crate) toolkit_name: &'a str,
+    pub(crate) toolkit_type: &'a str,
+    pub(crate) tool_name: &'a str,
+    pub(crate) call_name: &'a str,
+    pub(crate) argument_digest: &'a str,
+    /// The version of the saved agent or pipeline that makes the call; empty
+    /// for a toolkit of the chat.
+    pub(crate) agent_version_id: &'a str,
+    pub(crate) platform_tool: bool,
+    pub(crate) always_ask: bool,
+}
+
+/// Main's verdict for one call.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum DiscoveryCallVerdict {
+    Run,
+    Ask,
+    Refuse,
+}
+
+/// Main's answer to one check.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct DiscoveryCallAnswer {
+    schema_version: String,
+    pub(crate) verdict: DiscoveryCallVerdict,
+    /// What the model reads for a call that does not run.
+    #[serde(default)]
+    pub(crate) message: String,
+}
+
+const MAX_DISCOVERY_CALL_REQUEST_BYTES: usize = 8 * 1024;
+const DISCOVERY_CALL_AUTHORITY_MALFORMED: &str =
+    "the authority of the check of a found tool's call is malformed";
+
+/// Main's answer to a check: the object of the expected schema, and nothing
+/// else. An answer that does not read is an error, never a yes.
+fn discovery_call_response(body: &[u8]) -> Result<DiscoveryCallAnswer, RuntimeContextError> {
+    let answer: DiscoveryCallAnswer = serde_json::from_slice(body).map_err(|_| {
+        RuntimeContextError::InvalidResponse("the answer for a found tool's call is malformed")
+    })?;
+    if answer.schema_version != DISCOVERY_CLEARANCE_SCHEMA {
+        return Err(RuntimeContextError::InvalidResponse(
+            "the answer for a found tool's call has an unexpected schema",
         ));
     }
     Ok(answer)

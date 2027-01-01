@@ -400,3 +400,184 @@ async fn an_unattended_sub_agent_is_not_offered_a_tool_the_floor_asks_for() {
         assert_eq!(offered, floor.is_none(), "{child}");
     }
 }
+
+/// The `phase` and the version of every call that Main was asked about.
+fn checks(harness: &Harness) -> Vec<(String, String)> {
+    let text = |value: &serde_json::Value| value.as_str().expect("a text").to_owned();
+    harness
+        .call_answers
+        .seen()
+        .iter()
+        .map(|call| (text(&call["phase"]), text(&call["agent_version_id"])))
+        .collect()
+}
+
+fn launched(kind: &str) -> Harness {
+    if kind == "agent" {
+        return Harness::new(outcomes("release 1.2 is shipped")).at(RiskTier::Low);
+    }
+    Harness::with_published(
+        "pipeline",
+        &if kind == "llm node" {
+            llm_pipeline()
+        } else {
+            tool_pipeline()
+        },
+        Vec::new(),
+        if kind == "llm node" {
+            outcomes("release 1.2 is shipped")
+                .into_iter()
+                .enumerate()
+                .map(|(index, outcome)| {
+                    if index == 0 {
+                        launch_call("pipeline")
+                    } else {
+                        outcome
+                    }
+                })
+                .collect()
+        } else {
+            pipeline_outcomes()
+        },
+    )
+    .at(RiskTier::Low)
+    .read_only()
+}
+
+/// A pipeline whose only node is a model with the tool.
+fn llm_pipeline() -> serde_json::Value {
+    let mut version = tool_pipeline();
+    version["instructions"] = serde_json::json!(
+        "state:\n  input: str\n  messages: list\n  answer: str\nentry_point: lookup\nnodes:\n  - id: lookup\n    type: llm\n    tool_names:\n      release intelligence: [lookup_release]\n    input_mapping:\n      task: {type: variable, value: input}\n    input: [input]\n    output: [answer]\n    transition: END\n"
+    );
+    version
+}
+
+const STARTED: [&str; 3] = ["agent", "pipeline", "llm node"];
+
+/// Main said "run": no card, and the call is checked once, as a call of the
+/// version that makes it.
+#[tokio::test(flavor = "current_thread")]
+async fn a_call_that_main_lets_run_asks_nobody() {
+    for kind in STARTED {
+        let harness = launched(kind);
+        *harness.call_answers.judge.lock().expect("the verdict") = ("run", "");
+        finished(&harness.run(&root_request(1)).await);
+        assert_eq!(harness.lookups(), 1, "{kind}");
+        let version = ApplicationVersionId::from_test_number(LAUNCHED_VERSION).to_string();
+        assert_eq!(
+            checks(&harness),
+            [("judge".to_owned(), version)].as_slice(),
+            "{kind}"
+        );
+        let call = &harness.call_answers.seen()[0];
+        assert_eq!(call["toolkit_name"], "release intelligence", "{kind}");
+        assert_eq!(call["toolkit_type"], "mcp", "{kind}");
+        assert_eq!(call["tool_name"], "lookup_release", "{kind}");
+        assert_eq!(call["always_ask"], false, "{kind}");
+        assert_eq!(call["platform_tool"], false, "{kind}");
+    }
+}
+
+/// The card and the check name one call with the same id, tool and digest:
+/// Main finds the question of a card by them.
+#[tokio::test(flavor = "current_thread")]
+async fn the_card_of_a_call_carries_what_main_was_asked_with() {
+    for kind in STARTED {
+        let harness = launched(kind);
+        let card = floor_card(&harness.run(&root_request(1)).await);
+        let pending = &card["response_metadata"]["hitl_interrupts"][0];
+        let call = &harness.call_answers.seen()[0];
+        for (of_card, of_call) in [
+            ("tool_call_id", "call_id"),
+            ("tool_name", "call_name"),
+            ("toolkit_name", "toolkit_name"),
+            ("argument_digest", "argument_digest"),
+        ] {
+            assert!(pending[of_card].is_string(), "{kind} {of_card}: {pending}");
+            assert_eq!(pending[of_card], call[of_call], "{kind} {of_card}");
+        }
+    }
+}
+
+/// Main said no: nobody is asked and the tool does not run.
+#[tokio::test(flavor = "current_thread")]
+async fn a_call_that_main_refuses_neither_asks_nor_runs() {
+    for kind in STARTED {
+        let harness = launched(kind);
+        *harness.call_answers.judge.lock().expect("the verdict") =
+            ("refuse", "An administrator has paused this tool.");
+        finished(&harness.run(&root_request(1)).await);
+        assert_eq!(harness.lookups(), 0, "{kind}");
+        if kind != "pipeline" {
+            let requests = harness.requests_of("child-model");
+            assert!(
+                requests[1].to_string().contains("has paused this tool"),
+                "{kind}: {}",
+                requests[1]
+            );
+        }
+    }
+}
+
+/// What the person approved can be forbidden before the answer comes.
+#[tokio::test(flavor = "current_thread")]
+async fn an_approved_call_that_is_no_longer_allowed_does_not_run() {
+    for kind in STARTED {
+        for (verdict, message) in [
+            ("refuse", "The person does not have the permission."),
+            ("no verdict", ""),
+        ] {
+            let harness = launched(kind);
+            let card = floor_card(&harness.run(&root_request(1)).await);
+            *harness.call_answers.dispatch.lock().expect("the verdict") = (verdict, message);
+            finished(&harness.run(&decision_request(&card, "approve", 2)).await);
+            assert_eq!(harness.lookups(), 0, "{kind} {verdict}");
+        }
+    }
+}
+
+/// An answer that does not read is never a yes.
+#[tokio::test(flavor = "current_thread")]
+async fn without_an_answer_of_main_the_person_is_asked() {
+    for kind in STARTED {
+        let harness = launched(kind);
+        *harness.call_answers.judge.lock().expect("the verdict") = ("yes", "");
+        finished(&asks_then_runs_once(&harness).await);
+    }
+}
+
+/// A toolkit that Auto-discovery attached to the chat keeps its questions, in
+/// a turn with Auto-discovery off too. The same toolkit that a person attached
+/// runs as before, and Main is not asked about it.
+#[tokio::test(flavor = "current_thread")]
+async fn a_toolkit_kept_in_the_chat_still_asks() {
+    let kept = remote_mcp_tool()["id"].as_str().expect("an id").to_owned();
+    for enabled in [true, false] {
+        for ids in [vec![kept.clone()], Vec::new()] {
+            let asks = !ids.is_empty();
+            let harness = Harness::new(vec![
+                TestModelGatewayOutcome::Response(mcp_tool_call_response()),
+                TestModelGatewayOutcome::Response(text_response("orchestrated")),
+            ])
+            .at(RiskTier::Low);
+            let mut request = root_request(1);
+            request.payload.tools.push(remote_mcp_tool());
+            let binding = orchestrator_binding_with(enabled, None, ids)
+                .with_approval_policy(Arc::clone(&harness.approval));
+            let run = drive_bound(&harness.assembler(), &request, binding).await;
+            if asks {
+                floor_card(&run);
+                assert_eq!(
+                    checks(&harness),
+                    [("judge".to_owned(), String::new())].as_slice(),
+                    "enabled: {enabled}"
+                );
+            } else {
+                finished(&run);
+                assert!(checks(&harness).is_empty(), "enabled: {enabled}");
+            }
+            assert_eq!(harness.lookups(), usize::from(!asks), "enabled: {enabled}");
+        }
+    }
+}

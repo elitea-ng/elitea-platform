@@ -55,6 +55,7 @@ import (
 	v2dbactions "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/dbactions"
 	v2deepwiki "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/deepwiki"
 	desktopopsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/desktopops"
+	v2discoveryclearances "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/discoveryclearances"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	v2entityfolders "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/entityfolders"
 	v2evaluation "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
@@ -4205,7 +4206,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		// Skills pinned to a conversation and a project's trust in foreign skill
 		// text (skills epic 2169). The start paths read the same pins through
 		// the runtime composition.
-		ConversationSkillsRepo: conversationSkillsRepository(pool),
+		ConversationSkillsRepo:  conversationSkillsRepository(pool),
+		DiscoveryClearancesRepo: discoveryClearancesRepository(pool),
 		// A delegation grant proposed while the governed profile is on is
 		// approved through its ADR-0040 change request (ADR-0044 amendment 1).
 		DelegationGoverned: func(context.Context) bool { return credentialAdmission.Governed() },
@@ -4465,6 +4467,13 @@ func skillsRepository(pool *pgxpool.Pool, store storage.ObjectStore) v2skills.Re
 		return nil
 	}
 	return dbrepos.NewSkillsRepo(pool).WithObjectStore(store)
+}
+
+func discoveryClearancesRepository(pool *pgxpool.Pool) v2discoveryclearances.Repository {
+	if pool == nil {
+		return nil
+	}
+	return dbrepos.NewDiscoveryClearanceList(pool)
 }
 
 func conversationSkillsRepository(pool *pgxpool.Pool) v2conversationskills.Repository {

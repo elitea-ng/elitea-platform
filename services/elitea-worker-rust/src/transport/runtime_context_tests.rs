@@ -9,8 +9,9 @@ use super::input_content::content_fake::{ContextAnswer, ContextCall, ContextRout
 use super::runtime_context::{
     AgentMemoryForgetRequest, AgentMemoryRecallRequest, AgentMemoryRememberRequest,
     ArtifactDeleteRequest, ArtifactListRequest, ArtifactReadRequest, ArtifactWriteRequest,
-    ProposeAgentProfile, ProposeAgentRequest, ProposeAgentSeed, RuntimeContextClient,
-    RuntimeContextConfig, RuntimeContextError, WebhookGrantUseRequest,
+    DiscoveryCallPhase, DiscoveryCallRequest, DiscoveryCallVerdict, ProposeAgentProfile,
+    ProposeAgentRequest, ProposeAgentSeed, RuntimeContextClient, RuntimeContextConfig,
+    RuntimeContextError, WebhookGrantUseRequest,
 };
 use crate::agents::runtime::{NativeAgentAssemblyError, NativeAgentAssemblyErrorCode};
 use crate::protocol::control::test_runtime_context_authority;
@@ -1579,6 +1580,92 @@ async fn register_saved_child_scope_validates_bounds_and_scope_ref_fail_closed()
             .unwrap_err(),
         HttpActionRpcError::PolicyDenied
     );
+}
+
+fn discovery_call_request() -> DiscoveryCallRequest<'static> {
+    DiscoveryCallRequest {
+        phase: DiscoveryCallPhase::Judge,
+        call_id: "call-1",
+        toolkit_name: "team-github",
+        toolkit_type: "github",
+        tool_name: "create_issue",
+        call_name: "create_issue_2",
+        argument_digest: "sha256:aaaa",
+        agent_version_id: "",
+        platform_tool: false,
+        always_ask: true,
+    }
+}
+
+/// ADR-0080: one claim-bound call for one call of a found tool, every field of
+/// it in the request, and the answer read strictly.
+#[tokio::test(flavor = "current_thread")]
+async fn the_check_of_a_found_tool_is_one_claim_bound_call_and_reads_the_verdict() {
+    for (text, verdict, message) in [
+        ("run", DiscoveryCallVerdict::Run, ""),
+        ("ask", DiscoveryCallVerdict::Ask, ""),
+        (
+            "refuse",
+            DiscoveryCallVerdict::Refuse,
+            "Do not call it again.",
+        ),
+    ] {
+        let raw = serde_json::json!({
+            "schema_version": "elitea.runtime.discovery-clearance.v1",
+            "verdict": text,
+            "message": message,
+        })
+        .to_string();
+        let (client, captured) = fake_client(ok(&raw), Duration::from_secs(1), 32 * 1_024);
+        let answer = client
+            .check_discovery_call(&test_runtime_context_authority(), &discovery_call_request())
+            .await
+            .expect("an answer");
+        assert_eq!(
+            (answer.verdict, answer.message.as_str()),
+            (verdict, message)
+        );
+        let calls = captured.lock().expect("captured call");
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].route, "discovery-calls/check");
+        let sent: serde_json::Value = serde_json::from_slice(&calls[0].body).expect("a JSON body");
+        assert_eq!(
+            sent,
+            serde_json::json!({
+                "phase": "judge",
+                "call_id": "call-1",
+                "toolkit_name": "team-github",
+                "toolkit_type": "github",
+                "tool_name": "create_issue",
+                "call_name": "create_issue_2",
+                "argument_digest": "sha256:aaaa",
+                "agent_version_id": "",
+                "platform_tool": false,
+                "always_ask": true,
+            })
+        );
+    }
+}
+
+/// An answer that does not read is an error: nothing in it can be a yes.
+#[tokio::test(flavor = "current_thread")]
+async fn an_answer_for_a_found_tool_that_does_not_read_is_an_error() {
+    for raw in [
+        "not json",
+        "{}",
+        r#"{"schema_version":"elitea.runtime.other.v1","verdict":"run","message":""}"#,
+        r#"{"schema_version":"elitea.runtime.discovery-clearance.v1","verdict":"yes"}"#,
+        r#"{"schema_version":"elitea.runtime.discovery-clearance.v1","verdict":"run","extra":1}"#,
+    ] {
+        let (client, _) = fake_client(ok(raw), Duration::from_secs(1), 32 * 1_024);
+        let result = client
+            .check_discovery_call(&test_runtime_context_authority(), &discovery_call_request())
+            .await;
+        assert!(
+            matches!(result, Err(RuntimeContextError::InvalidResponse(_))),
+            "{raw}"
+        );
+    }
 }
 
 fn webhook_grant_request() -> WebhookGrantUseRequest {

@@ -12301,6 +12301,7 @@
   "projectBackup.leftOut.reason.chat_message_subagent_lanes": "נתיבי תת-הסוכנים בצ'אט הם נתוני הרצה.",
   "projectBackup.leftOut.reason.chat_message_trace_step": "מעקב הקריאות לכלים בצ'אט הוא נתוני הרצה.",
   "projectBackup.leftOut.reason.chat_messages_context": "ההקשר של תורות הצ'אט הוא נתוני הרצה.",
+  "projectBackup.leftOut.reason.conversation_discovery_clearances": "מה שאדם אישר בשיחה אחת הוא סמכות. גיבוי לעולם אינו מעביר אותה.",
   "projectBackup.leftOut.reason.conversation_skill_settings": "בחירות המיומנויות של שיחה אחת אינן מועברות.",
   "projectBackup.leftOut.reason.conversation_skills": "המיומנויות שאדם בחר בשיחה אחת אינן מועברות.",
   "projectBackup.leftOut.reason.delegation_grants": "הענקות האצלה הן סמכות. גיבוי לעולם אינו מעביר סמכות.",

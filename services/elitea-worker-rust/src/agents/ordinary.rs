@@ -456,6 +456,14 @@ impl OrdinaryNativeAgentAssembler {
                 browser: None,
             });
         }
+        // ADR-0080: Main answers the calls of the tools the model finds.
+        let tool_policy = super::discovery_clearance::attach(
+            tool_policy,
+            &self.platform,
+            &runtime_context,
+            orchestrator.as_deref(),
+            &tool_snapshot,
+        );
         // ADR-0044 Amendment 1: the root's own toolkits are limited to what
         // the run principal may use.
         let tool_snapshot =

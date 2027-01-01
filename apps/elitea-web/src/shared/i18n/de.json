@@ -12301,6 +12301,7 @@
   "projectBackup.leftOut.reason.chat_message_subagent_lanes": "Die Spuren von Sub-Agents in einem Chat sind Laufzeitdaten.",
   "projectBackup.leftOut.reason.chat_message_trace_step": "Der Trace der Tool-Aufrufe in einem Chat besteht aus Laufzeitdaten.",
   "projectBackup.leftOut.reason.chat_messages_context": "Der Kontext von Chat-Durchläufen besteht aus Laufzeitdaten.",
+  "projectBackup.leftOut.reason.conversation_discovery_clearances": "Was eine Person in einem Chat erlaubt hat, ist eine Befugnis. Ein Backup nimmt sie nie mit.",
   "projectBackup.leftOut.reason.conversation_skill_settings": "Die Skill-Auswahl eines einzelnen Chats wird nicht mitgenommen.",
   "projectBackup.leftOut.reason.conversation_skills": "Die Skills, die eine Person in einem Chat ausgewählt hat, werden nicht mitgenommen.",
   "projectBackup.leftOut.reason.delegation_grants": "Delegierungsrechte sind Befugnisse. Ein Backup nimmt nie Befugnisse mit.",

@@ -377,14 +377,18 @@ impl WorkerSubAgents {
 
 /// The argument-aware confirmation gate of a sub-agent: the untrusted-act gate
 /// of its sensitive tools, with `ask_user` pausing only when its arguments
-/// decode (#3944). An interactive child serves `ask_user`; an unattended one
+/// decode (#3944), and around them the check of the tools under the discovery
+/// floor (ADR-0080). An interactive child serves `ask_user`; an unattended one
 /// does not.
 pub(super) fn child_call_gate(
     interactive: bool,
     sensitive_tools: &SensitiveToolCatalog,
     next: Option<Arc<dyn ToolCallConfirmation>>,
 ) -> Option<Arc<dyn ToolCallConfirmation>> {
-    super::internal_tools::ask_user_gate(interactive, sensitive_tools.untrusted_act_gate(next))
+    sensitive_tools.discovery_gate(super::internal_tools::ask_user_gate(
+        interactive,
+        sensitive_tools.untrusted_act_gate(next),
+    ))
 }
 
 /// Whether the named toolset lists the same tools in any context (#1819).

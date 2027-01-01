@@ -255,6 +255,22 @@ pub trait ToolCallConfirmation: Send + Sync {
     ) -> bool {
         self.requires_confirmation(tool_name, args).await
     }
+
+    /// Elitea patch (calls of found tools, ADR-0080): why this call must not
+    /// run, asked once when everything else about the call is settled: no
+    /// confirmation is needed, or a person approved it. `Some` answers the call
+    /// with that text in place of a result, and the tool does not run. A check
+    /// that looks up live state (a permission that can be taken away between
+    /// the question and the answer) overrides this; the default refuses
+    /// nothing.
+    async fn refusal_for_call(
+        &self,
+        _call_id: &str,
+        _tool_name: &str,
+        _args: &serde_json::Value,
+    ) -> Option<String> {
+        None
+    }
 }
 
 /// Elitea patch (steering): the user messages queued against a running
@@ -2187,6 +2203,26 @@ impl ToolExecutor<'_> {
                     run_after_tool_callbacks = false;
                 }
             }
+        }
+
+        // Elitea patch: the last check of the call, after its confirmation and before anything of
+        // it runs.
+        if response_content.is_none()
+            && let Some(check) = self.tool_call_confirmation.as_ref()
+            && let Some(refusal) = check.refusal_for_call(&function_call_id, &name, &args).await
+        {
+            response_content = Some(Content {
+                role: "function".to_string(),
+                parts: vec![Part::FunctionResponse {
+                    function_response: FunctionResponseData::new(
+                        name.clone(),
+                        serde_json::json!({ "error": refusal }),
+                    ),
+                    id: id.clone(),
+                    annotations: None,
+                }],
+            });
+            run_after_tool_callbacks = false;
         }
 
         // Acquire concurrency permit after confirmation, so an approval waiting on a person

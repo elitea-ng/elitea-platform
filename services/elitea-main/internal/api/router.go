@@ -78,6 +78,7 @@ import (
 	v2delegationgrants "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/delegationgrants"
 	desktopopsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/desktopops"
 	v2discovery "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/discovery"
+	v2discoveryclearances "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/discoveryclearances"
 	v2drafts "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/drafts"
 	v2core "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	v2entitlements "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/entitlements"
@@ -561,7 +562,11 @@ type RouterConfig struct {
 	// trust in the text of skills written in other projects (ADR-0051
 	// amendment 1, A1.6).
 	ConversationSkillsRepo v2conversationskills.Repository
-	SkillTrustRepo         v2skilltrust.Repository
+	// DiscoveryClearancesRepo backs the list of what a person allowed in one chat
+	// for the tools that the model found itself (ADR-0080). Nil leaves the two
+	// routes out.
+	DiscoveryClearancesRepo v2discoveryclearances.Repository
+	SkillTrustRepo          v2skilltrust.Repository
 	// DelegationGrants backs the delegation grants of a project's composition
 	// edges (ADR-0044 amendment 1, delegation epic 2156 story S2b).
 	DelegationGrants v2delegationgrants.Service
@@ -5851,6 +5856,17 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 							Delete("/conversation_skill/prompt_lib/{projectID}/{conversationID}/{pinID}", skillPins.Unpin)
 						r.With(projectPermission("models.chat.conversation.update")).
 							Put(v2conversationskills.SettingsPath, skillPins.UpdateSettings)
+					}
+					// What the caller allowed in this chat for the tools that the model
+					// found itself (ADR-0080). Each person sees and removes their own
+					// answers only, so reading the chat is enough for both.
+					if cfg.DiscoveryClearancesRepo != nil {
+						clearances := v2discoveryclearances.NewHandler(cfg.DiscoveryClearancesRepo,
+							func(ctx context.Context, projectID, conversationID string) error {
+								return cfg.ConvsRepo.AuthorizeChatResource(ctx, projectID, "conversation", conversationID)
+							})
+						r.With(requireConversationRead).Get(v2discoveryclearances.ListPath, clearances.List)
+						r.With(requireConversationRead).Delete(v2discoveryclearances.DeletePath, clearances.Delete)
 					}
 					r.With(projectPermission("models.chat.conversations.delete")).
 						Delete("/conversation/prompt_lib/{projectID}/{conversationID}", convHandler.Delete)

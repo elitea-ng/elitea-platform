@@ -468,7 +468,7 @@ SELECT decided.revision, bumped.decision_revision, bumped.parked_execution_id, b
 		// The approval ledger (ADR-0041 decision 5): one decision row, in
 		// the transaction of the compare-and-set that won.
 		if err := recordInterruptApprovalDecision(ctx, tx, selector.ProjectID, selector.ResponseMessageID,
-			input.InterruptKey, string(decision.Action), selector.ActorUserID); err != nil {
+			input.InterruptKey, string(decision.Action), selector.ActorUserID, input.InThisChat); err != nil {
 			return err
 		}
 		// Same transaction (contract §6, §8): other tabs drop the card, and a

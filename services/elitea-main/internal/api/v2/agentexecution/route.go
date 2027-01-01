@@ -959,6 +959,18 @@ func writeStartRequestError(writer http.ResponseWriter, request *http.Request, e
 			"message":   "This agent approval was already resolved. Refresh the conversation before retrying.",
 			"retryable": false,
 		})
+	case errors.Is(err, agentexecutionapp.ErrDiscoveryAnswerOfAnotherPerson):
+		writeJSON(writer, http.StatusForbidden, map[string]any{
+			"error":     "agent_hitl_other_person",
+			"message":   discoveryOtherPersonMessage,
+			"retryable": false,
+		})
+	case errors.Is(err, agentexecutionapp.ErrDiscoveryAnswerNotOffered):
+		writeJSON(writer, http.StatusBadRequest, map[string]any{
+			"error":     "agent_hitl_chat_answer_not_offered",
+			"message":   discoveryNotOfferedMessage,
+			"retryable": false,
+		})
 	case errors.Is(err, agentexecutionapp.ErrCurrentAgentAuthorizationAlreadyResolved):
 		writeJSON(writer, http.StatusConflict, map[string]any{
 			"error":     "agent_authorization_already_resolved",
@@ -1248,7 +1260,7 @@ func currentHITLDecisions(raw json.RawMessage) ([]agentexecutionapp.CurrentHITLD
 	for _, object := range objects {
 		for key := range object {
 			switch key {
-			case "interrupt_id", "tool_call_id", "action", "value":
+			case "interrupt_id", "tool_call_id", "action", "value", "in_this_chat":
 			default:
 				return nil, false
 			}
@@ -1259,6 +1271,9 @@ func currentHITLDecisions(raw json.RawMessage) ([]agentexecutionapp.CurrentHITLD
 			return nil, false
 		}
 		if value, exists := object["tool_call_id"]; exists && json.Unmarshal(value, &decision.ToolCallID) != nil {
+			return nil, false
+		}
+		if value, exists := object["in_this_chat"]; exists && json.Unmarshal(value, &decision.InThisChat) != nil {
 			return nil, false
 		}
 		if value, exists := object["value"]; exists {

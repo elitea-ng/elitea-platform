@@ -52,6 +52,48 @@ fn launched_version() -> serde_json::Value {
 /// Answers the runtime-context reads of both runs, by route, as often as asked.
 struct LaunchRoutes {
     versions: BTreeMap<String, serde_json::Value>,
+    call_answers: Arc<CallAnswers>,
+}
+
+/// What Main answers for the calls of found tools (ADR-0080), and what it was
+/// asked. At first every call is a question, and an approved call may run.
+struct CallAnswers {
+    /// The verdict and its text before a question, and before the call runs.
+    /// Any other verdict than Main's three is an answer that does not read.
+    judge: Mutex<(&'static str, &'static str)>,
+    dispatch: Mutex<(&'static str, &'static str)>,
+    seen: Mutex<Vec<serde_json::Value>>,
+}
+
+impl Default for CallAnswers {
+    fn default() -> Self {
+        Self {
+            judge: Mutex::new(("ask", "")),
+            dispatch: Mutex::new(("run", "")),
+            seen: Mutex::default(),
+        }
+    }
+}
+
+impl CallAnswers {
+    fn answer(&self, body: &[u8]) -> ContextAnswer {
+        let call: serde_json::Value = serde_json::from_slice(body).expect("a call to check");
+        let (verdict, message) = if call["phase"] == "judge" {
+            *self.judge.lock().expect("the verdict")
+        } else {
+            *self.dispatch.lock().expect("the verdict")
+        };
+        self.seen.lock().expect("the calls").push(call);
+        ContextAnswer::from(&serde_json::json!({
+            "schema_version": "elitea.runtime.discovery-clearance.v1",
+            "verdict": verdict,
+            "message": message,
+        }))
+    }
+
+    fn seen(&self) -> Vec<serde_json::Value> {
+        self.seen.lock().expect("the calls").clone()
+    }
 }
 
 #[tonic::async_trait]
@@ -63,6 +105,9 @@ impl ContextRoutes for LaunchRoutes {
                 "project_id": "00000000-0000-0000-0000-000000000017",
                 "token": TOKEN,
             })));
+        }
+        if call.route == "discovery-calls/check" {
+            return Ok(self.call_answers.answer(&call.body));
         }
         self.versions
             .get(&call.route)
@@ -78,7 +123,10 @@ struct PublishedVersion {
     details: serde_json::Value,
 }
 
-fn runtime_context(published: &[PublishedVersion]) -> RuntimeContextClient {
+fn runtime_context(
+    published: &[PublishedVersion],
+    call_answers: Arc<CallAnswers>,
+) -> RuntimeContextClient {
     let versions = published
         .iter()
         .map(|entry| {
@@ -98,7 +146,10 @@ fn runtime_context(published: &[PublishedVersion]) -> RuntimeContextClient {
         })
         .collect();
     RuntimeContextClient::with_rpc(
-        Routes(LaunchRoutes { versions }),
+        Routes(LaunchRoutes {
+            versions,
+            call_answers,
+        }),
         RuntimeContextConfig {
             origin: "https://content.internal".to_owned(),
             deadline: std::time::Duration::from_secs(1),
@@ -222,14 +273,23 @@ fn orchestrator_binding() -> AuthorizedNativeCommandBinding {
 
 /// The run's binding, with the discovery floor flag Main sent, if any.
 fn orchestrator_binding_under(discovery_floor: Option<bool>) -> AuthorizedNativeCommandBinding {
+    orchestrator_binding_with(true, discovery_floor, Vec::new())
+}
+
+fn orchestrator_binding_with(
+    enabled: bool,
+    discovery_floor: Option<bool>,
+    floored_toolkit_ids: Vec<String>,
+) -> AuthorizedNativeCommandBinding {
     let config = super::super::orchestrator::OrchestratorConfig::from_proto(
         &crate::protocol::elitea::runtime::v1::OrchestratorConfigV1 {
-            enabled: true,
+            enabled,
             capability_index_json: Vec::new(),
             search_only_mode: false,
             total_capabilities: 0,
             max_delegation_depth: 2,
             discovery_floor,
+            floored_toolkit_ids,
             capability_list: None,
         },
     )
@@ -271,6 +331,7 @@ struct Harness {
     sessions: Arc<dyn SessionService>,
     lookups: Arc<AtomicUsize>,
     fake: FakeInternalTools,
+    call_answers: Arc<CallAnswers>,
     captured: Arc<Mutex<Vec<CapturedModelRequest>>>,
     policy: Arc<crate::toolkits::ToolAdmissionPolicy>,
     /// The approval policy of the command (the run's tier).
@@ -303,16 +364,18 @@ impl Harness {
             version: LAUNCHED_VERSION,
             details: version.clone(),
         });
+        let call_answers = Arc::new(CallAnswers::default());
         let channel = serve(None, Some(fake.clone()));
         let (gateway, captured) =
             test_model_gateway_client_with_platform(outcomes, test_model_gateway_config(), channel)
                 .expect("model gateway");
         Self {
-            platform: platform_client(runtime_context(&published)),
+            platform: platform_client(runtime_context(&published, Arc::clone(&call_answers))),
             facade: Arc::new(ModelFacade::from_gateway(gateway)),
             sessions: Arc::new(InMemorySessionService::new()),
             lookups: Arc::new(AtomicUsize::new(0)),
             fake,
+            call_answers,
             captured,
             policy: sensitive_mcp_policy(),
             approval: elitea_agent_runtime::approval_policy::ApprovalPolicy::none(),

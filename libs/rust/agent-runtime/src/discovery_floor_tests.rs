@@ -258,3 +258,88 @@ fn a_node_type_with_no_row_asks() {
         Some(ToolCategory::Write)
     );
 }
+
+/// Every check of these tests: nothing asks it.
+struct Unasked;
+
+#[async_trait::async_trait]
+impl crate::call_clearance::CallClearanceCheck for Unasked {
+    async fn judge(
+        &self,
+        _: &crate::call_clearance::ClearanceCall<'_>,
+    ) -> crate::call_clearance::CallVerdict {
+        crate::call_clearance::CallVerdict::Ask
+    }
+
+    async fn refusal(&self, _: &crate::call_clearance::ClearanceCall<'_>) -> Option<String> {
+        None
+    }
+
+    fn for_agent_version(
+        &self,
+        _: elitea_object_ids::ApplicationVersionId,
+    ) -> Arc<dyn crate::call_clearance::CallClearanceCheck> {
+        Arc::new(Self)
+    }
+}
+
+/// A question under the floor carries the check, a read has one of its own,
+/// and a pipeline node that is no tool has none: a person answers it always.
+#[test]
+fn the_questions_of_the_floor_carry_the_check() {
+    let plain = policy(RiskTier::Low).with_call_clearance(Arc::new(Unasked));
+    assert!(
+        plain
+            .checked_read_in("github", "Kit", None, "get_issue")
+            .is_none(),
+        "no floor, no check"
+    );
+    let floored = plain.with_discovery_floor();
+    for (toolkit, tool, asks) in SAMPLES {
+        let read = floored.checked_read_in(toolkit, "Kit", None, tool);
+        let question = floored.sensitive_tool(toolkit, "Kit", tool);
+        assert_eq!(read.is_some(), asks.is_none(), "{toolkit}.{tool}");
+        assert_eq!(question.is_some(), asks.is_some(), "{toolkit}.{tool}");
+        let question = read.or(question).expect("one of the two");
+        assert!(question.clearance().is_some(), "{toolkit}.{tool}");
+        assert_eq!(question.is_checked_read(), asks.is_none());
+        assert!(!question.always_asks() && !question.is_platform_tool());
+    }
+    let platform = floored
+        .floor_platform_tool("added_later", "do_it")
+        .expect("an unknown platform tool asks");
+    assert!(platform.is_platform_tool() && platform.clearance().is_some());
+    let node = floored
+        .floor_pipeline_node("code", "run")
+        .expect("a code node asks");
+    assert!(node.clearance().is_none());
+    // Without a check a read is not a question.
+    assert!(
+        policy(RiskTier::Low)
+            .with_discovery_floor()
+            .checked_read_in("github", "Kit", None, "get_issue")
+            .is_none()
+    );
+}
+
+/// Only the named toolkits of the run are under the floor, and what the run
+/// starts does not take the names over.
+#[test]
+fn a_kept_toolkit_is_under_the_floor_and_its_neighbour_is_not() {
+    let root = Arc::new(
+        policy(RiskTier::Low)
+            .with_floored_toolkits([Box::from("Kept")])
+            .with_call_clearance(Arc::new(Unasked)),
+    );
+    assert!(!root.discovery_floor());
+    let asks = |policy: &ToolAdmissionPolicy, name: &str| {
+        policy
+            .sensitive_tool("github", name, "create_issue")
+            .is_some_and(|question| question.under_discovery_floor())
+    };
+    assert!(asks(&root, "Kept"));
+    assert!(!asks(&root, "Attached"));
+    let version = elitea_object_ids::ApplicationVersionId::from_test_number(7);
+    let child = ToolAdmissionPolicy::for_agent_version(&root, version);
+    assert!(!asks(&child, "Kept"));
+}

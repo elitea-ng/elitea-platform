@@ -1101,9 +1101,9 @@ fn confirm_held_for_sensitive_tools(
     held: &[super::turn_hold::HeldCall],
     sensitive_tools: &SensitiveToolCatalog,
 ) -> adk_rust::RunConfig {
-    let untrusted_act: HashSet<&str> = sensitive_tools.untrusted_act_tool_names().collect();
+    let gated: HashSet<&str> = sensitive_tools.gated_tool_names().collect();
     super::turn_hold::confirm_held_excluding(run_config, held, |tool_name| {
-        untrusted_act.contains(tool_name)
+        gated.contains(tool_name)
     })
 }
 
@@ -5412,10 +5412,15 @@ impl ApplicationAssemblyState<'_> {
                 }
                 tracing::Span::current().record("stage", "resolve_version");
                 let parent_path = std::mem::replace(&mut self.materialization, next_path);
+                // ADR-0080: the calls of this child are checked as calls of its
+                // version.
+                let own_policy = ToolAdmissionPolicy::for_agent_version(&self.policy, identity.1);
+                let parent_policy = std::mem::replace(&mut self.policy, own_policy);
                 // #3598: what this child left out is named only if it is built.
                 let left_out_mark = parent_path.left_out_mark();
                 let result = self.build_uncached(reference, tier).await;
                 self.materialization = parent_path;
+                self.policy = parent_policy;
                 self.resolving.remove(&identity);
                 match &result {
                     Ok(application) => {
@@ -5635,12 +5640,13 @@ impl ApplicationAssemblyState<'_> {
             .map(str::to_owned)
             .collect::<Vec<_>>();
         // ADR-0043 decision 4: the nested agent's "read untrusted, then
-        // act" candidates ask after the run's untrusted reads.
-        let untrusted_act_tool_names = sensitive_tools
-            .untrusted_act_tool_names()
+        // act" candidates ask after the run's untrusted reads. ADR-0080: Main
+        // answers the calls of its tools under the discovery floor.
+        let gated_tool_names = sensitive_tools
+            .gated_tool_names()
             .map(str::to_owned)
             .collect::<Vec<_>>();
-        let untrusted_act_gate = sensitive_tools.untrusted_act_gate(None);
+        let tool_call_gate = saved_agent_call_gate(internal_tools, &sensitive_tools);
         let agent = Arc::new(LazyNestedAgent {
             name: application_tool_name(reference.identity),
             description,
@@ -5651,8 +5657,8 @@ impl ApplicationAssemblyState<'_> {
             elitea_context: self.elitea_context.clone(),
             sub_agents: Vec::new(),
             sensitive_tool_names,
-            untrusted_act_tool_names,
-            untrusted_act_gate,
+            gated_tool_names,
+            tool_call_gate,
             delegated_authorization: delegated_authorization.clone(),
             internal_tools,
             parallel_applications,
@@ -6639,8 +6645,8 @@ struct LazyNestedAgent {
     sensitive_tool_names: Vec<String>,
     /// The "read untrusted, then act" candidates (ADR-0043 decision 4):
     /// confirmed by `untrusted_act_gate` only after an untrusted read.
-    untrusted_act_tool_names: Vec<String>,
-    untrusted_act_gate: Option<Arc<dyn adk_rust::agent::ToolCallConfirmation>>,
+    gated_tool_names: Vec<String>,
+    tool_call_gate: Option<Arc<dyn adk_rust::agent::ToolCallConfirmation>>,
     delegated_authorization: DelegatedAuthorizationCatalog,
     internal_tools: InternalToolCatalog,
     parallel_applications: bool,
@@ -6784,7 +6790,7 @@ impl LazyNestedAgent {
                 let guarded = self
                     .sensitive_tool_names
                     .iter()
-                    .chain(&self.untrusted_act_tool_names)
+                    .chain(&self.gated_tool_names)
                     .map(String::as_str)
                     .chain(authorization.tool_names())
                     .chain([ASK_USER_TOOL_NAME])
@@ -6841,10 +6847,8 @@ impl LazyNestedAgent {
         for tool_name in authorization.tool_names() {
             builder = builder.require_tool_confirmation(tool_name);
         }
-        if let Some(gate) =
-            saved_agent_call_gate(self.internal_tools, self.untrusted_act_gate.clone())
-        {
-            builder = builder.tool_call_confirmation(gate);
+        if let Some(gate) = &self.tool_call_gate {
+            builder = builder.tool_call_confirmation(Arc::clone(gate));
         }
         if let Some(steering) = current_child_turn_steering() {
             let source: Arc<dyn adk_rust::agent::SteeringSource> = steering;
@@ -10327,24 +10331,31 @@ mod live_nested_events_tests {
 
 /// The argument-aware confirmation gate of a saved agent run as a tool: its
 /// untrusted-act gate, with `ask_user` pausing only when its arguments decode
-/// (#3944).
+/// (#3944), and around them the check of its tools under the discovery floor
+/// (ADR-0080).
 fn saved_agent_call_gate(
     internal_tools: InternalToolCatalog,
-    untrusted_act_gate: Option<Arc<dyn adk_rust::agent::ToolCallConfirmation>>,
+    sensitive_tools: &SensitiveToolCatalog,
 ) -> Option<Arc<dyn adk_rust::agent::ToolCallConfirmation>> {
-    super::internal_tools::ask_user_gate(internal_tools.ask_user_enabled(), untrusted_act_gate)
+    sensitive_tools.discovery_gate(super::internal_tools::ask_user_gate(
+        internal_tools.ask_user_enabled(),
+        sensitive_tools.untrusted_act_gate(None),
+    ))
 }
 
 /// #3944: a saved agent pauses an `ask_user` call only when its arguments decode.
 #[cfg(test)]
 mod saved_agent_gate_tests {
-    use super::{InternalToolCatalog, saved_agent_call_gate};
+    use super::{InternalToolCatalog, SensitiveToolCatalog, saved_agent_call_gate};
     use serde_json::json;
 
     #[tokio::test]
     async fn a_saved_agent_pauses_only_a_decodable_ask_user_call() {
-        let gate = saved_agent_call_gate(InternalToolCatalog::empty().with_ask_user(), None)
-            .expect("a saved agent that serves ask_user is gated");
+        let gate = saved_agent_call_gate(
+            InternalToolCatalog::empty().with_ask_user(),
+            &SensitiveToolCatalog::default(),
+        )
+        .expect("a saved agent that serves ask_user is gated");
         assert!(
             gate.requires_confirmation("ask_user", &json!({"questions": [{"question": "Which?"}]}))
                 .await
@@ -10355,7 +10366,11 @@ mod saved_agent_gate_tests {
                 .await
         );
         assert!(
-            saved_agent_call_gate(InternalToolCatalog::empty(), None).is_none(),
+            saved_agent_call_gate(
+                InternalToolCatalog::empty(),
+                &SensitiveToolCatalog::default()
+            )
+            .is_none(),
             "no ask_user, no gate"
         );
     }

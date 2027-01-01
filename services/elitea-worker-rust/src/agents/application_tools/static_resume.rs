@@ -574,7 +574,7 @@ mod tests {
         let original = root_mixed_batch_event();
         let sensitive = untrusted_act_catalog("send_message");
         assert_eq!(
-            sensitive.untrusted_act_tool_names().collect::<Vec<_>>(),
+            sensitive.gated_tool_names().collect::<Vec<_>>(),
             vec!["send_message"]
         );
 

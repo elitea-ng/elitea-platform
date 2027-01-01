@@ -243,6 +243,9 @@ func (service *CurrentApplicationStartService) regenerateCurrentAgent(
 	if err != nil {
 		return CurrentApplicationStartOutcome{}, err
 	}
+	if err := service.floorAttachedToolkits(ctx, request.ProjectID, target.ConversationUUID, input); err != nil {
+		return CurrentApplicationStartOutcome{}, err
+	}
 	projectID := request.ProjectID.String()
 	actorID := request.ActorUserID.String()
 	outcome, err := service.admissions.Submit(ctx, SubmitRequest{

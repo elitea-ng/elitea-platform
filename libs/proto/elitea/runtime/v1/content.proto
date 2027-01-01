@@ -171,6 +171,15 @@ service RuntimeContentService {
   // record; the request names only the call. An error, a refusal or a timeout
   // is "ask": the worker pauses the call for a person and never goes on.
   rpc UseWebhookGrant(UseWebhookGrantRequestV1) returns (UseWebhookGrantResponseV1);
+
+  // One call of a tool that the model found itself (ADR-0080, #5040). The
+  // worker asks at every such call, and once more before a call that a person
+  // approved runs. Main answers from its own records: the person of the turn,
+  // the permission, the suspensions, the blocked tools, the settings of the
+  // toolkit and what the person allowed in this chat. A question that is asked
+  // is written down by Main. An error or an answer that cannot be read is
+  // "ask", and it never lets a call run.
+  rpc CheckDiscoveryCall(CheckDiscoveryCallRequestV1) returns (CheckDiscoveryCallResponseV1);
 }
 
 // RuntimeContentScopeV1 names the execution and generation a claim-bound call
@@ -366,6 +375,27 @@ message UseWebhookGrantRequestV1 {
 message UseWebhookGrantResponseV1 {
   // {"schema_version": "elitea.runtime.webhook-grant-use.v1", "allowed": bool,
   //  "reason": string (empty when allowed)}
+  bytes response_json = 1;
+  reserved 2 to 15;
+}
+
+message CheckDiscoveryCallRequestV1 {
+  RuntimeContentScopeV1 scope = 1;
+  // {"phase": "judge" | "dispatch", "call_id": string (the id that the model
+  //  gave the call), "toolkit_name": string, "toolkit_type": string,
+  //  "tool_name": string, "call_name": string (the name of the tool in the
+  //  call, which the card shows), "argument_digest": string ("sha256:" and the hex
+  //  digest of the arguments), "agent_version_id": string (the started agent
+  //  or pipeline that makes the call, or empty), "platform_tool": bool,
+  //  "always_ask": bool (a rule of the run asks for the tool on every call)}
+  bytes request_json = 2;
+  reserved 3 to 15;
+}
+
+message CheckDiscoveryCallResponseV1 {
+  // {"schema_version": "elitea.runtime.discovery-clearance.v1",
+  //  "verdict": "run" | "ask" | "refuse", "message": string (with "refuse":
+  //  what the model reads in place of a result)}
   bytes response_json = 1;
   reserved 2 to 15;
 }

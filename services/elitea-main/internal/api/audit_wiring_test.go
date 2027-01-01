@@ -24,6 +24,7 @@ import (
 	v2convs "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
 	v2conversationskills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversationskills"
 	v2delegationgrants "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/delegationgrants"
+	v2discoveryclearances "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/discoveryclearances"
 	v2skills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	v2skilltrust "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skilltrust"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
@@ -136,6 +137,9 @@ func TestEveryAuditedSurfaceMatchesAMountedRoute(t *testing.T) {
 		SkillsRepo:        struct{ v2skills.Repository }{},
 		ConversationSkillsRepo: struct {
 			v2conversationskills.Repository
+		}{},
+		DiscoveryClearancesRepo: struct {
+			v2discoveryclearances.Repository
 		}{},
 		SkillTrustRepo:   struct{ v2skilltrust.Repository }{},
 		DelegationGrants: struct{ v2delegationgrants.Service }{},

@@ -105,7 +105,7 @@ struct CompositionAdmission<'a> {
     platform: &'a PlatformClient,
     authority: &'a ClaimBoundRuntimeContextAuthority,
     project_id: ProjectId,
-    policy: &'a ToolAdmissionPolicy,
+    policy: &'a Arc<ToolAdmissionPolicy>,
     resolving: BTreeSet<(ApplicationId, ApplicationVersionId)>,
     versions: BTreeMap<(ApplicationId, ApplicationVersionId), LoadedVersion>,
     subgraphs: AdmittedSubgraphCache,
@@ -178,7 +178,10 @@ impl CompositionAdmission<'_> {
         profile.verify_db_action_snapshot_scope(project_id, identity.0, identity.1)?;
         let frozen = FrozenToolSnapshot::from_version_details(&version)
             .map_err(|_| invalid_pipeline_tool_scope())?;
-        profile.validate_tool_snapshot(&frozen, self.policy)?;
+        // ADR-0080: the calls of this pipeline are checked as calls of its
+        // version.
+        let own_policy = ToolAdmissionPolicy::for_agent_version(self.policy, identity.1);
+        profile.validate_tool_snapshot(&frozen, &own_policy)?;
         let admitted = frozen.apply_policy(self.policy);
         let children = self
             .children(&profile, &admitted, depth, child_scope)
@@ -343,7 +346,7 @@ pub(super) async fn admit_root_composition(
     platform: &PlatformClient,
     authority: &ClaimBoundRuntimeContextAuthority,
     project_id: ProjectId,
-    policy: &ToolAdmissionPolicy,
+    policy: &Arc<ToolAdmissionPolicy>,
     profile: &PipelineExecutionProfile,
     snapshot: &AdmittedToolSnapshot<'_>,
     delegation: &DelegationScope,
@@ -374,7 +377,7 @@ pub(super) async fn admit_tool_composition(
     platform: &PlatformClient,
     authority: &ClaimBoundRuntimeContextAuthority,
     project_id: ProjectId,
-    policy: &ToolAdmissionPolicy,
+    policy: &Arc<ToolAdmissionPolicy>,
     identity: (ApplicationId, ApplicationVersionId),
     selected_project_id: Option<ProjectId>,
     fallback: &OrdinaryNoToolProfile,
@@ -779,7 +782,7 @@ mod tests {
 
     #[tokio::test]
     async fn diamond_reuses_exact_version_fetch_and_bounds_hops_and_paths_before_binding() {
-        let policy = ToolAdmissionPolicy::new(&[], &BTreeMap::new()).unwrap();
+        let policy = Arc::new(ToolAdmissionPolicy::new(&[], &BTreeMap::new()).unwrap());
         let fallback = fallback();
         let authority = test_runtime_context_authority();
         let delegation = DelegationScope::default();
@@ -901,7 +904,7 @@ mod tests {
     #[tokio::test]
     async fn diamond_reuses_admitted_subgraph_on_identical_grants_and_isolates_differing_grants() {
         use elitea_agent_runtime::delegation::{DelegationPolicy, GrantSet, NarrowingMode};
-        let policy = ToolAdmissionPolicy::new(&[], &BTreeMap::new()).unwrap();
+        let policy = Arc::new(ToolAdmissionPolicy::new(&[], &BTreeMap::new()).unwrap());
         let fallback = fallback();
         let authority = test_runtime_context_authority();
         let git_tool = json!({"id":ToolkitId::from_test_number(70),"type":"git","name":"git","toolkit_name":"git","settings":{},"meta":{}});
@@ -999,7 +1002,7 @@ mod tests {
 
     #[tokio::test]
     async fn diamond_cached_subgraph_refuses_when_deep_branch_exceeds_depth() {
-        let policy = ToolAdmissionPolicy::new(&[], &BTreeMap::new()).unwrap();
+        let policy = Arc::new(ToolAdmissionPolicy::new(&[], &BTreeMap::new()).unwrap());
         let fallback = fallback();
         let authority = test_runtime_context_authority();
         let deep_diamond = BTreeMap::from([
@@ -1102,7 +1105,7 @@ mod tests {
         ]);
         let (platform, reads) = client(versions);
         let fallback = fallback();
-        let policy = ToolAdmissionPolicy::new(&[], &BTreeMap::new()).unwrap();
+        let policy = Arc::new(ToolAdmissionPolicy::new(&[], &BTreeMap::new()).unwrap());
         let admitted = admit_tool_composition(
             &platform,
             &test_runtime_context_authority(),
@@ -1139,7 +1142,7 @@ mod tests {
 
     #[tokio::test]
     async fn rejects_cycles_depth_unavailable_and_foreign_scope_before_binding() {
-        let policy = ToolAdmissionPolicy::new(&[], &BTreeMap::new()).unwrap();
+        let policy = Arc::new(ToolAdmissionPolicy::new(&[], &BTreeMap::new()).unwrap());
         let fallback = fallback();
         let delegation = DelegationScope::default();
         let (platform, reads) = client(BTreeMap::from([
@@ -1278,7 +1281,7 @@ mod tests {
         .clone();
 
         let fallback = fallback();
-        let policy = ToolAdmissionPolicy::new(&[], &BTreeMap::new()).unwrap();
+        let policy = Arc::new(ToolAdmissionPolicy::new(&[], &BTreeMap::new()).unwrap());
         let delegation = DelegationScope::default();
         let root_version = version(Some((3, 4)));
         let profile = PipelineExecutionProfile::from_nested_version(&root_version, &fallback)

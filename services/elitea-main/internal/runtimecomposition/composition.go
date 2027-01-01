@@ -1362,6 +1362,13 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 		}
 		agentStart = agentStart.WithFloor(agentFloors)
 		agentStart = agentStart.WithDiscovery(discoveryGate)
+		discoveryClearances, clearancesErr := newDiscoveryClearances(dependencies, connectorGate)
+		if clearancesErr != nil {
+			return nil, clearancesErr
+		}
+		if discoveryClearances != nil {
+			agentStart = agentStart.WithDiscoveryAttachments(discoveryClearances)
+		}
 		if floorHook, floorErr = agentexecutionapp.NewFloorSettleHook(agentFloors, agentStart,
 			repos.NewRunChainsRepository(dependencies.AdmissionPool), dependencies.Logger); floorErr != nil {
 			return nil, fmt.Errorf("construct floor settle hook: %w", floorErr)
@@ -2912,6 +2919,21 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 			return nil, fmt.Errorf("construct webhook grant check: %w", grantUseErr)
 		}
 		contentServer = contentServer.WithRuntimeWebhookGrant(grantUse)
+	}
+	// The check of a call of a found tool (ADR-0080, #5040): the same claim and
+	// pool. Absent, the worker asks for every call and runs none of them.
+	if agentFloors != nil {
+		discoveryClearances, clearancesErr := newDiscoveryClearances(dependencies, connectorGate)
+		if clearancesErr != nil {
+			return nil, clearancesErr
+		}
+		if discoveryClearances != nil {
+			check, checkErr := storage.NewRuntimeDiscoveryClearanceService(contentRepository, discoveryClearances)
+			if checkErr != nil {
+				return nil, fmt.Errorf("construct discovery call check: %w", checkErr)
+			}
+			contentServer = contentServer.WithRuntimeDiscoveryClearance(check)
+		}
 	}
 	// propose_agent (#1615): the same claim and pool; the person's create
 	// permission is resolved at the call. Absent where hand_floor is.

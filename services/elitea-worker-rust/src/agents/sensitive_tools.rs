@@ -243,15 +243,40 @@ impl SensitiveToolEntry {
     fn is_browser(&self) -> bool {
         self.policy.toolkit_type() == elitea_agent_runtime::toolkits::BROWSER_TOOLKIT_TYPE
     }
+
+    /// Main answers each call of the tool before the person is asked
+    /// (ADR-0080), so the tool is not confirmed by its name.
+    fn is_checked(&self) -> bool {
+        self.policy.clearance().is_some()
+    }
 }
 
 impl SensitiveToolCatalog {
-    /// The provider names of the "read untrusted, then act" candidates.
-    pub(crate) fn untrusted_act_tool_names(&self) -> impl Iterator<Item = &str> {
+    /// The provider names of the tools that a gate answers call by call: the
+    /// "read untrusted, then act" candidates, and the tools under the
+    /// discovery floor that Main answers for.
+    pub(crate) fn gated_tool_names(&self) -> impl Iterator<Item = &str> {
         self.provider_entries
             .iter()
-            .filter(|(_, entry)| entry.is_untrusted_act())
+            .filter(|(_, entry)| entry.is_untrusted_act() || entry.is_checked())
             .map(|(name, _)| name.as_ref())
+    }
+
+    /// `next` composed with the check of the tools under the discovery floor
+    /// (ADR-0080, [`super::discovery_clearance`]); `next` itself when no tool
+    /// of the catalog has one. Around it only a gate that passes the id of the
+    /// call and the last check on.
+    pub(crate) fn discovery_gate(
+        &self,
+        next: Option<Arc<dyn adk_rust::agent::ToolCallConfirmation>>,
+    ) -> Option<Arc<dyn adk_rust::agent::ToolCallConfirmation>> {
+        super::discovery_clearance::DiscoveryClearanceGate::compose(
+            self.provider_entries
+                .iter()
+                .map(|(name, entry)| (name.as_ref(), &entry.policy)),
+            super::discovery_clearance::agent_card_digest,
+            next,
+        )
     }
 
     /// `next` composed with the "read untrusted, then act" gate of this
@@ -298,15 +323,26 @@ impl SensitiveToolCatalog {
                 == other.unattended_grant.as_ref().map(|g| g.grant_id())
     }
 
-    /// The names confirmed on every call (conditional entries and the
-    /// entries of the run's unattended grant excluded).
+    /// The names confirmed on every call (conditional entries, the entries of
+    /// the run's unattended grant and the tools Main answers for excluded).
     pub(crate) fn tool_names(&self) -> impl Iterator<Item = &str> {
-        self.provider_entries
-            .iter()
-            .filter(|(_, entry)| {
-                !entry.conditional && !entry.grant_lifts_pause(self.live_checker.is_some())
-            })
+        self.confirmed_entries()
+            .filter(|(_, entry)| !entry.is_checked())
             .map(|(name, _)| name.as_ref())
+    }
+
+    /// The names a call of which can need a person by its name alone,
+    /// whoever answers first: what a run without a person does not offer.
+    pub(crate) fn asking_tool_names(&self) -> impl Iterator<Item = &str> {
+        self.confirmed_entries()
+            .filter(|(_, entry)| !entry.policy.is_checked_read())
+            .map(|(name, _)| name.as_ref())
+    }
+
+    fn confirmed_entries(&self) -> impl Iterator<Item = (&Box<str>, &SensitiveToolEntry)> {
+        self.provider_entries.iter().filter(|(_, entry)| {
+            !entry.conditional && !entry.grant_lifts_pause(self.live_checker.is_some())
+        })
     }
 
     /// Attach the target resolvers of the run's toolkits, so that a card
@@ -449,9 +485,14 @@ impl SensitiveToolCatalog {
     }
 
     /// Every name the catalog may confirm, conditional entries included: what
-    /// a sub-agent, which has no way to ask, is never offered (#1226).
+    /// a sub-agent, which has no way to ask, is never offered (#1226). A
+    /// declared read is not one of them: it asks only when Main says so, and a
+    /// sub-agent's own catalog has the same check.
     pub(crate) fn every_tool_name(&self) -> impl Iterator<Item = &str> {
-        self.provider_entries.keys().map(AsRef::as_ref)
+        self.provider_entries
+            .iter()
+            .filter(|(_, entry)| !entry.policy.is_checked_read())
+            .map(|(name, _)| name.as_ref())
     }
 
     /// Whether an approved call of this tool that an earlier continuation
@@ -524,16 +565,16 @@ impl SensitiveToolCatalog {
         tools: impl IntoIterator<Item = (&'a str, &'a str)>,
     ) -> Self {
         for (toolset, tool) in tools {
-            if self
-                .provider_entries
-                .get(tool)
-                .is_some_and(|entry| !entry.conditional && entry.granted.is_none())
-            {
-                continue;
-            }
+            // The question of the floor comes first: it has the check that
+            // belongs to it.
             let entry = if let Some(entry) = started.provider_entries.get(tool) {
                 entry.clone()
-            } else if started.other_provider_names.contains(tool) {
+            } else if started.other_provider_names.contains(tool)
+                || self
+                    .provider_entries
+                    .get(tool)
+                    .is_some_and(|entry| !entry.conditional && entry.granted.is_none())
+            {
                 continue;
             } else if let Some(policy) = policy.floor_platform_tool(toolset, tool) {
                 SensitiveToolEntry::floored(policy)
@@ -1119,6 +1160,14 @@ pub(crate) async fn sensitive_tools_for_kind(
                 // ADR-0043 decision 4: asks only after an untrusted read.
                 catalog.untrusted = Some(Arc::clone(policy.content_controls().untrusted()));
                 (candidate, true)
+            } else if let Some(read) = policy.checked_read_in(
+                reference.tool_type(),
+                reference.toolkit_name(),
+                reference.settings(),
+                tool.name(),
+            ) {
+                // ADR-0080: Main answers a read under the floor too.
+                (read, false)
             } else {
                 catalog.insert_other(reference.toolkit_name(), tool.name(), tool.is_read_only())?;
                 continue;

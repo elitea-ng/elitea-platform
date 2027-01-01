@@ -560,6 +560,7 @@ impl PipelineExecutionProfile {
                 // ADR-0043 decision 4: a "read untrusted, then act"
                 // candidate is a guard the node's gate confirms only after
                 // an untrusted read.
+                // ADR-0080: Main answers a read under the floor too.
                 if let Some(sensitive) = policy
                     .sensitive_tool_in(
                         reference.tool_type(),
@@ -567,6 +568,14 @@ impl PipelineExecutionProfile {
                         reference.settings(),
                         tool_name,
                     )
+                    .or_else(|| {
+                        policy.checked_read_in(
+                            reference.tool_type(),
+                            reference.toolkit_name(),
+                            reference.settings(),
+                            tool_name,
+                        )
+                    })
                     .or_else(|| {
                         policy.untrusted_act_tool_in(
                             reference.tool_type(),
@@ -622,12 +631,22 @@ impl PipelineExecutionProfile {
             {
                 return Err(unsupported_direct_tool_scope());
             }
-            if let Some(sensitive) = policy.sensitive_tool_in(
-                reference.tool_type(),
-                reference.toolkit_name(),
-                reference.settings(),
-                selection.tool(),
-            ) {
+            if let Some(sensitive) = policy
+                .sensitive_tool_in(
+                    reference.tool_type(),
+                    reference.toolkit_name(),
+                    reference.settings(),
+                    selection.tool(),
+                )
+                .or_else(|| {
+                    policy.checked_read_in(
+                        reference.tool_type(),
+                        reference.toolkit_name(),
+                        reference.settings(),
+                        selection.tool(),
+                    )
+                })
+            {
                 self.sensitive_direct_tools.insert(
                     (selection.alias().to_owned(), selection.tool().to_owned()),
                     sensitive,
@@ -671,6 +690,15 @@ impl PipelineExecutionProfile {
         self.sensitive_direct_tools
             .get(&(selection.alias().to_owned(), selection.tool().to_owned()))
             .cloned()
+    }
+
+    /// Whether the pipeline has a read that Main answers for (ADR-0080): it can
+    /// pause too, for example for the use of a personal sign-in.
+    fn has_checked_read(&self) -> bool {
+        self.sensitive_llm_tools
+            .values()
+            .chain(self.sensitive_direct_tools.values())
+            .any(SensitiveToolPolicy::is_checked_read)
     }
 
     fn sensitive_llm_tools(&self) -> BTreeMap<(String, String), SensitiveToolPolicy> {
@@ -2057,7 +2085,7 @@ impl PipelineNativeAgentAssembler {
                         .ok()
                         .filter(|id| id.is_valid())
                         .ok_or_else(invalid_pipeline_tool_scope)?,
-                    tool_policy.as_ref(),
+                    &tool_policy,
                     &profile,
                     &toolsets,
                     &root_delegation,
@@ -2860,13 +2888,24 @@ impl PipelineLlmAgentFactory for NativePipelineLlmAgentFactory {
                     tool_name.as_str(),
                     super::untrusted_gate::ActCandidate::of(policy),
                 ));
-            } else {
+            } else if !matches!(
+                guard,
+                PipelineToolGuard::Sensitive(policy) if policy.clearance().is_some()
+            ) {
                 builder = builder.require_tool_confirmation(tool_name);
             }
         }
-        if let Some(gate) =
-            super::untrusted_gate::UntrustedActGate::compose(untrusted_act, &self.untrusted, None)
-        {
+        let untrusted_act =
+            super::untrusted_gate::UntrustedActGate::compose(untrusted_act, &self.untrusted, None);
+        // ADR-0080: each call of a tool under the discovery floor asks Main.
+        if let Some(gate) = super::discovery_clearance::DiscoveryClearanceGate::compose(
+            guards.iter().filter_map(|(tool_name, guard)| match guard {
+                PipelineToolGuard::Sensitive(policy) => Some((tool_name.as_str(), policy)),
+                _ => None,
+            }),
+            super::graph::llm::llm_card_digest,
+            untrusted_act,
+        ) {
             builder = builder.tool_call_confirmation(gate);
         }
         let agent = builder
@@ -3394,7 +3433,7 @@ async fn admit_saved_pipeline_child(
         platform,
         runtime_context,
         runtime.context.resource_project_id(),
-        runtime.tool_policy.as_ref(),
+        &runtime.tool_policy,
         identity,
         project_id,
         fallback,
@@ -3969,7 +4008,8 @@ async fn bind_saved_pipeline_runtimes(
         runtimes,
         pause_height: (profile.definition().has_hitl_nodes()
             || (profile.discovery_floor
-                && guarded_interrupt_kinds.contains(&"sensitive tool approval")))
+                && (profile.has_checked_read()
+                    || guarded_interrupt_kinds.contains(&"sensitive tool approval"))))
         .then_some(0),
         guarded_interrupt_kinds,
         unowned_guarded_interrupt_kinds,
@@ -4108,11 +4148,13 @@ pub(super) fn guarded_interrupt_kinds(
     if profile.definition().has_static_interrupts() {
         kinds.push("static continuation");
     }
-    if !profile.sensitive_llm_tools().is_empty()
+    let sensitive_llm = profile.sensitive_llm_tools();
+    if sensitive_llm.values().any(asks_by_rule)
         || profile
             .definition()
             .direct_tool_selections()
-            .any(|selection| profile.sensitive_direct_tool(selection).is_some())
+            .filter_map(|selection| profile.sensitive_direct_tool(selection))
+            .any(|question| asks_by_rule(&question))
         || profile.has_floor_question(false)
     {
         kinds.push("sensitive tool approval");
@@ -4126,6 +4168,13 @@ pub(super) fn guarded_interrupt_kinds(
     kinds
 }
 
+/// A rule asks for this tool. A declared read under the floor is not one of
+/// them (ADR-0080): it asks only when Main says so, and a composition that
+/// cannot continue a pause still runs its reads.
+fn asks_by_rule(question: &SensitiveToolPolicy) -> bool {
+    !question.is_checked_read()
+}
+
 /// Interrupt kinds that can fire from a node outside any `Parallel`/`Map` branch.
 /// For `MCP authorization`, any entry that cannot be exclusively attributed to
 /// fan-out-owned nodes stays marked unowned (fail closed).
@@ -4137,13 +4186,21 @@ pub(super) fn unowned_guarded_interrupt_kinds(
     let sensitive_llm = profile.sensitive_llm_tools();
     let mut kinds = BTreeSet::new();
     if definition.has_unowned_sensitive_tool(
-        |alias, tool| sensitive_llm.contains_key(&(alias.to_owned(), tool.to_owned())),
+        |alias, tool| {
+            sensitive_llm
+                .get(&(alias.to_owned(), tool.to_owned()))
+                .is_some_and(asks_by_rule)
+        },
         |alias| {
             sensitive_llm
-                .keys()
-                .any(|(entry_alias, _)| entry_alias == alias)
+                .iter()
+                .any(|((entry_alias, _), question)| entry_alias == alias && asks_by_rule(question))
         },
-        |selection| profile.sensitive_direct_tool(selection).is_some(),
+        |selection| {
+            profile
+                .sensitive_direct_tool(selection)
+                .is_some_and(|question| asks_by_rule(&question))
+        },
     ) || profile.has_floor_question(true)
     {
         kinds.insert("sensitive tool approval");

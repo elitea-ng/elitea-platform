@@ -76,7 +76,7 @@ func switchedAtTheSwitchHead(t *testing.T) *pgxpool.Pool {
 }
 
 // listAtTheSwitch is id_columns.json as the release of the switch had it: the
-// four columns of tenant 0277 and 0278 and the record of an apply (shared 0443)
+// columns of tenant 0277, 0278 and 0291 and the record of an apply (shared 0443)
 // were not there, and the switch refuses a column that the list names and the
 // database does not have.
 func listAtTheSwitch(t *testing.T) []byte {
@@ -87,6 +87,16 @@ func listAtTheSwitch(t *testing.T) []byte {
 		"project/inbound_webhook_deliveries.version_id": true, "project/inbound_webhook_deliveries.release_id": true,
 		"project/inbound_webhooks.pending_owner_id": true, "project/inbound_webhooks.owner_change_requested_by": true,
 		"shared/elitea_lifecycle.version_revisions.apply_record": true,
+		// Tenant 0291 (issue 5040).
+		"project/conversation_discovery_clearances.conversation_id": true,
+		"project/conversation_discovery_clearances.person_id":       true,
+		"project/conversation_discovery_clearances.toolkit_id":      true,
+		"project/conversation_discovery_clearances.version_id":      true,
+		"project/conversation_discovery_clearances.ledger_row_id":   true,
+		"project/conversation_discovery_asks.conversation_id":       true,
+		"project/conversation_discovery_asks.person_id":             true,
+		"project/conversation_discovery_asks.toolkit_id":            true,
+		"project/conversation_discovery_asks.version_id":            true,
 	}
 	kept := lines[:0]
 	for _, line := range lines {

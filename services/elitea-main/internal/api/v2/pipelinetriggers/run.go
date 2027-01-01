@@ -225,6 +225,15 @@ func HoldsRunPermission(ctx context.Context, permissions auth.PermissionResolver
 	return holdsPermission(ctx, permissions, projectID, userID, RunPermission)
 }
 
+// HoldsPermissionNow is HoldsRunPermission for another permission: the live
+// check of one call of a running turn (ADR-0080).
+func HoldsPermissionNow(
+	ctx context.Context, permissions auth.PermissionResolver, projectID objectids.ProjectID,
+	userID objectids.UserID, permission string,
+) (bool, error) {
+	return holdsPermission(ctx, permissions, projectID, userID, permission)
+}
+
 // holdsPermission resolves whether userID holds permission in projectID, in
 // RunPermissionMode.
 func holdsPermission(

@@ -1,16 +1,18 @@
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::sync::Arc;
 
+use elitea_object_ids::ApplicationVersionId;
 use serde_json::{Map, Value};
 
 use crate::approval_policy::{ApprovalPolicy, ApprovalRule};
+use crate::call_clearance::{AttachedCheck, CallClearanceCheck};
 use crate::discovery_floor::{pipeline_node_asks_as, platform_tool_asks_as, toolkit_tool_asks_as};
 use crate::egress::{PermitSet, RunEgress};
 use crate::preamble::ContentControls;
 use crate::run_caps::RunCapsMeter;
 use crate::security_signals::{DeniedControl, SecuritySignalSink};
-use crate::tool_category::tool_category;
+use crate::tool_category::{ToolCategory, tool_category};
 
 const MAX_POLICY_IDENTIFIERS: usize = 16_384;
 const MAX_POLICY_IDENTIFIER_BYTES: usize = 1_024;
@@ -123,6 +125,12 @@ pub struct ToolAdmissionPolicy {
     /// the run's sink in scope is used then.
     signals: Option<Arc<dyn SecuritySignalSink>>,
     discovery_floor: DiscoveryFloorScope,
+    /// The toolkits of this run, by name, whose calls are under the floor
+    /// although the run is not: Auto-discovery attached them to the chat.
+    floored_toolkits: Arc<BTreeSet<Box<str>>>,
+    /// Who answers a call under the floor before the person is asked
+    /// ([`crate::call_clearance`]).
+    clearance: Option<Arc<dyn CallClearanceCheck>>,
 }
 
 /// Which calls the discovery floor covers. It only ever widens.
@@ -157,6 +165,11 @@ pub struct SensitiveToolPolicy {
     /// question, not of its rule: the platform and the policy rule name a
     /// tool first, and the floor holds for that tool too.
     discovery_floor: bool,
+    /// Who answers the call before the person is asked. Only a question under
+    /// the floor has one.
+    clearance: Option<AttachedCheck>,
+    /// The tool belongs to the platform and not to a toolkit.
+    platform_tool: bool,
 }
 
 impl SensitiveToolPolicy {
@@ -201,6 +214,39 @@ impl SensitiveToolPolicy {
         self.discovery_floor
     }
 
+    /// The check that answers a call of this tool before the person is asked
+    /// ([`crate::call_clearance`]). `None`: the person is asked every time.
+    #[must_use]
+    pub fn clearance(&self) -> Option<&Arc<dyn CallClearanceCheck>> {
+        self.clearance.as_ref().map(|check| &check.0)
+    }
+
+    /// The tool belongs to the platform and not to a toolkit.
+    #[must_use]
+    pub const fn is_platform_tool(&self) -> bool {
+        self.platform_tool
+    }
+
+    /// A rule beside the floor asks for this tool: no answer that a person
+    /// gave for the chat lifts that.
+    #[must_use]
+    pub const fn always_asks(&self) -> bool {
+        !matches!(self.rule, ApprovalRule::DiscoveryFloor { .. })
+    }
+
+    /// The question exists only for the check: the tool is a declared read,
+    /// which asks when the platform says so, for example for the use of a
+    /// personal sign-in.
+    #[must_use]
+    pub const fn is_checked_read(&self) -> bool {
+        matches!(
+            self.rule,
+            ApprovalRule::DiscoveryFloor {
+                category: ToolCategory::Read
+            }
+        )
+    }
+
     /// This question asked in a run under the discovery floor. There is no
     /// way back.
     #[must_use]
@@ -222,6 +268,8 @@ impl SensitiveToolPolicy {
             policy_message: "This command is destructive or reaches outside the workspace (a recursive delete, a history rewrite or push, a publish, privilege, or a write outside the workspace). Approve it to run it in the cloud workspace.".into(),
             rule: ApprovalRule::Builtin,
             discovery_floor: false,
+            clearance: None,
+            platform_tool: false,
         }
     }
 
@@ -239,6 +287,8 @@ impl SensitiveToolPolicy {
             policy_message: "The agent wants to push a new branch with this thread's commits to the folder's GitHub or GitLab repository and open a pull request (a merge request on GitLab). Approve it to push and open it.".into(),
             rule: ApprovalRule::Builtin,
             discovery_floor: false,
+            clearance: None,
+            platform_tool: false,
         }
     }
 
@@ -254,6 +304,8 @@ impl SensitiveToolPolicy {
             policy_message: "The agent wants to push this thread's commits to the folder's GitHub or GitLab repository as a new branch. Nothing existing is overwritten. Approve it to push.".into(),
             rule: ApprovalRule::Builtin,
             discovery_floor: false,
+            clearance: None,
+            platform_tool: false,
         }
     }
 }
@@ -273,6 +325,8 @@ impl SensitiveToolPolicy {
             policy_message: "The agent wants the cloud browser to submit a form, upload a file, or use a control that sends, deletes, signs, buys or pays on the page it shows. Approve it to let the browser do it.".into(),
             rule: ApprovalRule::Builtin,
             discovery_floor: false,
+            clearance: None,
+            platform_tool: false,
         }
     }
 
@@ -288,6 +342,8 @@ impl SensitiveToolPolicy {
             policy_message: "The agent wants to execute a Python script from an untrusted cross-project skill in an air-gapped sandbox. Review the skill publisher, script path, SHA-256 digest, and input artifacts before approving.".into(),
             rule: ApprovalRule::Builtin,
             discovery_floor: false,
+            clearance: None,
+            platform_tool: false,
         }
     }
 }
@@ -417,6 +473,8 @@ impl ToolAdmissionPolicy {
             content: ContentControls::worker_default(),
             signals: None,
             discovery_floor: DiscoveryFloorScope::Off,
+            floored_toolkits: Arc::default(),
+            clearance: None,
         })
     }
 
@@ -531,6 +589,70 @@ impl ToolAdmissionPolicy {
         matches!(self.discovery_floor, DiscoveryFloorScope::Run)
     }
 
+    /// This generation with toolkits of its own run, by name, under the floor.
+    #[must_use]
+    pub fn with_floored_toolkits(mut self, names: impl IntoIterator<Item = Box<str>>) -> Self {
+        self.floored_toolkits = Arc::new(names.into_iter().collect());
+        self
+    }
+
+    /// This generation with the check that answers each call under the floor
+    /// ([`crate::call_clearance`]).
+    #[must_use]
+    pub fn with_call_clearance(mut self, check: Arc<dyn CallClearanceCheck>) -> Self {
+        self.clearance = Some(check);
+        self
+    }
+
+    /// The policy of a saved agent or pipeline that a run under `policy` has:
+    /// its calls are checked as calls of that version, and the toolkits that
+    /// Auto-discovery attached to the chat are not its own.
+    #[must_use]
+    pub fn for_agent_version(policy: &Arc<Self>, version: ApplicationVersionId) -> Arc<Self> {
+        if policy.clearance.is_none() && policy.floored_toolkits.is_empty() {
+            return Arc::clone(policy);
+        }
+        let mut own = policy.as_ref().clone();
+        own.floored_toolkits = Arc::default();
+        own.clearance = own.clearance.map(|check| check.for_agent_version(version));
+        Arc::new(own)
+    }
+
+    /// Whether the floor covers the calls of this toolkit of the run.
+    fn floor_covers(&self, toolkit_name: &str) -> bool {
+        self.discovery_floor() || self.floored_toolkits.contains(toolkit_name.trim())
+    }
+
+    /// The question for a declared read under the floor, when a check is
+    /// attached: the check answers it, and the person is asked only when it
+    /// says so. `None` without a check, outside the floor, and for a tool that
+    /// another rule names already.
+    #[must_use]
+    pub fn checked_read_in(
+        &self,
+        toolkit_type: &str,
+        toolkit_name: &str,
+        settings: Option<&Map<String, Value>>,
+        tool_name: &str,
+    ) -> Option<SensitiveToolPolicy> {
+        if self.clearance.is_none()
+            || !self.floor_covers(toolkit_name)
+            || self
+                .sensitive_tool_in(toolkit_type, toolkit_name, settings, tool_name)
+                .is_some()
+        {
+            return None;
+        }
+        Some(self.sensitive_presentation(
+            toolkit_type,
+            toolkit_name,
+            tool_name,
+            ApprovalRule::DiscoveryFloor {
+                category: ToolCategory::Read,
+            },
+        ))
+    }
+
     /// The floor's question for a call of a platform tool, a tool that no
     /// toolkit and no MCP server binds. `None` without the floor and for a
     /// tool that runs without a question.
@@ -544,12 +666,14 @@ impl ToolAdmissionPolicy {
             .then(|| platform_tool_asks_as(toolset, tool_name))
             .flatten()
             .map(|category| {
-                self.sensitive_presentation(
+                let mut question = self.sensitive_presentation(
                     toolset,
                     toolset,
                     tool_name,
                     ApprovalRule::DiscoveryFloor { category },
-                )
+                );
+                question.platform_tool = true;
+                question
             })
     }
 
@@ -566,12 +690,15 @@ impl ToolAdmissionPolicy {
             .then(|| pipeline_node_asks_as(node_type))
             .flatten()
             .map(|category| {
-                self.sensitive_presentation(
+                // A node is not a tool: a person answers it every time.
+                let mut question = self.sensitive_presentation(
                     node_type,
                     "pipeline",
                     node_id,
                     ApprovalRule::DiscoveryFloor { category },
-                )
+                );
+                question.clearance = None;
+                question
             })
     }
 
@@ -731,7 +858,7 @@ impl ToolAdmissionPolicy {
             self.approval
                 .rule_for(tool_category(toolkit_type, settings, tool_name))
                 .or_else(|| {
-                    self.discovery_floor()
+                    self.floor_covers(toolkit_name)
                         .then(|| toolkit_tool_asks_as(toolkit_type, settings, tool_name))
                         .flatten()
                         .map(|category| ApprovalRule::DiscoveryFloor { category })
@@ -767,7 +894,13 @@ impl ToolAdmissionPolicy {
             tool_name: tool_name.into(),
             policy_message: policy_message.into(),
             rule,
-            discovery_floor: self.discovery_floor(),
+            discovery_floor: self.floor_covers(toolkit_name),
+            clearance: self
+                .clearance
+                .as_ref()
+                .filter(|_| self.floor_covers(toolkit_name))
+                .map(|check| AttachedCheck(Arc::clone(check))),
+            platform_tool: false,
         }
     }
 }

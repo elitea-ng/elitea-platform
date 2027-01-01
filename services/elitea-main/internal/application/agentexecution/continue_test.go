@@ -1,6 +1,7 @@
 package agentexecution
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"reflect"
@@ -350,6 +351,9 @@ func TestCurrentApplicationContinuationCarriesOneAtomicDecisionPerPendingInterru
 	}
 	// Card reconstruction order is not part of the durable request identity.
 	provided := []CurrentHITLDecision{want[1], want[0]}
+	// An answer for the chat is for Main's record of the turn, not for the worker.
+	provided[1].InThisChat = true
+	recorded := []CurrentHITLDecision{provided[1], provided[0]}
 	_, err = service.ContinueCurrentAgent(context.Background(), CurrentContinuationRequest{
 		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 		ConversationUUID:  "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
@@ -367,8 +371,12 @@ func TestCurrentApplicationContinuationCarriesOneAtomicDecisionPerPendingInterru
 	}
 	var got []CurrentHITLDecision
 	if err := json.Unmarshal(admission.Input.HitlDecisions, &got); err != nil || !reflect.DeepEqual(got, want) ||
-		!jsonEqual(admission.CurrentContinueTurn.HITLDecisions, admission.Input.HitlDecisions) {
-		t.Fatalf("decisions=%s turn=%s error=%v", admission.Input.HitlDecisions, admission.CurrentContinueTurn.HITLDecisions, err)
+		bytes.Contains(admission.Input.HitlDecisions, []byte("in_this_chat")) {
+		t.Fatalf("decisions=%s error=%v", admission.Input.HitlDecisions, err)
+	}
+	var kept []CurrentHITLDecision
+	if err := json.Unmarshal(admission.CurrentContinueTurn.HITLDecisions, &kept); err != nil || !reflect.DeepEqual(kept, recorded) {
+		t.Fatalf("turn=%s error=%v", admission.CurrentContinueTurn.HITLDecisions, err)
 	}
 }
 

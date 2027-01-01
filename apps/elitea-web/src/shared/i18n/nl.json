@@ -12301,6 +12301,7 @@
   "projectBackup.leftOut.reason.chat_message_subagent_lanes": "De sporen van subagents in een chat zijn uitvoeringsgegevens.",
   "projectBackup.leftOut.reason.chat_message_trace_step": "De trace van toolaanroepen in een chat is uitvoeringsgegevens.",
   "projectBackup.leftOut.reason.chat_messages_context": "De context van chatbeurten is uitvoeringsgegevens.",
+  "projectBackup.leftOut.reason.conversation_discovery_clearances": "Wat een persoon in één chat heeft toegestaan is bevoegdheid. Een back-up neemt die nooit mee.",
   "projectBackup.leftOut.reason.conversation_skill_settings": "De skillkeuzes van één chat worden niet meegenomen.",
   "projectBackup.leftOut.reason.conversation_skills": "De skills die een persoon in één chat koos worden niet meegenomen.",
   "projectBackup.leftOut.reason.delegation_grants": "Delegatiemachtigingen zijn bevoegdheid. Een back-up neemt nooit bevoegdheid mee.",

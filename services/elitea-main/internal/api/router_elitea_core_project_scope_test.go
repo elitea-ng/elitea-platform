@@ -16,6 +16,7 @@ import (
 	v2analytics "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/analytics"
 	v2convs "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
 	v2conversationskills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversationskills"
+	v2discoveryclearances "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/discoveryclearances"
 	v2entityfolders "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/entityfolders"
 	v2folders "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/folders"
 	v2pipelinetriggers "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pipelinetriggers"
@@ -420,6 +421,9 @@ func newEliteaCoreProjectScopeRouter(
 		EntityFoldersRepo:  struct{ v2entityfolders.Repository }{},
 		ConversationSkillsRepo: struct {
 			v2conversationskills.Repository
+		}{},
+		DiscoveryClearancesRepo: struct {
+			v2discoveryclearances.Repository
 		}{},
 		SkillTrustRepo:            struct{ v2skilltrust.Repository }{},
 		TagsRepo:                  struct{ v2tags.Repository }{},

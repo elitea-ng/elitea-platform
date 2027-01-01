@@ -12301,6 +12301,7 @@
   "projectBackup.leftOut.reason.chat_message_subagent_lanes": "채팅 내 하위 에이전트의 레인은 실행 데이터입니다.",
   "projectBackup.leftOut.reason.chat_message_trace_step": "채팅의 도구 호출 트레이스는 실행 데이터입니다.",
   "projectBackup.leftOut.reason.chat_messages_context": "채팅 턴의 컨텍스트는 실행 데이터입니다.",
+  "projectBackup.leftOut.reason.conversation_discovery_clearances": "사용자가 채팅 하나에서 허용한 내용은 권한입니다. 백업에는 포함되지 않습니다.",
   "projectBackup.leftOut.reason.conversation_skill_settings": "채팅 하나의 스킬 선택은 포함되지 않습니다.",
   "projectBackup.leftOut.reason.conversation_skills": "사용자가 채팅 하나에서 고른 스킬은 포함되지 않습니다.",
   "projectBackup.leftOut.reason.delegation_grants": "위임 권한 부여는 권한입니다. 백업에는 권한이 포함되지 않습니다.",

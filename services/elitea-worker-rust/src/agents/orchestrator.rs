@@ -165,12 +165,16 @@ pub(crate) struct OrchestratorConfig {
     /// Everything this turn starts asks the person before a call that is not
     /// a declared read (ADR-0080).
     pub(crate) discovery_floor: bool,
+    /// The toolkits of the chat that Auto-discovery attached: their calls are
+    /// under the floor in this run, also in a turn without Auto-discovery.
+    pub(crate) floored_toolkits: BTreeSet<elitea_object_ids::ToolkitId>,
     /// Main's rendered list in the modes after `legacy`; `None` is `legacy`.
     pub(crate) capability_list: Option<CapabilityList>,
 }
 
 impl OrchestratorConfig {
     pub(crate) fn from_proto(proto: &OrchestratorConfigV1) -> Result<Self, &'static str> {
+        let floored_toolkits = floored_toolkits(&proto.floored_toolkit_ids)?;
         if !proto.enabled {
             return Ok(Self {
                 enabled: false,
@@ -179,6 +183,7 @@ impl OrchestratorConfig {
                 total_capabilities: 0,
                 max_delegation_depth: 1,
                 discovery_floor: false,
+                floored_toolkits,
                 capability_list: None,
             });
         }
@@ -208,6 +213,7 @@ impl OrchestratorConfig {
             total_capabilities: proto.total_capabilities,
             max_delegation_depth: max_depth,
             discovery_floor: proto.discovery_floor(),
+            floored_toolkits,
             capability_list: proto
                 .capability_list
                 .as_ref()
@@ -215,6 +221,19 @@ impl OrchestratorConfig {
                 .transpose()?,
         })
     }
+}
+
+/// The ids of the toolkits under the floor. One that does not read stops the
+/// run: without it a toolkit would lose its questions.
+fn floored_toolkits(
+    ids: &[String],
+) -> Result<BTreeSet<elitea_object_ids::ToolkitId>, &'static str> {
+    ids.iter()
+        .map(|id| {
+            id.parse::<elitea_object_ids::ToolkitId>()
+                .map_err(|_| "the orchestrator configuration names a toolkit by an invalid id")
+        })
+        .collect()
 }
 
 /// Monotonic shared budget tracker across a root Orchestrator turn and all

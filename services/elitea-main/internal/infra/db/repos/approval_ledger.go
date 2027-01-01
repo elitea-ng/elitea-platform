@@ -601,6 +601,17 @@ func recordRootApprovalDecisions(
 		if err := finishUnattendedAction(ctx, tx, pausedExecution, decision.InterruptID, "DONE"); err != nil {
 			return err
 		}
+		if system || skipApprovalLedger(tx) {
+			continue // no person answered
+		}
+		if err := recordDiscoveryDecision(ctx, tx, discoveryDecision{
+			projectID: turn.ProjectID, response: turn.ResponseMessageID, actor: turn.ActorUserID,
+			action: decision.Action, inChat: decision.InThisChat,
+			callID: pauseCallID(pauses[decision.InterruptID]), call: entry.Call,
+			executionID: pausedExecution, interruptID: decision.InterruptID,
+		}); err != nil {
+			return err
+		}
 	}
 	return nil
 }

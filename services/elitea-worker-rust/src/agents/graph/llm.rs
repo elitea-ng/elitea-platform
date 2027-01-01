@@ -2874,6 +2874,11 @@ fn normalize_replay_call_ids(
     replay_calls(content).map(|_| ())
 }
 
+/// The digest on the card of a call of an LLM node.
+pub(crate) fn llm_card_digest(call_id: &str, tool_name: &str, arguments: &Value) -> Option<String> {
+    confirmation_argument_digest(call_id, tool_name, arguments).ok()
+}
+
 fn confirmation_argument_digest(
     call_id: &str,
     tool_name: &str,

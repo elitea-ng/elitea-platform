@@ -12301,6 +12301,7 @@
   "projectBackup.leftOut.reason.chat_message_subagent_lanes": "Le corsie dei sotto-agenti in una chat sono dati di esecuzione.",
   "projectBackup.leftOut.reason.chat_message_trace_step": "La traccia delle chiamate agli strumenti in una chat è un dato di esecuzione.",
   "projectBackup.leftOut.reason.chat_messages_context": "Il contesto dei turni di chat è un dato di esecuzione.",
+  "projectBackup.leftOut.reason.conversation_discovery_clearances": "Ciò che una persona ha consentito in una singola chat è autorità. Un backup non la include mai.",
   "projectBackup.leftOut.reason.conversation_skill_settings": "Le scelte delle skill di una singola chat non vengono incluse.",
   "projectBackup.leftOut.reason.conversation_skills": "Le skill scelte da una persona in una singola chat non vengono incluse.",
   "projectBackup.leftOut.reason.delegation_grants": "Le concessioni di delega sono autorità. Un backup non include mai l'autorità.",

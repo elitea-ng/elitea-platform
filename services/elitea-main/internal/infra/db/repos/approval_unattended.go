@@ -583,23 +583,30 @@ func withProjectSearchPath(ctx context.Context, tx sqlExecutor, projectID object
 // exists is the racing approver that lost: domain.ErrAlreadyResolved.
 func recordInterruptApprovalDecision(
 	ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, rootResponseID, interruptKey, action string, actorUserID objectids.UserID,
+	inThisChat bool,
 ) error {
+	schema, err := currentProjectSchema(projectID)
+	if err != nil {
+		return err
+	}
+	var asked bool
 	var executionID, interruptID, origin string
 	var conversationUUID *string
 	var card []byte
 	// One statement: the card, the pause's conversation and the run's
 	// trigger origin (no job row is manual). The decision path has a
 	// statement budget.
-	err := tx.QueryRow(ctx, `
+	err = tx.QueryRow(ctx, fmt.Sprintf(`
 SELECT interrupt.execution_id, interrupt.interrupt_id, interrupt.card_json,
        (SELECT pause.conversation_uuid::text FROM elitea_runtime.approval_ledger AS pause
         WHERE pause.execution_id = interrupt.execution_id AND pause.interrupt_id = interrupt.interrupt_id
           AND pause.phase = 'pause'),
        COALESCE((SELECT job.trigger_origin FROM elitea_runtime.execution_jobs AS job
-        WHERE job.execution_id = interrupt.execution_id ORDER BY job.generation DESC LIMIT 1), 'manual')
+        WHERE job.execution_id = interrupt.execution_id ORDER BY job.generation DESC LIMIT 1), 'manual'),
+       EXISTS (SELECT 1 FROM %s.conversation_discovery_asks AS ask WHERE ask.response_message_id = interrupt.root_response_id)
 FROM elitea_runtime.execution_interrupts AS interrupt
-WHERE interrupt.root_response_id = $1::uuid AND interrupt.interrupt_key = $2`,
-		rootResponseID, interruptKey).Scan(&executionID, &interruptID, &card, &conversationUUID, &origin)
+WHERE interrupt.root_response_id = $1::uuid AND interrupt.interrupt_key = $2`, schema),
+		rootResponseID, interruptKey).Scan(&executionID, &interruptID, &card, &conversationUUID, &origin, &asked)
 	if err != nil {
 		return fmt.Errorf("read the decided card: %w", err)
 	}
@@ -620,6 +627,15 @@ WHERE interrupt.root_response_id = $1::uuid AND interrupt.interrupt_key = $2`,
 	}
 	if !inserted {
 		return domain.ErrAlreadyResolved
+	}
+	// Only a turn with questions of found tools reads them (ADR-0080).
+	if asked || inThisChat {
+		if err := recordDiscoveryDecision(ctx, tx, discoveryDecision{
+			projectID: projectID, response: rootResponseID, actor: actorUserID, action: action, inChat: inThisChat,
+			callID: pauseCallID(decoded), call: entry.Call, executionID: executionID, interruptID: interruptID,
+		}); err != nil {
+			return err
+		}
 	}
 	return finishUnattendedAction(ctx, tx, executionID, interruptID, "DONE")
 }

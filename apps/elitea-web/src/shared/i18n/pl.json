@@ -12301,6 +12301,7 @@
   "projectBackup.leftOut.reason.chat_message_subagent_lanes": "Tory subagentów w czacie to dane z uruchomień.",
   "projectBackup.leftOut.reason.chat_message_trace_step": "Ślad wywołań narzędzi w czacie to dane z uruchomień.",
   "projectBackup.leftOut.reason.chat_messages_context": "Kontekst tur czatu to dane z uruchomień.",
+  "projectBackup.leftOut.reason.conversation_discovery_clearances": "To, na co osoba zezwoliła w jednym czacie, to władza. Kopia zapasowa nigdy jej nie przenosi.",
   "projectBackup.leftOut.reason.conversation_skill_settings": "Wybory umiejętności w jednym czacie nie są przenoszone.",
   "projectBackup.leftOut.reason.conversation_skills": "Umiejętności wybrane przez osobę w jednym czacie nie są przenoszone.",
   "projectBackup.leftOut.reason.delegation_grants": "Uprawnienia delegowania to władza. Kopia zapasowa nigdy nie przenosi władzy.",

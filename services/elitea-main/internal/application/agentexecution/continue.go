@@ -31,6 +31,12 @@ var (
 	ErrCurrentAgentHITLAlreadyResolved          = errors.New("current agent HITL interrupt is already resolved")
 	ErrCurrentAgentAuthorizationAlreadyResolved = errors.New("current agent authorization request is already resolved")
 	ErrCurrentAgentOutputLimitAlreadyResolved   = errors.New("current agent output-limit continuation is already resolved")
+	// ErrDiscoveryAnswerNotOffered: an answer for the whole chat on a call whose
+	// question does not offer one (ADR-0080).
+	ErrDiscoveryAnswerNotOffered = errors.New("this question has no answer for the whole chat")
+	// ErrDiscoveryAnswerOfAnotherPerson: the call of a found tool belongs to the
+	// turn of another person, who decides on it.
+	ErrDiscoveryAnswerOfAnotherPerson = errors.New("only the person who started the turn can answer this question")
 )
 
 type CurrentContinuationKind string
@@ -146,6 +152,10 @@ type CurrentHITLDecision struct {
 	GuardrailType string `json:"guardrail_type,omitempty"`
 	Action        string `json:"action"`
 	Value         string `json:"value,omitempty"`
+	// InThisChat keeps the answer for the rest of the conversation (ADR-0080).
+	// Main keeps it in the transaction that records the decision; the worker
+	// never gets it.
+	InThisChat bool `json:"in_this_chat,omitempty"`
 }
 
 func (target CurrentContinuationTarget) Validate() error {
@@ -355,9 +365,13 @@ func (request CurrentContinuationRequest) normalizedHITLDecisions() ([]CurrentHI
 	return decisions, nil
 }
 
+// answersForTheChat are the actions that can be kept for the whole chat.
+var answersForTheChat = []string{"approve", "reject", "block_with_comment"}
+
 func validCurrentHITLDecision(decision CurrentHITLDecision, requireIdentity bool) bool {
 	if decision.GuardrailType != "" || !currentRootHITLAction(decision.Action) || len(decision.Value) > maxCurrentHITLValueBytes ||
 		strings.ContainsRune(decision.Value, '\x00') ||
+		(decision.InThisChat && (!requireIdentity || !slices.Contains(answersForTheChat, decision.Action))) ||
 		((decision.Action == "edit" || decision.Action == "block_with_comment" || decision.Action == "answer") && decision.Value == "") ||
 		(decision.Action != "edit" && decision.Action != "block_with_comment" && decision.Action != "answer" && decision.Value != "") {
 		return false
@@ -1068,8 +1082,13 @@ func (service *CurrentApplicationStartService) currentContinuationInput(
 			turn.Action = decisions[0].Action
 			turn.InterruptID = decisions[0].InterruptID
 		}
-		input.HitlDecisions = encodedDecisions
 		turn.HITLDecisions = bytes.Clone(encodedDecisions)
+		for index := range decisions {
+			decisions[index].InThisChat = false
+		}
+		if input.HitlDecisions, err = json.Marshal(decisions); err != nil {
+			return nil, nil, "", ErrInvalidCurrentAgentStart
+		}
 	}
 	return input, turn, capabilityID, nil
 }

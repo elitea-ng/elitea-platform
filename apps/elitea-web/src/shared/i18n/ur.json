@@ -12301,6 +12301,7 @@
   "projectBackup.leftOut.reason.chat_message_subagent_lanes": "چیٹ میں سب ایجنٹس کی لینز رن کا ڈیٹا ہیں۔",
   "projectBackup.leftOut.reason.chat_message_trace_step": "چیٹ میں ٹول کالز کا ٹریس رن کا ڈیٹا ہے۔",
   "projectBackup.leftOut.reason.chat_messages_context": "چیٹ کے مراحل کا کانٹیکسٹ رن کا ڈیٹا ہے۔",
+  "projectBackup.leftOut.reason.conversation_discovery_clearances": "کسی شخص نے ایک چیٹ میں جس کی اجازت دی، وہ اختیار ہے۔ بیک اپ اسے کبھی شامل نہیں کرتا۔",
   "projectBackup.leftOut.reason.conversation_skill_settings": "کسی ایک چیٹ کے مہارتوں کے انتخاب شامل نہیں کیے جاتے۔",
   "projectBackup.leftOut.reason.conversation_skills": "جو مہارتیں کسی شخص نے ایک چیٹ میں چنیں، وہ شامل نہیں کی جاتیں۔",
   "projectBackup.leftOut.reason.delegation_grants": "ڈیلیگیشن گرانٹس اختیار ہیں۔ بیک اپ اختیار کو کبھی شامل نہیں کرتا۔",

@@ -12301,6 +12301,7 @@
   "projectBackup.leftOut.reason.chat_message_subagent_lanes": "Les voies des sous-agents dans une conversation sont des données d’exécution.",
   "projectBackup.leftOut.reason.chat_message_trace_step": "La trace des appels d’outils dans une conversation est une donnée d’exécution.",
   "projectBackup.leftOut.reason.chat_messages_context": "Le contexte des tours de conversation est une donnée d’exécution.",
+  "projectBackup.leftOut.reason.conversation_discovery_clearances": "Ce qu’une personne a autorisé dans une conversation est une autorité. Une sauvegarde ne la reprend jamais.",
   "projectBackup.leftOut.reason.conversation_skill_settings": "Les choix de compétences d’une conversation ne sont pas repris.",
   "projectBackup.leftOut.reason.conversation_skills": "Les compétences choisies par une personne dans une conversation ne sont pas reprises.",
   "projectBackup.leftOut.reason.delegation_grants": "Les délégations accordées sont une autorité. Une sauvegarde ne reprend jamais d’autorité.",

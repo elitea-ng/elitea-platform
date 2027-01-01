@@ -287,6 +287,20 @@ impl<R: ContextRoutes> ContentFake for Routes<R> {
             .await?;
         reply(pb::HandFloorResponseV1 { response_json })
     }
+    async fn check_discovery_call(
+        &self,
+        request: Request<pb::CheckDiscoveryCallRequestV1>,
+    ) -> Result<Response<pb::CheckDiscoveryCallResponseV1>, Status> {
+        let response_json = self
+            .json(
+                request,
+                "discovery-calls/check".to_owned(),
+                |message| message.scope.clone(),
+                |message| (message.request_json, Vec::new()),
+            )
+            .await?;
+        reply(pb::CheckDiscoveryCallResponseV1 { response_json })
+    }
     async fn use_webhook_grant(
         &self,
         request: Request<pb::UseWebhookGrantRequestV1>,
@@ -499,6 +513,7 @@ content_fake! {
     forget_agent_memory(ForgetAgentMemoryRequestV1) -> ForgetAgentMemoryResponseV1;
     hand_floor(HandFloorRequestV1) -> HandFloorResponseV1;
     use_webhook_grant(UseWebhookGrantRequestV1) -> UseWebhookGrantResponseV1;
+    check_discovery_call(CheckDiscoveryCallRequestV1) -> CheckDiscoveryCallResponseV1;
     propose_agent(ProposeAgentRequestV1) -> ProposeAgentResponseV1;
     propose_dismissal(ProposeDismissalRequestV1) -> ProposeDismissalResponseV1;
     marketplace_workforce(MarketplaceWorkforceRequestV1) -> MarketplaceWorkforceResponseV1;

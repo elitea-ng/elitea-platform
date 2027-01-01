@@ -12301,6 +12301,7 @@
   "projectBackup.leftOut.reason.chat_message_subagent_lanes": "Гілки субагентів у чаті — це дані запусків.",
   "projectBackup.leftOut.reason.chat_message_trace_step": "Трасування викликів інструментів у чаті — це дані запусків.",
   "projectBackup.leftOut.reason.chat_messages_context": "Контекст кроків чату — це дані запусків.",
+  "projectBackup.leftOut.reason.conversation_discovery_clearances": "Те, що людина дозволила в окремому чаті, — це повноваження. Резервна копія ніколи їх не переносить.",
   "projectBackup.leftOut.reason.conversation_skill_settings": "Вибір навичок в окремому чаті не переноситься.",
   "projectBackup.leftOut.reason.conversation_skills": "Навички, які людина обрала в окремому чаті, не переносяться.",
   "projectBackup.leftOut.reason.delegation_grants": "Права делегування — це повноваження. Резервна копія ніколи не переносить повноваження.",

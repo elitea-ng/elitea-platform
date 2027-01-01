@@ -867,7 +867,31 @@ In a pipeline, the type of the node decides:
 
 The card before a Code, HTTP or Database node shows what the node does and its inputs. A Database node also shows the type and the name of the database. An HTTP node shows the name of its operation, not the address: the [action rule](/menus/settings/project-settings#action-rules) of that name holds the address.
 
-An approval is for one call with the inputs it shows. The next call asks again. A saved approval of an unattended run does not answer for the person, whichever rule the card names. When a call is declined, it does not run.
+An approval is for one call with the inputs it shows. The next call asks again, unless the person allowed the tool for the chat (see below). A saved approval of an unattended run does not answer for the person, whichever rule the card names. When a call is declined, it does not run.
+
+**Allowed for one chat.** The decision on a question can carry `in_this_chat`, which keeps the answer for the rest of the chat. A question accepts that only for a tool declared `write` that no platform or policy rule names:
+
+| Question about | A yes for the chat covers | A no for the chat covers |
+| --- | --- | --- |
+| A tool of a toolkit that Auto-discovery attached to the chat | That tool | That tool |
+| A tool inside an agent or a pipeline that Auto-discovery started | The declared `write` tools of that agent or pipeline version | That agent or pipeline version |
+
+- A tool of the categories `external_send`, `delete`, `payment` or `code_execution`, and a tool that is not declared, asks every time. So do the platform's own tools and the Code, HTTP and Database nodes.
+- The answer belongs to the person who started the turn, and only that person can give it. In a shared chat it does not cover the turns of other people.
+- A yes ends when the item changes: the settings of the toolkit, its **Access**, its selected tools, its credential, the account behind the credential, or the tools that an administrator blocks. For an agent or a pipeline, an edit of the version ends it. The next call then asks again. A no stays until the person removes it.
+- Each call that runs on such an answer still has its own row in the approval ledger, with the reason `discovery_clearance`.
+- A yes does not lift another rule. A blocked tool, a paused toolkit and a toolkit with read-only **Access** stay as they are.
+
+**The person's own sign-in.** When a toolkit uses a personal credential of the person, its first call in the chat asks, also when the tool only reads. One approval covers the call and the use of the sign-in for that toolkit in that chat. A toolkit with a delegated Microsoft sign-in keeps its own authorization card.
+
+**Permission at each call.** A call that is not a read of a toolkit needs the permission `models.applications.tool.execute` at the moment it is made. Without it, only the `read` tools of toolkits run. An approved call is checked once more before it runs. If the worker cannot reach the main service for that check, the call does not run and the answer says so.
+
+**List and remove the answers.** The chat does not show these answers yet. Use the API as the person who gave them:
+
+- `GET /api/v2/elitea_core/conversation_discovery_clearances/prompt_lib/{project_id}/{conversation_id}` lists your answers in the chat and your open questions.
+- `DELETE /api/v2/elitea_core/conversation_discovery_clearance/prompt_lib/{project_id}/{conversation_id}/{clearance_id}` removes one answer. The next call asks again.
+
+The answers go when the chat is deleted and when the person's account is deleted. A project backup does not carry them.
 
 #### Limits
 

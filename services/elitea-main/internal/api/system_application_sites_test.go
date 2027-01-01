@@ -86,9 +86,12 @@ var reviewedApplicationQuerySites = map[string]int{
 	"internal/infra/db/repos/delegation_grant_edges.go":  2,
 	"internal/infra/db/repos/delegation_marketplace.go":  2,
 	"internal/infra/db/repos/delegation_notice.go":       3,
-	"internal/infra/db/repos/entitlements.go":            1,
-	"internal/infra/db/repos/entity_folders.go":          2,
-	"internal/infra/db/repos/eval_code_scorer_store.go":  2,
+	// The name of the agent that an answer of the caller is about. The row was
+	// written for a version that a run started, and no run starts the scorer.
+	"internal/infra/db/repos/discovery_clearances.go":   1,
+	"internal/infra/db/repos/entitlements.go":           1,
+	"internal/infra/db/repos/entity_folders.go":         2,
+	"internal/infra/db/repos/eval_code_scorer_store.go": 2,
 	// The agent picker of the governance forms lists agents without the platform's own.
 	"internal/infra/db/repos/governance_choices.go": 2,
 	// The agent of a new run comes from the body: the statement refuses the scorer.

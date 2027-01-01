@@ -67,6 +67,7 @@
 pub mod approval_policy;
 pub mod assembly_error;
 pub mod bounded_yaml;
+pub mod call_clearance;
 pub mod call_effects;
 pub mod canonical;
 pub mod context;

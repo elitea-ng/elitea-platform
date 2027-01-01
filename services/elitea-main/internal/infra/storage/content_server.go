@@ -129,6 +129,8 @@ type ContentServer struct {
 	runtimeAgentMemory  *RuntimeAgentMemoryService
 	runtimeHandFloor    *RuntimeHandFloorService
 	runtimeWebhookGrant *RuntimeWebhookGrantService
+	// runtimeDiscoveryClearance serves CheckDiscoveryCall (ADR-0080, #5040).
+	runtimeDiscoveryClearance *RuntimeDiscoveryClearanceService
 	// externalWaits serves AdmitExternalWait (ADR-0045 Amendment 1).
 	externalWaits       *RuntimeExternalWaitService
 	runtimeProposeAgent *RuntimeProposeAgentService
@@ -389,6 +391,17 @@ func (s *ContentServer) WithRuntimeWebhookGrant(grant *RuntimeWebhookGrantServic
 		return nil
 	}
 	s.runtimeWebhookGrant = grant
+	return s
+}
+
+// WithRuntimeDiscoveryClearance enables the check of a call of a found tool
+// (ADR-0080, #5040). Nil leaves it answering Unimplemented: the worker asks the
+// person for every call, and a call that was approved does not run.
+func (s *ContentServer) WithRuntimeDiscoveryClearance(clearance *RuntimeDiscoveryClearanceService) *ContentServer {
+	if s == nil {
+		return nil
+	}
+	s.runtimeDiscoveryClearance = clearance
 	return s
 }
 
@@ -901,6 +914,30 @@ func (s *ContentServer) HandFloor(ctx context.Context, request *runtimev1.HandFl
 		return nil, err
 	}
 	return &runtimev1.HandFloorResponseV1{ResponseJson: encoded}, nil
+}
+
+// CheckDiscoveryCall is the check of one call of a tool that the model found
+// itself (runtime_discovery_clearance.go). A twin of UseWebhookGrant.
+func (s *ContentServer) CheckDiscoveryCall(ctx context.Context, request *runtimev1.CheckDiscoveryCallRequestV1) (*runtimev1.CheckDiscoveryCallResponseV1, error) {
+	if s.runtimeDiscoveryClearance == nil {
+		return nil, contentStatus(codes.Unimplemented)
+	}
+	var document RuntimeDiscoveryClearanceRequest
+	claim, release, err := s.claimedDocument(ctx, request.GetScope(), request.GetRequestJson(), &document,
+		maxRuntimeDiscoveryClearanceRequestBytes)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	value, err := s.runtimeDiscoveryClearance.Check(ctx, claim, document)
+	if err != nil {
+		return nil, s.builderError(ctx, err, "discovery call check unavailable")
+	}
+	encoded, err := runtimeResponse(value, maxRuntimeDiscoveryClearanceResponseBytes)
+	if err != nil {
+		return nil, err
+	}
+	return &runtimev1.CheckDiscoveryCallResponseV1{ResponseJson: encoded}, nil
 }
 
 // UseWebhookGrant is the check of one call that the grant of an inbound

@@ -119,6 +119,11 @@ to ask before a destructive `run_command` of a cloud workspace.
 `requires_confirmation_for_call` is the same check with the id of the call, and
 the loop asks it at both places; its default is `requires_confirmation`. The
 worker's check of a webhook grant overrides it (ADR-0069 decision 14.2a).
+`refusal_for_call` is asked once when the confirmation of a call is settled, and
+before the call takes a concurrency permit: with `Some(text)` the call is answered
+with that text and the tool does not run. Its default refuses nothing. The worker's
+check of found tools overrides it (ADR-0080): what was allowed when the card was
+shown can be forbidden when the person answers.
 
 `answer_at_step_limit` (an answer when the steps are used up) adds an opt-in to
 `LlmAgentBuilder`. On the last permitted step of a run that has tool results, the

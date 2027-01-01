@@ -15,6 +15,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
+	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executioninterrupt"
 )
@@ -137,12 +138,17 @@ func NewCurrentExecutionInterruptRoute(useCase ExecutionInterruptUseCase, authCo
 			writeInterruptError(w, r, domain.ErrInvalidDecision, fields)
 			return
 		}
+		raw, inThisChat, err := takeInThisChat(raw)
+		if err != nil {
+			writeInterruptError(w, r, err, fields)
+			return
+		}
 		_, canonical, err := domain.ParseDecisionRequest(raw)
 		if err != nil {
 			writeInterruptError(w, r, err, fields)
 			return
 		}
-		result, err := useCase.Decide(r.Context(), domain.DecideInput{Selector: selector, InterruptKey: key, Canonical: canonical})
+		result, err := useCase.Decide(r.Context(), domain.DecideInput{Selector: selector, InterruptKey: key, Canonical: canonical, InThisChat: inThisChat})
 		if err != nil {
 			writeInterruptError(w, r, err, fields)
 			return
@@ -217,6 +223,35 @@ func writeInterruptCode(w http.ResponseWriter, status int, code, message string)
 	writeJSON(w, status, map[string]any{"error": code, "message": message, "retryable": false})
 }
 
+const (
+	discoveryOtherPersonMessage = "Only the person who started this turn can answer this question."
+	discoveryNotOfferedMessage  = "This question has no answer for the whole chat. Answer for this call only."
+)
+
+// takeInThisChat takes "in_this_chat" out of a decision body. Main keeps it with
+// the decision; the stored decision, which the worker reads, has the fields of
+// its own contract only.
+func takeInThisChat(raw []byte) ([]byte, bool, error) {
+	var object map[string]json.RawMessage
+	if json.Unmarshal(raw, &object) != nil {
+		return raw, false, nil // the parser of the decision answers this body
+	}
+	value, exists := object["in_this_chat"]
+	if !exists {
+		return raw, false, nil
+	}
+	var inThisChat *bool
+	if json.Unmarshal(value, &inThisChat) != nil || inThisChat == nil {
+		return nil, false, domain.ErrInvalidDecision
+	}
+	delete(object, "in_this_chat")
+	rest, err := json.Marshal(object)
+	if err != nil {
+		return nil, false, domain.ErrInvalidDecision
+	}
+	return rest, *inThisChat, nil
+}
+
 func writeInterruptError(w http.ResponseWriter, r *http.Request, err error, fields interruptLogFields) {
 	switch {
 	case errors.Is(err, domain.ErrInvalidDecision):
@@ -234,6 +269,10 @@ func writeInterruptError(w http.ResponseWriter, r *http.Request, err error, fiel
 	case errors.Is(err, domain.ErrCredentialRefused):
 		writeInterruptCode(w, http.StatusConflict, "agent_interrupt_credential_refused",
 			"The sign-in could not be used for this run. Only the person who started the run can sign in for it.")
+	case errors.Is(err, agentexecutionapp.ErrDiscoveryAnswerOfAnotherPerson):
+		writeInterruptCode(w, http.StatusForbidden, "agent_hitl_other_person", discoveryOtherPersonMessage)
+	case errors.Is(err, agentexecutionapp.ErrDiscoveryAnswerNotOffered):
+		writeInterruptCode(w, http.StatusBadRequest, "agent_hitl_chat_answer_not_offered", discoveryNotOfferedMessage)
 	case errors.Is(err, domain.ErrNotAllowed):
 		writeRequestFault(w, r, http.StatusForbidden, faults.ApiForbidden, err)
 	case errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded):

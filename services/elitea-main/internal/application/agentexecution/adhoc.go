@@ -341,6 +341,9 @@ func (service *CurrentApplicationStartService) startCurrentAdhoc(
 		// Nothing to find: the turn is a plain model chat.
 		request.OrchestratorEnabled = orchConfig != nil
 	}
+	if err := service.floorAttachedToolkits(ctx, request.ProjectID, request.ConversationUUID, input); err != nil {
+		return CurrentApplicationStartOutcome{}, err
+	}
 	input.AttachedSkills = skills.attached
 	input.InvokedSkills, input.AppliedSkills = skills.invoked, skills.applied
 	input.SkillItems = skills.items

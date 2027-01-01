@@ -297,6 +297,20 @@ impl ToolCallConfirmation for WebhookGrantGate {
         }
         !allowed
     }
+
+    /// The last check of a call is the wrapped gate's (ADR-0080): a grant adds
+    /// none.
+    async fn refusal_for_call(
+        &self,
+        call_id: &str,
+        tool_name: &str,
+        args: &Value,
+    ) -> Option<String> {
+        match &self.next {
+            Some(next) => next.refusal_for_call(call_id, tool_name, args).await,
+            None => None,
+        }
+    }
 }
 
 /// The check over the claim-bound content listener. The target of the call is

@@ -12301,6 +12301,7 @@
   "projectBackup.leftOut.reason.chat_message_subagent_lanes": "Ветки субагентов в чате — это данные запусков.",
   "projectBackup.leftOut.reason.chat_message_trace_step": "Трассировка вызовов инструментов в чате — это данные запусков.",
   "projectBackup.leftOut.reason.chat_messages_context": "Контекст шагов чата — это данные запусков.",
+  "projectBackup.leftOut.reason.conversation_discovery_clearances": "То, что человек разрешил в отдельном чате, — это полномочия. Резервная копия никогда их не переносит.",
   "projectBackup.leftOut.reason.conversation_skill_settings": "Выбор навыков в отдельном чате не переносится.",
   "projectBackup.leftOut.reason.conversation_skills": "Навыки, которые человек выбрал в отдельном чате, не переносятся.",
   "projectBackup.leftOut.reason.delegation_grants": "Права делегирования — это полномочия. Резервная копия никогда не переносит полномочия.",

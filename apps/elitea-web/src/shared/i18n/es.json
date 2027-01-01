@@ -12301,6 +12301,7 @@
   "projectBackup.leftOut.reason.chat_message_subagent_lanes": "Los carriles de los subagentes en un chat son datos de ejecución.",
   "projectBackup.leftOut.reason.chat_message_trace_step": "La traza de las llamadas a herramientas en un chat es un dato de ejecución.",
   "projectBackup.leftOut.reason.chat_messages_context": "El contexto de los turnos del chat es un dato de ejecución.",
+  "projectBackup.leftOut.reason.conversation_discovery_clearances": "Lo que una persona permitió en un chat concreto es autoridad. Una copia de seguridad nunca la incluye.",
   "projectBackup.leftOut.reason.conversation_skill_settings": "Las habilidades elegidas en un chat concreto no se incluyen.",
   "projectBackup.leftOut.reason.conversation_skills": "Las habilidades que una persona eligió en un chat concreto no se incluyen.",
   "projectBackup.leftOut.reason.delegation_grants": "Las concesiones de delegación son autoridad. Una copia de seguridad nunca incluye autoridad.",

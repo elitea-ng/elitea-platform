@@ -48,8 +48,8 @@ type FrozenContextPolicy struct {
 	// run admitted before runs had one.
 	RunClock json.RawMessage
 	// Orchestrator is the paused run's Orchestrator configuration when it
-	// carries the discovery floor, else nil: the continued run starts its work
-	// under the floor the paused one had (ADR-0080).
+	// carries the discovery floor or names toolkits that are under it, else
+	// nil: the continued run keeps the floor the paused one had (ADR-0080).
 	Orchestrator *runtimev1.OrchestratorConfigV1
 }
 
@@ -57,7 +57,7 @@ type FrozenContextPolicy struct {
 // stored input.
 func FrozenOrchestrator(input *runtimev1.AgentExecutionInputV1) *runtimev1.OrchestratorConfigV1 {
 	config := input.GetOrchestratorConfig()
-	if !config.GetEnabled() || !config.GetDiscoveryFloor() {
+	if (!config.GetEnabled() || !config.GetDiscoveryFloor()) && len(config.GetFlooredToolkitIds()) == 0 {
 		return nil
 	}
 	return proto.Clone(config).(*runtimev1.OrchestratorConfigV1)

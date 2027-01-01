@@ -12301,6 +12301,7 @@
   "projectBackup.leftOut.reason.chat_message_subagent_lanes": "チャット内のサブエージェントのレーンは実行データです。",
   "projectBackup.leftOut.reason.chat_message_trace_step": "チャット内のツール呼び出しのトレースは実行データです。",
   "projectBackup.leftOut.reason.chat_messages_context": "チャットのターンのコンテキストは実行データです。",
+  "projectBackup.leftOut.reason.conversation_discovery_clearances": "1つのチャットでユーザーが許可した内容は権限です。バックアップには含まれません。",
   "projectBackup.leftOut.reason.conversation_skill_settings": "1つのチャットのスキル選択は引き継がれません。",
   "projectBackup.leftOut.reason.conversation_skills": "1つのチャットでユーザーが選んだスキルは引き継がれません。",
   "projectBackup.leftOut.reason.delegation_grants": "委任の付与は権限です。バックアップに権限は含まれません。",

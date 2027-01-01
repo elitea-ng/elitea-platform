@@ -12301,6 +12301,7 @@
   "projectBackup.leftOut.reason.chat_message_subagent_lanes": "مسارات الوكلاء الفرعيين في الدردشة هي بيانات تشغيل.",
   "projectBackup.leftOut.reason.chat_message_trace_step": "تتبع استدعاءات الأدوات في الدردشة هو بيانات تشغيل.",
   "projectBackup.leftOut.reason.chat_messages_context": "سياق أدوار الدردشة هو بيانات تشغيل.",
+  "projectBackup.leftOut.reason.conversation_discovery_clearances": "ما سمح به شخص في دردشة واحدة هو صلاحية. النسخة الاحتياطية لا تنقلها أبدًا.",
   "projectBackup.leftOut.reason.conversation_skill_settings": "خيارات المهارات في دردشة واحدة لا تُنقل.",
   "projectBackup.leftOut.reason.conversation_skills": "المهارات التي اختارها شخص في دردشة واحدة لا تُنقل.",
   "projectBackup.leftOut.reason.delegation_grants": "منح التفويض هي صلاحيات. النسخة الاحتياطية لا تنقل الصلاحيات أبدًا.",

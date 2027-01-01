@@ -467,6 +467,13 @@ func (h *Handler) deleteUsers(w http.ResponseWriter, r *http.Request, body authU
 		apierr.WriteStatus(w, http.StatusInternalServerError, "failed to delete users")
 		return
 	}
+	// What the deleted people allowed in chats goes in this transaction
+	// (ADR-0080, issue 5040).
+	if _, err := repos.EraseDiscoveryClearances(ctx, h.pool, tx, deadLetterIDs); err != nil {
+		slog.ErrorContext(ctx, "could not erase the deleted users' answers in chats", "err", err)
+		apierr.WriteStatus(w, http.StatusInternalServerError, "failed to delete users")
+		return
+	}
 	// The deleted people's notifications go in this transaction, seen or
 	// not, and no other person's notification keeps them as its sender
 	// (ADR-0058 decision 7, issue 2712). A legal hold keeps what it covers

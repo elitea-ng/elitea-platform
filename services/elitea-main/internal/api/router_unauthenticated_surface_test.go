@@ -36,6 +36,7 @@ import (
 	v2convs "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
 	v2conversationskills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversationskills"
 	v2deepwiki "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/deepwiki"
+	v2discoveryclearances "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/discoveryclearances"
 	v2entityfolders "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/entityfolders"
 	v2events "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/events"
 	v2folders "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/folders"
@@ -272,6 +273,9 @@ func fullSurfaceRouterConfig(t *testing.T) RouterConfig {
 		EntityFoldersRepo:  struct{ v2entityfolders.Repository }{},
 		ConversationSkillsRepo: struct {
 			v2conversationskills.Repository
+		}{},
+		DiscoveryClearancesRepo: struct {
+			v2discoveryclearances.Repository
 		}{},
 		SkillTrustRepo:      struct{ v2skilltrust.Repository }{},
 		TagsRepo:            struct{ v2tags.Repository }{},

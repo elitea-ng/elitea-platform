@@ -12301,6 +12301,7 @@
   "projectBackup.leftOut.reason.chat_message_subagent_lanes": "مسیرهای عامل‌های فرعی در یک چت داده‌های اجرا هستند.",
   "projectBackup.leftOut.reason.chat_message_trace_step": "ردیابی فراخوانی ابزارها در یک چت داده اجرا است.",
   "projectBackup.leftOut.reason.chat_messages_context": "زمینه نوبت‌های چت داده اجرا است.",
+  "projectBackup.leftOut.reason.conversation_discovery_clearances": "آنچه فردی در یک چت مجاز کرده، اختیار است. نسخه پشتیبان هرگز آن را منتقل نمی‌کند.",
   "projectBackup.leftOut.reason.conversation_skill_settings": "انتخاب مهارت‌ها در یک چت منتقل نمی‌شود.",
   "projectBackup.leftOut.reason.conversation_skills": "مهارت‌هایی که فردی در یک چت انتخاب کرده منتقل نمی‌شوند.",
   "projectBackup.leftOut.reason.delegation_grants": "مجوزهای تفویض، اختیار هستند. نسخه پشتیبان هرگز اختیار را منتقل نمی‌کند.",

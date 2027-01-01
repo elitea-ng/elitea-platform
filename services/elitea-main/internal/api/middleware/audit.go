@@ -182,6 +182,9 @@ var auditedSurfaces = []string{
 	// project skills into every later turn, so each change is recorded with
 	// the new value.
 	"/api/v2/elitea_core/conversation_skill_settings/",
+	// What a person allowed in one chat for the tools of Auto-discovery
+	// (ADR-0080): a delete makes the tools ask again.
+	"/api/v2/elitea_core/conversation_discovery_clearance/",
 	// A project's trust in the text of a skill from another project (ADR-0051
 	// amendment 1, A1.6): granting or revoking changes how that text reaches the
 	// model, so each change is recorded. The read is a GET.

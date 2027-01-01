@@ -17,6 +17,7 @@ use adk_rust::{
     ReadonlyContext, SecretRequest, Tool, ToolContext,
 };
 use async_trait::async_trait;
+use elitea_agent_runtime::call_clearance::{CallVerdict, ClearanceCall};
 use elitea_agent_runtime::graph::node_recovery::{
     NodeAttemptLedger, NodeAttemptPhase, RecoveryDecision, StopReason,
 };
@@ -698,6 +699,33 @@ impl DirectToolNode {
             .await
     }
 
+    /// Whether this node continues with the decision of a person.
+    fn has_saved_decision(&self, context: &NodeContext) -> bool {
+        context
+            .state
+            .get(DIRECT_TOOL_RESUME_STATE_KEY)
+            .and_then(Value::as_object)
+            .is_some_and(|resumes| resumes.contains_key(self.name()))
+    }
+
+    /// The output of a call that the platform does not let run: the pipeline
+    /// stops and says why, as after a person's no.
+    fn refused_output(
+        &self,
+        call: &ClearanceCall<'_>,
+        policy: &SensitiveToolPolicy,
+        remaining: Value,
+        reason: &str,
+    ) -> NodeOutput {
+        let message = format!(
+            "**Pipeline stopped**: the action **{}** of the node *{}* did not run. {reason}",
+            call.call_name,
+            self.name()
+        );
+        let result = blocked_result(call.call_name, policy, reason, &message);
+        blocked_node_output(call.call_id, call.call_name, remaining, &result, &message)
+    }
+
     async fn execute_sensitive(
         &self,
         context: &NodeContext,
@@ -708,6 +736,43 @@ impl DirectToolNode {
         targets: Option<&elitea_agent_runtime::toolkits::CallTargets>,
     ) -> Result<NodeOutput, DirectNodeFailure> {
         tracing::Span::current().record("stage", "tool_confirmation");
+        // ADR-0080: the platform answers a call under the discovery floor
+        // before the person does, and once more after the person approved it.
+        let call_digest = match policy.clearance() {
+            Some(_) => argument_digest(
+                tool_context.function_call_id(),
+                self.definition.selection().tool(),
+                &arguments,
+            )
+            .map_err(|cause| DirectNodeFailure::new("tool_confirmation", cause))?,
+            None => String::new(),
+        };
+        let call = ClearanceCall::of(
+            policy,
+            tool_context.function_call_id(),
+            self.definition.selection().tool(),
+            &call_digest,
+        );
+        if let Some(check) = policy.clearance()
+            && !self.has_saved_decision(context)
+        {
+            match check.judge(&call).await {
+                CallVerdict::Run if !policy.always_asks() => {
+                    return self
+                        .dispatch(context, tool, tool_context, arguments, None, false)
+                        .await;
+                }
+                CallVerdict::Run | CallVerdict::Ask => {}
+                CallVerdict::Refuse(reason) => {
+                    let saved = context
+                        .state
+                        .get(DIRECT_TOOL_RESUME_STATE_KEY)
+                        .cloned()
+                        .unwrap_or_else(|| json!({}));
+                    return Ok(self.refused_output(&call, policy, saved, &reason));
+                }
+            }
+        }
         match self
             .sensitive_decision(
                 context,
@@ -723,6 +788,11 @@ impl DirectToolNode {
                 data,
             )),
             SensitiveDirectToolDecision::Approve(remaining) => {
+                if let Some(check) = policy.clearance()
+                    && let Some(reason) = check.refusal(&call).await
+                {
+                    return Ok(self.refused_output(&call, policy, remaining, &reason));
+                }
                 self.dispatch(
                     context,
                     tool,

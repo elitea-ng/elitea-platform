@@ -1726,12 +1726,13 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		EntityFoldersRepo: dbrepos.NewEntityFoldersRepo(pool),
 		// main.go sets both too (skills epic 2169): the skills pinned to a
 		// conversation and a project's trust in foreign skill text.
-		ConversationSkillsRepo: dbrepos.NewConversationSkillsRepo(pool),
-		SkillTrustRepo:         dbrepos.NewSkillTrustRepo(pool),
-		MemoriesRepo:           dbrepos.NewMemoriesRepo(pool),
-		TagsRepo:               dbrepos.NewTagsRepo(pool),
-		AnalyticsRepo:          dbrepos.NewAnalyticsRepo(pool),
-		WebhookRepo:            dbrepos.NewWebhooksRepo(pool),
+		ConversationSkillsRepo:  dbrepos.NewConversationSkillsRepo(pool),
+		DiscoveryClearancesRepo: dbrepos.NewDiscoveryClearanceList(pool),
+		SkillTrustRepo:          dbrepos.NewSkillTrustRepo(pool),
+		MemoriesRepo:            dbrepos.NewMemoriesRepo(pool),
+		TagsRepo:                dbrepos.NewTagsRepo(pool),
+		AnalyticsRepo:           dbrepos.NewAnalyticsRepo(pool),
+		WebhookRepo:             dbrepos.NewWebhooksRepo(pool),
 		// main.go sets both of these too (share a conversation by link). They
 		// contribute five patterns: three owner-facing ones inside
 		// /api/v2/elitea_core, and TWO ANONYMOUS ones that appear in this list
@@ -1811,6 +1812,7 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"DELETE /api/v2/elitea_core/chat_templates/prompt_lib/{projectID}/templates/{templateID}",
 		"DELETE /api/v2/elitea_core/conversation/prompt_lib/{projectID}/{conversationID}",
 		"DELETE /api/v2/elitea_core/conversation_archive/prompt_lib/{projectID}/{conversationID}",
+		"DELETE /api/v2/elitea_core/conversation_discovery_clearance/prompt_lib/{projectID}/{conversationID}/{clearanceID}",
 		"DELETE /api/v2/elitea_core/conversation_skill/prompt_lib/{projectID}/{conversationID}/{pinID}",
 		"DELETE /api/v2/elitea_core/delegation_grant/prompt_lib/{projectID}/{applicationID}/{grantID}",
 		"DELETE /api/v2/elitea_core/entity_folders/prompt_lib/{projectID}/{kind}/{folderID}",
@@ -2048,6 +2050,7 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"GET /api/v2/elitea_core/context_analytics/prompt_lib/{projectID}/{conversationID}",
 		"GET /api/v2/elitea_core/context_strategy/prompt_lib/{projectID}/{conversationID}",
 		"GET /api/v2/elitea_core/conversation/prompt_lib/{projectID}/{conversationID}",
+		"GET /api/v2/elitea_core/conversation_discovery_clearances/prompt_lib/{projectID}/{conversationID}",
 		"GET /api/v2/elitea_core/conversation_export/prompt_lib/{projectID}/{conversationID}",
 		"GET /api/v2/elitea_core/conversation_runs/prompt_lib/{projectID}/{conversationUUID}",
 		"GET /api/v2/elitea_core/conversation_skills/prompt_lib/{projectID}/{conversationID}",

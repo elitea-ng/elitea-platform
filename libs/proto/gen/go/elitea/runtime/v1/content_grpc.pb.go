@@ -67,6 +67,7 @@ const (
 	RuntimeContentService_FetchCompiledSnapshotFile_FullMethodName     = "/elitea.runtime.v1.RuntimeContentService/FetchCompiledSnapshotFile"
 	RuntimeContentService_UploadCompiledSnapshotFile_FullMethodName    = "/elitea.runtime.v1.RuntimeContentService/UploadCompiledSnapshotFile"
 	RuntimeContentService_UseWebhookGrant_FullMethodName               = "/elitea.runtime.v1.RuntimeContentService/UseWebhookGrant"
+	RuntimeContentService_CheckDiscoveryCall_FullMethodName            = "/elitea.runtime.v1.RuntimeContentService/CheckDiscoveryCall"
 )
 
 // RuntimeContentServiceClient is the client API for RuntimeContentService service.
@@ -230,6 +231,14 @@ type RuntimeContentServiceClient interface {
 	// record; the request names only the call. An error, a refusal or a timeout
 	// is "ask": the worker pauses the call for a person and never goes on.
 	UseWebhookGrant(ctx context.Context, in *UseWebhookGrantRequestV1, opts ...grpc.CallOption) (*UseWebhookGrantResponseV1, error)
+	// One call of a tool that the model found itself (ADR-0080, #5040). The
+	// worker asks at every such call, and once more before a call that a person
+	// approved runs. Main answers from its own records: the person of the turn,
+	// the permission, the suspensions, the blocked tools, the settings of the
+	// toolkit and what the person allowed in this chat. A question that is asked
+	// is written down by Main. An error or an answer that cannot be read is
+	// "ask", and it never lets a call run.
+	CheckDiscoveryCall(ctx context.Context, in *CheckDiscoveryCallRequestV1, opts ...grpc.CallOption) (*CheckDiscoveryCallResponseV1, error)
 }
 
 type runtimeContentServiceClient struct {
@@ -753,6 +762,16 @@ func (c *runtimeContentServiceClient) UseWebhookGrant(ctx context.Context, in *U
 	return out, nil
 }
 
+func (c *runtimeContentServiceClient) CheckDiscoveryCall(ctx context.Context, in *CheckDiscoveryCallRequestV1, opts ...grpc.CallOption) (*CheckDiscoveryCallResponseV1, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CheckDiscoveryCallResponseV1)
+	err := c.cc.Invoke(ctx, RuntimeContentService_CheckDiscoveryCall_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // RuntimeContentServiceServer is the server API for RuntimeContentService service.
 // All implementations must embed UnimplementedRuntimeContentServiceServer
 // for forward compatibility.
@@ -914,6 +933,14 @@ type RuntimeContentServiceServer interface {
 	// record; the request names only the call. An error, a refusal or a timeout
 	// is "ask": the worker pauses the call for a person and never goes on.
 	UseWebhookGrant(context.Context, *UseWebhookGrantRequestV1) (*UseWebhookGrantResponseV1, error)
+	// One call of a tool that the model found itself (ADR-0080, #5040). The
+	// worker asks at every such call, and once more before a call that a person
+	// approved runs. Main answers from its own records: the person of the turn,
+	// the permission, the suspensions, the blocked tools, the settings of the
+	// toolkit and what the person allowed in this chat. A question that is asked
+	// is written down by Main. An error or an answer that cannot be read is
+	// "ask", and it never lets a call run.
+	CheckDiscoveryCall(context.Context, *CheckDiscoveryCallRequestV1) (*CheckDiscoveryCallResponseV1, error)
 	mustEmbedUnimplementedRuntimeContentServiceServer()
 }
 
@@ -1067,6 +1094,9 @@ func (UnimplementedRuntimeContentServiceServer) UploadCompiledSnapshotFile(grpc.
 }
 func (UnimplementedRuntimeContentServiceServer) UseWebhookGrant(context.Context, *UseWebhookGrantRequestV1) (*UseWebhookGrantResponseV1, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method UseWebhookGrant not implemented")
+}
+func (UnimplementedRuntimeContentServiceServer) CheckDiscoveryCall(context.Context, *CheckDiscoveryCallRequestV1) (*CheckDiscoveryCallResponseV1, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CheckDiscoveryCall not implemented")
 }
 func (UnimplementedRuntimeContentServiceServer) mustEmbedUnimplementedRuntimeContentServiceServer() {}
 func (UnimplementedRuntimeContentServiceServer) testEmbeddedByValue()                               {}
@@ -1910,6 +1940,24 @@ func _RuntimeContentService_UseWebhookGrant_Handler(srv interface{}, ctx context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RuntimeContentService_CheckDiscoveryCall_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CheckDiscoveryCallRequestV1)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RuntimeContentServiceServer).CheckDiscoveryCall(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RuntimeContentService_CheckDiscoveryCall_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RuntimeContentServiceServer).CheckDiscoveryCall(ctx, req.(*CheckDiscoveryCallRequestV1))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // RuntimeContentService_ServiceDesc is the grpc.ServiceDesc for RuntimeContentService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -2088,6 +2136,10 @@ var RuntimeContentService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "UseWebhookGrant",
 			Handler:    _RuntimeContentService_UseWebhookGrant_Handler,
+		},
+		{
+			MethodName: "CheckDiscoveryCall",
+			Handler:    _RuntimeContentService_CheckDiscoveryCall_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

@@ -30,6 +30,7 @@ const REASONS: Readonly<Record<string, () => string>> = {
   'chat_messages_context': () => t('projectBackup.leftOut.reason.chat_messages_context', 'The context of chat turns is run data.'),
   'configuration': () => t('projectBackup.leftOut.reason.configuration', 'Only the names are in this backup. Choose Passwords and keys to include the credentials with their values.'),
   'configuration_settings': () => t('projectBackup.leftOut.reason.configuration_settings', 'Project settings that are kept with the saved credentials (egress list, execution settings, environment, prompts) are not carried. Set them again.'),
+  'conversation_discovery_clearances': () => t('projectBackup.leftOut.reason.conversation_discovery_clearances', 'What a person allowed in one chat is authority. A backup never carries it.'),
   'conversation_skill_settings': () => t('projectBackup.leftOut.reason.conversation_skill_settings', 'The skill choices of one chat are not carried.'),
   'conversation_skills': () => t('projectBackup.leftOut.reason.conversation_skills', 'The skills that a person picked in one chat are not carried.'),
   'delegation_grants': () => t('projectBackup.leftOut.reason.delegation_grants', 'Delegation grants are authority. A backup never carries authority.'),

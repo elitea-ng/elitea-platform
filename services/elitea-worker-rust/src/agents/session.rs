@@ -983,7 +983,7 @@ impl OrdinaryRuntimeBindings {
             // Nobody answers this run's questions, so a tool the floor asks
             // for is not offered.
             if let Some(floored) = self.subagent_floor() {
-                excluded.extend(floored.tool_names().map(ToOwned::to_owned));
+                excluded.extend(floored.asking_tool_names().map(ToOwned::to_owned));
             }
         }
         let (pause_tx, pause_rx) = if interactive {
@@ -5525,6 +5525,8 @@ fn configure_runtime_agent_tools(
         internal_tools.ask_user_enabled(),
         tool_call_confirmation,
     );
+    // ADR-0080: each call of a tool under the discovery floor asks Main.
+    let tool_call_confirmation = sensitive_tools.discovery_gate(tool_call_confirmation);
     // The grant of a webhook (ADR-0069 decision 14.2a): each call of a granted
     // tool asks Main. The outermost gate, because it needs the id of the call
     // and no gate it wraps may drop it.

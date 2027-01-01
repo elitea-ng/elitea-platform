@@ -161,6 +161,7 @@ async fn stage1_overflow_renders_search_only_and_searches_over_rpc() {
         max_delegation_depth: 3,
         capability_list: None,
         discovery_floor: None,
+        floored_toolkit_ids: Vec::new(),
     };
     let cfg = OrchestratorConfig::from_proto(&proto).expect("valid config");
     assert!(cfg.search_only_mode);
@@ -392,6 +393,7 @@ fn listed_config(form: CapabilityListFormV1, complete: bool) -> OrchestratorConf
             }),
         }),
         discovery_floor: None,
+        floored_toolkit_ids: Vec::new(),
     }
 }
 
@@ -4003,6 +4005,7 @@ fn bench_config(entry: &Value) -> OrchestratorConfig {
         max_delegation_depth: 3,
         capability_list: None,
         discovery_floor: None,
+        floored_toolkit_ids: Vec::new(),
     })
     .expect("valid config")
 }

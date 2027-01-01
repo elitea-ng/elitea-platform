@@ -1296,6 +1296,11 @@ type OrchestratorConfigV1 struct {
 	// floor. Main grants a run that has it only to a claim with the worker
 	// capability "runtime.orchestrator_governed.v1".
 	DiscoveryFloor *bool `protobuf:"varint,17,opt,name=discovery_floor,json=discoveryFloor,proto3,oneof" json:"discovery_floor,omitempty"`
+	// The toolkits of the conversation that Auto-discovery attached, by GUID
+	// (ADR-0080, #5040). Their calls are under the floor in this turn, also when
+	// `enabled` is false: a turn without Auto-discovery sends this field alone.
+	// Empty for every other turn. The same worker capability as discovery_floor.
+	FlooredToolkitIds []string `protobuf:"bytes,18,rep,name=floored_toolkit_ids,json=flooredToolkitIds,proto3" json:"floored_toolkit_ids,omitempty"`
 	// Set when the installation's Auto-discovery mode is past `legacy`
 	// (ADR-0080). It then replaces capability_index_json as what the model
 	// reads; that field is empty and search_only_mode is true, which is how Main
@@ -1378,6 +1383,13 @@ func (x *OrchestratorConfigV1) GetDiscoveryFloor() bool {
 		return *x.DiscoveryFloor
 	}
 	return false
+}
+
+func (x *OrchestratorConfigV1) GetFlooredToolkitIds() []string {
+	if x != nil {
+		return x.FlooredToolkitIds
+	}
+	return nil
 }
 
 func (x *OrchestratorConfigV1) GetCapabilityList() *CapabilityListV1 {
@@ -3427,14 +3439,15 @@ const file_elitea_runtime_v1_agent_proto_rawDesc = "" +
 	"\rargument_hint\x18\v \x01(\tR\fargumentHint\x12R\n" +
 	"\x0efiles_manifest\x18\f \x03(\v2+.elitea.runtime.v1.SkillFileManifestEntryV1R\rfilesManifest\x12#\n" +
 	"\rallowed_tools\x18\x15 \x03(\tR\fallowedTools\x12H\n" +
-	"\frun_settings\x18\x16 \x01(\v2%.elitea.runtime.v1.SkillRunSettingsV1R\vrunSettingsJ\x04\b\r\x10\x15J\x04\b\x01\x10\x02J\x04\b\x02\x10\x03J\x04\b\x03\x10\x04\"\x85\x03\n" +
+	"\frun_settings\x18\x16 \x01(\v2%.elitea.runtime.v1.SkillRunSettingsV1R\vrunSettingsJ\x04\b\r\x10\x15J\x04\b\x01\x10\x02J\x04\b\x02\x10\x03J\x04\b\x03\x10\x04\"\xb5\x03\n" +
 	"\x14OrchestratorConfigV1\x12\x18\n" +
 	"\aenabled\x18\x01 \x01(\bR\aenabled\x122\n" +
 	"\x15capability_index_json\x18\x02 \x01(\fR\x13capabilityIndexJson\x12(\n" +
 	"\x10search_only_mode\x18\x03 \x01(\bR\x0esearchOnlyMode\x12-\n" +
 	"\x12total_capabilities\x18\x04 \x01(\rR\x11totalCapabilities\x120\n" +
 	"\x14max_delegation_depth\x18\x05 \x01(\rR\x12maxDelegationDepth\x12,\n" +
-	"\x0fdiscovery_floor\x18\x11 \x01(\bH\x00R\x0ediscoveryFloor\x88\x01\x01\x12L\n" +
+	"\x0fdiscovery_floor\x18\x11 \x01(\bH\x00R\x0ediscoveryFloor\x88\x01\x01\x12.\n" +
+	"\x13floored_toolkit_ids\x18\x12 \x03(\tR\x11flooredToolkitIds\x12L\n" +
 	"\x0fcapability_list\x18\x10 \x01(\v2#.elitea.runtime.v1.CapabilityListV1R\x0ecapabilityListB\x12\n" +
 	"\x10_discovery_floorJ\x04\b\x06\x10\x10\"\xc3\x01\n" +
 	"\x10CapabilityListV1\x12;\n" +
