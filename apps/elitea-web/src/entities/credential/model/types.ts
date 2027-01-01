@@ -68,4 +68,10 @@ export interface ModelInfo {
   readonly integration_name?: string;
   /** Model capabilities (chat_completion, embedding, etc.). */
   readonly capabilities?: Record<string, boolean>;
+  /**
+   * Present when another row holds this model's name and the gateway uses
+   * that row, never this one. Absent otherwise, and absent from a server that
+   * does not say.
+   */
+  readonly shadowed_by?: { readonly name: string; readonly shared: boolean };
 }

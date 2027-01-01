@@ -68,6 +68,10 @@ type currentAgentFullMessage struct {
 	// StepLimitReached marks a run that stopped at its step limit under an
 	// unattended grant (ADR-0045 decision 4).
 	StepLimitReached bool
+	// StepLimitAnswered marks a run whose last permitted step was an answer
+	// without tools (#4929): the reply is complete as a turn, and the person
+	// sees a note that it may be incomplete.
+	StepLimitAnswered bool
 	// Grounding is the sanitized grounding indicator (ADR-0043 decision 5);
 	// nil when the answer has none.
 	Grounding json.RawMessage
@@ -443,6 +447,7 @@ func decodeCurrentAgentFullMessage(contentJSON, references, responseMetadata jso
 		InvokedSkills       json.RawMessage `json:"invoked_skills"`
 		OutputLimitReached  bool            `json:"output_limit_reached"`
 		StepLimitReached    bool            `json:"step_limit_reached"`
+		StepLimitAnswered   bool            `json:"step_limit_answered"`
 		ApplicationDetails  struct {
 			AgentType      string `json:"agent_type"`
 			VersionDetails struct {
@@ -497,6 +502,7 @@ func decodeCurrentAgentFullMessage(contentJSON, references, responseMetadata jso
 		ResponseMetadata:           append(json.RawMessage(nil), responseMetadata...),
 		OutputLimitReached:         metadata.OutputLimitReached,
 		StepLimitReached:           metadata.StepLimitReached,
+		StepLimitAnswered:          metadata.StepLimitAnswered,
 		PipelineStaticProof:        bytes.Clone(metadata.PipelineStaticProof),
 		PipelineStaticTools:        bytes.Clone(metadata.PipelineStaticTools),
 		Grounding:                  groundingFromMetadata(responseMetadata),
@@ -806,6 +812,9 @@ func persistCurrentAgentTerminal(ctx context.Context, tx sqlExecutor, expected o
 			return fmt.Errorf("finalize current agent response message group: %w", terminalWriteError(err))
 		}
 		if err := markStepLimitReached(ctx, tx, messageGroupID, message.StepLimitReached); err != nil {
+			return err
+		}
+		if err := markStepLimitAnswered(ctx, tx, messageGroupID, message.StepLimitAnswered); err != nil {
 			return err
 		}
 		if err := markPipelineMessage(ctx, tx, messageGroupID, isPipeline); err != nil {

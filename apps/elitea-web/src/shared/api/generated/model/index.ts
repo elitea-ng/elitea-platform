@@ -816,6 +816,7 @@ export * from "./iconUploadForm.zod";
 export * from "./iconUploadResponse.zod";
 export * from "./importBrandingPackageBody.zod";
 export * from "./importBrandingPackageParams.zod";
+export * from "./importConversationBody.zod";
 export * from "./importEntity.zod";
 export * from "./importError.zod";
 export * from "./importEvalDatasetCasesBody.zod";

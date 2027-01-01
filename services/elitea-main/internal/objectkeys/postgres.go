@@ -79,23 +79,27 @@ func (t postgresTable) one(ctx context.Context, project objectids.ProjectID, sql
 	}, hasKeys, nil
 }
 
-// createKey stores a key only for a project without one. The unique keys of the
-// table settle two inserts at once, and the foreign key settles an insert against
-// the delete of the project: PostgreSQL makes the later one wait for the earlier.
+// createKey stores a key only for a project that exists and has no key. The unique
+// keys of the table settle two inserts at once. The read of the project row takes
+// FOR KEY SHARE, which the delete of the row waits for, and which waits for a
+// delete that has started: PostgreSQL makes the later one wait for the earlier. So
+// a write that comes late finds no row and makes no key, and a key that was made
+// first is destroyed by the last step of the project delete (shared 0463).
 const createKey = `
 INSERT INTO elitea_storage.project_keys (project_guid, version, state, provider, root_key_id, wrapped_kek)
 SELECT $1, $2, 'active', $3, $4, $5
- WHERE NOT EXISTS (SELECT 1 FROM elitea_storage.project_keys WHERE project_guid = $1)
+  FROM centry.project AS p
+ WHERE p.id = $1
+   AND NOT EXISTS (SELECT 1 FROM elitea_storage.project_keys WHERE project_guid = $1)
+   FOR KEY SHARE OF p
 ON CONFLICT DO NOTHING`
 
+// create inserts the first key. It reports nothing about a row that was not
+// inserted: another replica won, or the project is gone. The caller reads the key
+// back, and that read says which (the key, or ErrProjectGone).
 func (t postgresTable) create(ctx context.Context, first row) error {
-	_, err := t.db.Exec(ctx, createKey, first.ref.Project, int32(first.ref.Version), first.provider,
-		first.wrapped.RootKeyID, first.wrapped.Ciphertext)
-	var refused *pgconn.PgError
-	if errors.As(err, &refused) && refused.Code == "23503" { // foreign_key_violation
-		return ErrProjectGone
-	}
-	if err != nil {
+	if _, err := t.db.Exec(ctx, createKey, first.ref.Project, int32(first.ref.Version), first.provider,
+		first.wrapped.RootKeyID, first.wrapped.Ciphertext); err != nil {
 		return fmt.Errorf("objectkeys: store a project key: %w", err)
 	}
 	return nil

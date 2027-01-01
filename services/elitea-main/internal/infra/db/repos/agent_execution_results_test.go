@@ -1002,3 +1002,28 @@ func assertPipelineMarkedBeforeUnattendedFailure(t *testing.T, calls []queryCall
 		t.Fatalf("expected is_pipeline mark (exec %d) before unattended approval failure (exec %d)", pipelineIdx, failureIdx)
 	}
 }
+
+func TestPersistCurrentAgentTerminalMarksAnAnswerGivenAtTheStepLimit(t *testing.T) {
+	for _, answered := range []bool{true, false} {
+		metadata := `{"thread_id":"t-limit","invoked_skills":[]}`
+		if answered {
+			metadata = `{"thread_id":"t-limit","invoked_skills":[],"step_limit_answered":true}`
+		}
+		message, err := decodeCurrentAgentFullMessage([]byte(`"what I found"`), []byte(`[]`), []byte(metadata))
+		if err != nil || message.StepLimitAnswered != answered || message.StepLimitReached {
+			t.Fatalf("answered=%v: %+v err=%v", answered, message, err)
+		}
+		writer := &currentAgentTerminalWriterStub{existingSkills: `[]`}
+		if err := persistCurrentAgentTerminal(t.Context(), writer, outputapp.ExpectedAgentExecution{}, currentAgentTerminal{FullMessage: &message}); err != nil {
+			t.Fatal(err)
+		}
+		set, cleared := false, false
+		for _, call := range writer.execCalls {
+			set = set || strings.Contains(call.sql, `"step_limit_answered": true`)
+			cleared = cleared || strings.Contains(call.sql, `meta - 'step_limit_answered'`)
+		}
+		if set != answered || cleared == answered {
+			t.Fatalf("answered=%v: set=%v cleared=%v calls=%+v", answered, set, cleared, writer.execCalls)
+		}
+	}
+}

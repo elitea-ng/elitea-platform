@@ -596,3 +596,87 @@ func TestArtifactMultipartPartMalformedGrantIDReturns404(t *testing.T) {
 
 // pidText is the GUID text of the project a test names by number.
 func pidText(n int64) string { return objectids.ProjectIDFromTestNumber(uint64(n)).String() }
+
+// TestArtifactMultipartPrivateContentGoesThroughElitea: while the files of a
+// project are encrypted, a grant never starts a client multipart upload nor
+// hands out a presigned address, whatever the size: its url is the upload route
+// of Elitea, where the bytes are encrypted on their way to the bucket.
+func TestArtifactMultipartPrivateContentGoesThroughElitea(t *testing.T) {
+	h, _, store := newObjectTestHandler(t)
+	store.multipart, store.presign, store.privateContent = true, true, true
+	r := newMultipartTestRouter(h)
+
+	for _, size := range []int64{1024, 104857601} {
+		rr := httptest.NewRecorder()
+		body := fmt.Sprintf(`{"method":"PUT","content_type":"application/octet-stream","max_bytes":%d}`, size)
+		r.ServeHTTP(rr, newGrantRequest(t, "/grants/00000000-0000-0000-0000-000000000001/reports", body))
+		if rr.Code != http.StatusOK {
+			t.Fatalf("size %d: status = %d, want 200; body=%s", size, rr.Code, rr.Body.String())
+		}
+		resp := decodeGrantResponse(t, rr.Body)
+		if resp.UploadID != nil {
+			t.Fatalf("size %d: no client multipart upload for private content, got upload_id %q", size, *resp.UploadID)
+		}
+		if resp.URL != "/api/v2/artifacts/objects/00000000-0000-0000-0000-000000000001/reports" {
+			t.Fatalf("size %d: url = %q, want the upload route of Elitea", size, resp.URL)
+		}
+	}
+}
+
+// TestArtifactMultipartStartedBeforeEncryptionAnswersMultipartNotAvailable: a
+// client that started a multipart upload before the setting was switched on gets
+// a clear, typed answer for its next part and for its completion, and can start
+// again with a new grant.
+func TestArtifactMultipartStartedBeforeEncryptionAnswersMultipartNotAvailable(t *testing.T) {
+	h, _, store := newObjectTestHandler(t)
+	store.multipart = true
+	r := newMultipartTestRouter(h)
+	grantID, uploadID := startMultipartGrant(t, r, 1, "application/octet-stream", "")
+
+	store.privateContent = true
+	rr := presignPart(t, r, 1, grantID, 1)
+	if rr.Code != http.StatusConflict || errorCode(t, rr) != "multipart_not_available" {
+		t.Fatalf("part: status = %d, code = %q, want 409 multipart_not_available; body=%s", rr.Code, errorCode(t, rr), rr.Body.String())
+	}
+	if _, held := store.uploadContentType[storage.UploadID(uploadID)]; held {
+		t.Fatal("the first refused part left the upload with the backend: it must be aborted")
+	}
+	if strings.Contains(rr.Body.String(), "presigned.example.test") {
+		t.Fatalf("the refusal holds an address: %s", rr.Body.String())
+	}
+	rr = completeMultipart(t, r, 1, grantID, []map[string]any{{"part_number": 1, "etag": "x"}})
+	if rr.Code != http.StatusConflict || errorCode(t, rr) != "multipart_not_available" {
+		t.Fatalf("complete: status = %d, code = %q, want 409 multipart_not_available", rr.Code, errorCode(t, rr))
+	}
+	// The abandoned upload can still be aborted.
+	if rr := abortMultipart(t, r, 1, grantID); rr.Code != http.StatusNoContent && rr.Code != http.StatusConflict {
+		t.Fatalf("abort: status = %d", rr.Code)
+	}
+}
+
+// TestACreateGrantForAPrivateFileAboveTheUploadLimitIsRefusedAtOnce: a private
+// file goes through Elitea, whose route accepts at most the project's limit for one
+// object. A grant for more is refused with 413 when it is asked for, and not after
+// the person has sent the file. A file that gets an address is not capped here.
+func TestACreateGrantForAPrivateFileAboveTheUploadLimitIsRefusedAtOnce(t *testing.T) {
+	h, _, store := newObjectTestHandler(t)
+	store.multipart, store.presign, store.privateContent = true, true, true
+	r := newMultipartTestRouter(h)
+	ask := func(size int64) *httptest.ResponseRecorder {
+		rr := httptest.NewRecorder()
+		body := fmt.Sprintf(`{"method":"PUT","content_type":"application/octet-stream","max_bytes":%d}`, size)
+		r.ServeHTTP(rr, newGrantRequest(t, "/grants/00000000-0000-0000-0000-000000000001/reports", body))
+		return rr
+	}
+	if rr := ask(150*1024*1024 + 1); rr.Code != http.StatusRequestEntityTooLarge || errorCode(t, rr) != "TooLarge" {
+		t.Fatalf("above the limit: status = %d, code = %q, want 413 TooLarge; body=%s", rr.Code, errorCode(t, rr), rr.Body.String())
+	}
+	if rr := ask(150 * 1024 * 1024); rr.Code != http.StatusOK {
+		t.Fatalf("at the limit: status = %d, want 200", rr.Code)
+	}
+
+	store.privateContent = false
+	if rr := ask(10 * 1024 * 1024 * 1024); rr.Code != http.StatusOK {
+		t.Fatalf("a file with an address is not capped here: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
+	}
+}

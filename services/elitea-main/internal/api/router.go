@@ -165,11 +165,13 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identityrepo"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage/encstore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/vectorclient"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/keys"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpregistry"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/objectkeys"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/projectbackup"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/material"
@@ -747,6 +749,12 @@ type RouterConfig struct {
 	// `workspace_store` cleanup-journal step. Unassigned, a delete leaves that
 	// step pending for a project that holds segment objects.
 	WorkspaceStore projectprovisioning.WorkspaceStorePurger
+	// RunStepsExportSinks and RunStepsExportGrace are the run_steps export the
+	// step retention pass reads (auditexport.Config.RunStepsSinks and
+	// ExpiryGrace). The delete of a project keeps the content of a run that an
+	// enabled sink has not received, the way the retention pass does.
+	RunStepsExportSinks []string
+	RunStepsExportGrace time.Duration
 	// MemoryData pays a memory toolkit's cleanup (the toolkit's namespace in
 	// elitea-vector) and a user's personal-memory cleanup; MemoryDataRecorded
 	// says whether a toolkit delete decided here owes the vector store a
@@ -1047,6 +1055,9 @@ type RouterConfig struct {
 	// hold a secret in plain text, per project (issue 3719). Nil leaves the
 	// posture check saying it did not look.
 	PosturePlaintextCredentials func(context.Context) ([]adminaccess.PlaintextCredentialCount, error)
+	// ObjectEncryptionOn says whether ELITEA_OBJECT_ENCRYPTION is on, for the
+	// access posture (ADR-0063). Nil: the posture does not say.
+	ObjectEncryptionOn func() bool
 	// SealedCredentials reads the sealed credential list of the console
 	// (ADR-0059 R2.17). Nil reads it from Pool; a test router with an
 	// unconnected pool sets a lister of its own.
@@ -1421,6 +1432,10 @@ func newProjectProvisioner(cfg RouterConfig, auditRecorder audit.Recorder) (*pro
 		options = append(options, projectprovisioning.WithWorkspaceStore(cfg.WorkspaceStore))
 	}
 	if cfg.ObjectStore != nil {
+		// The objects that no bucket row names (#4516).
+		if purger, purgerErr := newProjectContentPurger(cfg); purgerErr == nil {
+			options = append(options, projectprovisioning.WithProjectContent(purger))
+		}
 		bucketsRepo, bucketsErr := dbrepos.NewArtifactBucketsRepository(cfg.Pool)
 		objectsRepo, objectsErr := dbrepos.NewArtifactObjectsRepository(cfg.Pool)
 		if bucketsErr == nil && objectsErr == nil {
@@ -1437,6 +1452,12 @@ func newProjectProvisioner(cfg RouterConfig, auditRecorder audit.Recorder) (*pro
 		// the owner pool runs the tenant DDL and nothing else.
 		options = append(options, projectprovisioning.WithTenantOwner(
 			cfg.TenantOwnerPool, migrate.New(cfg.TenantOwnerPool, platformmigrations.Files), auditRecorder))
+	}
+	// The destruction of the project keys, the last step of a delete whose project
+	// had keys (ADR-0063, issue 4522). A delete of a project without keys never
+	// reaches it.
+	if shredder, shredErr := objectkeys.NewShredder(cfg.Pool, keyShredEvidence{store: cfg.ObjectStore, recorder: auditRecorder}, objectkeys.DefaultTTL); shredErr == nil {
+		options = append(options, projectprovisioning.WithKeyShredder(shredder))
 	}
 	return projectprovisioning.New(
 		cfg.Pool,
@@ -3726,6 +3747,11 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					InitialGlobalAdmins:  append([]string(nil), cfg.PostureInitialGlobalAdmins...),
 					BreakGlass:           cfg.PostureBreakGlass,
 					PlaintextCredentials: cfg.PosturePlaintextCredentials,
+					ReservedBucketNames:  encstore.ReservedBucketNames(),
+					ReservedBucketPrefix: encstore.ReservedBucketPrefix,
+				}
+				if cfg.ObjectEncryptionOn != nil {
+					postureSources.ObjectEncryption = cfg.ObjectEncryptionOn
 				}
 				if mailer := cfg.Mailer; mailer != nil && postureSources.BreakGlass.MailerConfigured == nil {
 					postureSources.BreakGlass.MailerConfigured = mailer.Configured
@@ -5786,6 +5812,12 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 						Get("/conversations/prompt_lib/{projectID}", convHandler.List)
 					r.With(projectPermission("models.chat.conversations.create")).
 						Post("/conversations/prompt_lib/{projectID}", convHandler.Create)
+					// Chat import (#4834): the file of a chat export becomes a new private
+					// chat of the caller, written in one transaction. It creates a
+					// conversation, so it needs the create permission and nothing else; the
+					// file chooses no author, id or permission (conversations/import.go).
+					r.With(projectPermission("models.chat.conversations.create")).
+						Post("/conversation_import/prompt_lib/{projectID}", convHandler.Import)
 					r.With(requireConversationRead).
 						Get("/conversation/prompt_lib/{projectID}/{conversationID}", convHandler.Get)
 					r.With(projectPermission("models.chat.conversation.update")).

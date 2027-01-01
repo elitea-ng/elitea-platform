@@ -41,6 +41,8 @@ func TestThePostureRegistryIsValid(t *testing.T) {
 		adminaccess.PostureSuperAdminHolders:             adminaccess.PostureInfo,
 		adminaccess.PostureLegacySystemRoleExists:        adminaccess.PostureInfo,
 		adminaccess.PostureLegacyFormatTokens:            adminaccess.PostureInfo,
+		adminaccess.PostureReservedNamedBuckets:          adminaccess.PostureWarn,
+		adminaccess.PostureObjectEncryptionOff:           adminaccess.PostureInfo,
 	}
 	rank := map[adminaccess.PostureSeverity]int{adminaccess.PostureFail: 0, adminaccess.PostureWarn: 1, adminaccess.PostureInfo: 2}
 	last := 0

@@ -202,7 +202,13 @@ func TestAWriteThatRacesTheDeleteOfTheProjectMakesNoKey(t *testing.T) {
 		waitForALock(t, db.Pool)
 		require.NoError(t, tx.Commit(ctx))
 		require.NoError(t, <-done)
-		require.Zero(t, countKeys(t, db.Pool, p), "the key goes with the project")
+		require.Equal(t, 1, countKeys(t, db.Pool, p), "the key stays until the last step of the delete destroys it")
+		// A replica that has no cached key reads it from the table, and the table
+		// answers nothing for a project that has no row. (A replica that cached
+		// the key keeps serving it for the time of the cache, which is why the
+		// last step of the delete is marked finished only after that time.)
+		_, err = replica(t, db.Pool, legacyRing()).ForRead(ctx, p, 1)
+		require.ErrorIs(t, err, ErrProjectGone, "and it cannot be read without its project")
 	})
 }
 
@@ -312,7 +318,9 @@ func TestTheTablesHoldTheirRules(t *testing.T) {
 	refused(insert(2, "retired", "other", &now), "project_keys_provider_check")
 	require.NoError(t, insert(2, "retired", "transit", &now))
 
-	// The record of destroyed keys outlives the project, the closed classes do not.
+	// The record of destroyed keys outlives the project, and so does a key, until
+	// the last step of the delete destroys it (shared 0463). The closed classes go
+	// with the project.
 	db.Exec(t, `INSERT INTO elitea_storage.key_shreds (project_guid, versions) VALUES ($1, '{1,2}')`, p)
 	db.Exec(t, `INSERT INTO elitea_storage.closed_classes (project_guid, class) VALUES ($1, 'artifacts')`, p)
 	db.Exec(t, `DELETE FROM centry.project WHERE id = $1`, p)
@@ -321,5 +329,5 @@ func TestTheTablesHoldTheirRules(t *testing.T) {
        (SELECT count(*) FROM elitea_storage.closed_classes WHERE project_guid = $1)`, p).Scan(&shreds, &classes))
 	require.Equal(t, 1, shreds)
 	require.Zero(t, classes)
-	require.Zero(t, countKeys(t, db.Pool, p))
+	require.Equal(t, 2, countKeys(t, db.Pool, p))
 }

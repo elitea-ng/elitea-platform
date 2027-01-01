@@ -111,6 +111,11 @@ const ErrorCode = "execution_suspended"
 // agent's recertification resumes them.
 const CertificationLapsedCode = "agent_certification_lapsed"
 
+// ChildRefusalMessage is what the model of a run reads when it starts a
+// saved agent that a suspension covers (a launch of the orchestrator, a
+// sub-agent): no scope, no key and no reason.
+const ChildRefusalMessage = "This agent is suspended."
+
 // PlatformStopConfirmation is the typed confirmation a platform suspension
 // needs, in the UI and on the wire.
 const PlatformStopConfirmation = "STOP"

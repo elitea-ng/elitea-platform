@@ -92,7 +92,10 @@ impl JobOwners {
         state.tasks.abort_all();
     }
 
-    pub(super) async fn shutdown(&self) {
+    /// Close admission, abort the owned jobs and wait until they have stopped.
+    /// Returns how many jobs were running: each of them ends as a failed run
+    /// the worker reads from the ledger (the restart gap, #4879).
+    pub(super) async fn shutdown(&self) -> usize {
         let mut tasks = {
             let mut state = self
                 .state
@@ -101,10 +104,12 @@ impl JobOwners {
             state.closed = true;
             std::mem::take(&mut state.tasks)
         };
+        let aborted = tasks.len();
         tasks.abort_all();
         while let Some(result) = tasks.join_next().await {
             observe_join(result);
         }
+        aborted
     }
 }
 
@@ -225,7 +230,9 @@ mod tests {
             })
         };
         start.await.unwrap();
-        owners.shutdown().await;
+        // One job was running: the shutdown counts it, once.
+        assert_eq!(owners.shutdown().await, 1);
+        assert_eq!(owners.shutdown().await, 0);
         assert!(dropped.load(Ordering::SeqCst));
         assert_eq!(
             caller.await.unwrap().unwrap_err().code(),
@@ -236,6 +243,14 @@ mod tests {
             tonic::Code::Unavailable
         );
         assert!(owners.state.lock().unwrap().tasks.is_empty());
+    }
+
+    /// With no job running the shutdown aborts nothing and ends at once: the old
+    /// pod of a restart does not wait for anything.
+    #[tokio::test]
+    async fn shutdown_with_no_job_running_aborts_nothing() {
+        let owners = Arc::new(JobOwners::new(1));
+        assert_eq!(owners.shutdown().await, 0);
     }
 
     #[tokio::test]

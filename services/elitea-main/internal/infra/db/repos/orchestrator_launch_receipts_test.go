@@ -7,12 +7,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -58,6 +60,18 @@ type fakeLaunchDB struct {
 	scopes     map[string][]byte
 	scopeDefs  map[string][]byte
 	insertedSc int
+	// nested records the agents each execution's launches wrote, by execution id.
+	nested map[string]map[objectids.ApplicationID]bool
+}
+
+// nestedFor returns the agents recorded for the execution, sorted for stable messages.
+func (db *fakeLaunchDB) nestedFor(execID string) []objectids.ApplicationID {
+	var out []objectids.ApplicationID
+	for id := range db.nested[execID] {
+		out = append(out, id)
+	}
+	slices.SortFunc(out, func(a, b objectids.ApplicationID) int { return bytes.Compare(a[:], b[:]) })
+	return out
 }
 
 type fakeLaunchApp struct {
@@ -211,6 +225,18 @@ func (db *fakeLaunchDB) Exec(_ context.Context, query string, args ...any) (pgco
 		sourceID := args[8].(string)
 		if sw, ok := db.sources[sourceID]; ok {
 			db.sourcesDef[defSHA] = bytes.Clone(sw)
+		}
+		return pgconn.NewCommandTag("INSERT 0 1"), nil
+	case strings.Contains(query, "INSERT INTO elitea_runtime.execution_nested_agents"):
+		execID := args[0].(string)
+		if db.nested == nil {
+			db.nested = map[string]map[objectids.ApplicationID]bool{}
+		}
+		if db.nested[execID] == nil {
+			db.nested[execID] = map[objectids.ApplicationID]bool{}
+		}
+		for _, u := range args[3].([]pgtype.UUID) {
+			db.nested[execID][objectids.ApplicationID(u.Bytes)] = true
 		}
 		return pgconn.NewCommandTag("INSERT 0 1"), nil
 	case strings.Contains(query, "INSERT INTO elitea_runtime.execution_delegated_launches"):
@@ -670,6 +696,9 @@ func TestOrchestratorLaunchReceiptLifecycleDepthCycleAndRevocation(t *testing.T)
 		out, err := orchRepo.AdmitDelegatedLaunch(t.Context(), makeAdmitReq(appNum, "agent", prevLaunchID, callID, hop, args1))
 		if err != nil || !out.Admitted || out.AdmittedDepth != hop || !scope.ValidDigest(out.LaunchID) || !scope.ValidDigest(out.LaunchDigestSHA256) || !scope.ValidDigest(out.DefinitionSHA256) {
 			t.Fatalf("hop %d admission failed: out=%+v err=%v", hop, out, err)
+		}
+		if got := db.nestedFor(execID); !slices.Contains(got, na(appNum)) {
+			t.Fatalf("hop %d: the launched agent %v was not recorded for the run: %v", hop, na(appNum), got)
 		}
 		// Idempotent replay does NOT double-count used_child_spawns.
 		before := db.usedSpawns
@@ -1523,6 +1552,9 @@ func TestFanoutWakePredecessorReplaySpawnsDraftEditAndRevocation(t *testing.T) {
 	if db.usedSpawns != 2 {
 		t.Fatalf("expected 2 spawns after E1 admissions, got %d", db.usedSpawns)
 	}
+	if got := db.nestedFor(predExecID); !slices.Equal(got, []objectids.ApplicationID{na(10), na(11)}) {
+		t.Fatalf("E1 must record both launched agents, got %v", got)
+	}
 
 	// Move E1 receipts into predecessor table and link wake execution E2 -> E1.
 	for k, r := range db.receipts {
@@ -1560,6 +1592,9 @@ func TestFanoutWakePredecessorReplaySpawnsDraftEditAndRevocation(t *testing.T) {
 	}
 	if db.usedSpawns != 2 {
 		t.Fatalf("wake replay double-charged used_child_spawns: got %d, want 2", db.usedSpawns)
+	}
+	if got := db.nestedFor(wakeExecID); !slices.Equal(got, []objectids.ApplicationID{na(10), na(11)}) {
+		t.Fatalf("the woken run must record the replayed agents, got %v", got)
 	}
 
 	// 3. Revoked grant fails closed on wake replay.

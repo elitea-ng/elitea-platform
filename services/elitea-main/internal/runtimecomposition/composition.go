@@ -1252,6 +1252,11 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 		if codeSources != nil {
 			orchestratorCapRepo.WithAllowedPurposes(codeSources.AllowedPurposes())
 		}
+		launchGate, gateErr := requireSuspensionGate(dependencies.ExecutionSuspensions, "the delegated launch")
+		if gateErr != nil {
+			return nil, gateErr
+		}
+		orchestratorCapRepo.WithSuspensionGate(launchGate)
 		agentStart.WithOrchestratorCapabilities(orchestratorCapRepo)
 		orchestratorCapabilities, orchCapErr = agentexecutionapp.NewOrchestratorCapabilityService(orchestratorCapRepo)
 		if orchCapErr != nil {
@@ -2294,6 +2299,13 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 	}
 	if nestedApplicationVersions != nil && codeSources != nil {
 		nestedApplicationVersions.WithFrozenSavedChildVersionCapture(codeSources)
+	}
+	if nestedApplicationVersions != nil {
+		servingGate, gateErr := requireSuspensionGate(dependencies.ExecutionSuspensions, "the saved agent version service")
+		if gateErr != nil {
+			return nil, gateErr
+		}
+		nestedApplicationVersions.WithSuspensionGate(servingGate)
 	}
 	if nestedApplicationVersions != nil && dbActionCreds != nil {
 		nestedApplicationVersions.WithDBActionRules(dbActionCreds)

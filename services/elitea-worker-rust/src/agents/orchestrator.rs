@@ -2235,7 +2235,9 @@ fn unavailable_capability_outcome(
     parent_agent_path: Vec<String>,
 ) -> OrchestratorLaunchOutcome {
     let message = if let Some(first_skipped) = skipped.first() {
-        if first_skipped.too_large {
+        if first_skipped.suspended {
+            format!("capability '{}' is suspended", first_skipped.name)
+        } else if first_skipped.too_large {
             format!(
                 "capability '{}' exceeded composition size budget",
                 first_skipped.name

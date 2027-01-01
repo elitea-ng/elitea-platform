@@ -172,3 +172,82 @@ func TestAgentMediaOrphanSweepRechecksCandidatesAgainstAFreshRead(t *testing.T) 
 		t.Fatalf("deleted %v, want only the file nobody claimed", store.deleted)
 	}
 }
+
+// pictureStore lists the pictures of deleted projects by project and bucket.
+type pictureStore struct {
+	storage.ObjectStore
+	objects map[string][]storage.ObjectInfo // "<project>/<bucket>"
+	deleted []string
+}
+
+func (s *pictureStore) List(_ context.Context, q storage.ListQuery) (storage.ListPage, error) {
+	objects, ok := s.objects[q.Bucket.ProjectID()+"/"+q.Bucket.Bucket()]
+	if !ok {
+		return storage.ListPage{}, storage.ErrNotFound
+	}
+	return storage.ListPage{Objects: objects}, nil
+}
+
+func (s *pictureStore) DeleteBatch(_ context.Context, refs []storage.ObjectRef) (storage.BatchResult, error) {
+	var result storage.BatchResult
+	for _, ref := range refs {
+		s.deleted = append(s.deleted, ref.ProjectID()+"/"+ref.Bucket()+"/"+ref.Key())
+		result.Deleted = append(result.Deleted, ref.Key())
+	}
+	return result, nil
+}
+
+type deletedPictures struct {
+	projects []objectids.ProjectID
+	named    map[string]struct{}
+	err      error
+}
+
+func (d deletedPictures) ReferencedPictures(context.Context) (map[string]struct{}, error) {
+	return d.named, d.err
+}
+func (d deletedPictures) DeletedProjects(context.Context) ([]objectids.ProjectID, error) {
+	return d.projects, nil
+}
+
+// The pictures of a project that is gone: one that a row still names stays, an
+// old one that nothing names goes, a recent one waits, and a failed read of the
+// references deletes nothing.
+func TestTheSweepOfDeletedProjectsKeepsNamedPicturesAndDeletesTheRest(t *testing.T) {
+	now := time.Date(2026, 12, 31, 3, 0, 0, 0, time.UTC)
+	old := now.Add(-agentMediaOrphanGrace - time.Hour)
+	gone := objectids.ProjectIDFromTestNumber(5)
+	id := gone.String()
+	newStore := func() *pictureStore {
+		return &pictureStore{objects: map[string][]storage.ObjectInfo{
+			id + "/icons":   {{Key: "named.png", LastModified: old}, {Key: "loose.png", LastModified: old}, {Key: "recent.png", LastModified: now.Add(-time.Hour)}},
+			id + "/avatars": {{Key: "a.png", LastModified: old}},
+		}}
+	}
+	sweepOf := func(store *pictureStore, source deletedPictures) (int, error) {
+		sweep, err := newAgentMediaOrphanSweep(fakeMediaReferences{}, store)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sweep.sweepDeletedProjects(context.Background(), source, now.Add(-agentMediaOrphanGrace), 100)
+	}
+
+	store := newStore()
+	deleted, err := sweepOf(store, deletedPictures{projects: []objectids.ProjectID{gone}, named: map[string]struct{}{"icons/" + id + "/named.png": {}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sort.Strings(store.deleted)
+	want := []string{id + "/avatars/a.png", id + "/icons/loose.png"}
+	if deleted != 2 || strings.Join(store.deleted, ",") != strings.Join(want, ",") {
+		t.Fatalf("deleted %d: %v, want %v", deleted, store.deleted, want)
+	}
+
+	store = newStore()
+	if _, err := sweepOf(store, deletedPictures{projects: []objectids.ProjectID{gone}, err: errors.New("unreadable")}); err == nil {
+		t.Fatal("a failed read of the references was not an error")
+	}
+	if len(store.deleted) != 0 {
+		t.Fatalf("deleted %v without the references", store.deleted)
+	}
+}

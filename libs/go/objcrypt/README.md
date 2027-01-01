@@ -40,6 +40,8 @@ An object is a fixed envelope of 128 bytes, then an unmodified Tink stream
   envelope byte is found two times.
 - The numbers of the data classes are part of the format. Do not change or reuse
   one.
+- The numbers 10, 11 and 12 are reserved for other changes. `DataClass.Reserved`
+  reports them, no list holds them and a writer refuses them. Do not use them.
 
 ## Segments and lengths
 

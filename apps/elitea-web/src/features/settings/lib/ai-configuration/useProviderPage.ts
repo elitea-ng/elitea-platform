@@ -16,7 +16,7 @@ import { PERMISSIONS } from '@/shared/lib/permissions';
 import { computeProjectGating, defaultValueOf } from './providerGating';
 
 import { toCapabilityMap } from './modelConfiguration.helpers';
-import { buildPageModel, type ProviderPageModel, type Purpose } from './providerModel';
+import { buildPageModel, shadowedByKey, type ProviderPageModel, type Purpose, type ShadowedBy } from './providerModel';
 import { useConfigurationsBySection } from './useConfigurationsBySection';
 import { useDefaultModelSaving, type DefaultModelSaving } from './useDefaultModelSaving';
 import { useModelOptions, type ModelOptionsResult } from './useModelOptions';
@@ -80,6 +80,7 @@ export function useProviderPage(projectId: string): ProviderPageData {
     if (data === null) return { providers: [], models: [] };
     const defaultValues: Partial<Record<Purpose, string>> = {};
     const capabilitiesByModel = new Map<string, readonly string[]>();
+    const shadowedByModel = new Map<string, ShadowedBy>();
     for (const section of SECTIONS_WITH_CATALOGUE) {
       const catalogue = models.sectionData[section];
       defaultValues[section] = defaultValueOf(catalogue);
@@ -89,6 +90,7 @@ export function useProviderPage(projectId: string): ProviderPageData {
           .map(([key]) => key);
         capabilitiesByModel.set(`${model.name}<<>>${String(model.project_id)}`, keys);
       }
+      for (const [key, mark] of shadowedByKey(catalogue.items)) shadowedByModel.set(key, mark);
     }
     return buildPageModel({
       configurationsBySection: data as unknown as Record<string, Record<string, unknown>[]>,
@@ -98,6 +100,7 @@ export function useProviderPage(projectId: string): ProviderPageData {
       health: connections.health,
       defaultValues,
       capabilitiesByModel,
+      shadowedByModel,
     });
   }, [data, models.sectionData, projectId, publicProjectId, canEdit, connections.health]);
 

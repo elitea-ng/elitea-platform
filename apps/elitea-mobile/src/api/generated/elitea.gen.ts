@@ -4203,6 +4203,13 @@ export interface components {
             reasoning_tool_steps?: boolean;
             /** @description `compat` only. */
             section?: string;
+            /** @description `reviewed` only (client contract 2.6, issue 4905). Present when another model has the same name and the gateway uses that one, never this one. It names the model that is used. Absent when this model is used, when the gateway does not say (for example an older gateway), and when the model that is used is not in this list. */
+            shadowed_by?: {
+                /** @description The name of the model that is used (the same text as `name`). */
+                name: string;
+                /** @description True when the model that is used belongs to the platform's public project, not to the project asked about. */
+                shared: boolean;
+            };
             /** @description `reviewed` only. */
             shared?: boolean;
             /** @description `reviewed` only. */
@@ -5091,7 +5098,7 @@ export interface components {
         Error: {
             error: {
                 /** @enum {string} */
-                code: "NotFound" | "AlreadyExists" | "AccessDenied" | "InvalidArgument" | "InvalidKey" | "TooLarge" | "QuotaExceeded" | "PreconditionFailed" | "NotImplemented" | "Internal" | "DigestMismatch" | "MediaTypeMismatch";
+                code: "NotFound" | "AlreadyExists" | "AccessDenied" | "InvalidArgument" | "InvalidKey" | "TooLarge" | "QuotaExceeded" | "PreconditionFailed" | "NotImplemented" | "Internal" | "DigestMismatch" | "MediaTypeMismatch" | "multipart_not_available";
                 /** @description Closed set — one optional key. Not an open map: `details` is populated at exactly one site in the service (internal/api/v2/artifacts/grants.go:339), so it is typed here rather than carrying an x-elitea-passthrough marker. Widen this schema, do not re-open it, if a future handler adds a second diagnostic key. */
                 details?: {
                     /** @description The only diagnostic key any artifact handler emits. Set solely by rejectCommit (internal/api/v2/artifacts/grants.go:333-343), when a commitTransferGrant verification failure (TooLarge / MediaTypeMismatch / DigestMismatch / QuotaExceeded — its five call sites at grants.go:438, 450, 462, 468, 504) is followed by a FAILED cleanup delete of the just-uploaded object; the value is that delete's error string. Every other error response goes through writeError (internal/api/v2/artifacts/handler.go:100-104), which emits code+message only and no details member at all. */

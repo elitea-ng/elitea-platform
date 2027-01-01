@@ -229,17 +229,19 @@ SELECT uuid, 1, 'active', 'ring', 'legacy', '\x01' FROM centry.project WHERE id 
 	}
 }
 
-// requireProjectKeysFollowTheProject checks shared 0439 in a switched database:
-// both foreign keys point to the id of the project, which holds the GUID, a key
-// goes with its project, and a project that does not exist gets no key.
+// requireProjectKeysFollowTheProject checks shared 0439 and 0463 in a switched
+// database: the closed classes have a foreign key to the id of the project, which
+// holds the GUID, and go with their project. The project keys have none: a key
+// outlives the project row until the last step of the project delete destroys it,
+// and nothing reads it without its project (ADR-0063, issue 4522).
 func requireProjectKeysFollowTheProject(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	ctx := context.Background()
-	for _, table := range []string{"project_keys", "closed_classes"} {
-		require.Equal(t, "FOREIGN KEY (project_guid) REFERENCES centry.project(id) ON DELETE CASCADE",
-			scalar[string](t, pool, `SELECT string_agg(pg_get_constraintdef(oid), '; ') FROM pg_constraint
- WHERE contype = 'f' AND conrelid = $1::regclass`, "elitea_storage."+table))
-	}
+	require.Equal(t, "FOREIGN KEY (project_guid) REFERENCES centry.project(id) ON DELETE CASCADE",
+		scalar[string](t, pool, `SELECT string_agg(pg_get_constraintdef(oid), '; ') FROM pg_constraint
+ WHERE contype = 'f' AND conrelid = $1::regclass`, "elitea_storage.closed_classes"))
+	require.Zero(t, scalar[int](t, pool, `SELECT count(*)::int FROM pg_constraint
+ WHERE contype = 'f' AND conrelid = 'elitea_storage.project_keys'::regclass`))
 	const insertKey = `INSERT INTO elitea_storage.project_keys (project_guid, version, state, provider, root_key_id, wrapped_kek)
 VALUES ($1::uuid, 1, 'active', 'ring', 'legacy', '\x01')`
 	project := scalar[string](t, pool, `INSERT INTO centry.project (name, owner_id, create_success)
@@ -250,10 +252,11 @@ SELECT 'keys', owner_id, true FROM centry.project LIMIT 1 RETURNING id::text`)
 	require.NoError(t, err)
 	_, err = pool.Exec(ctx, `DELETE FROM centry.project WHERE id = $1::uuid`, project)
 	require.NoError(t, err)
-	require.Zero(t, scalar[int](t, pool, `SELECT (SELECT count(*) FROM elitea_storage.project_keys WHERE project_guid = $1::uuid)::int
- + (SELECT count(*) FROM elitea_storage.closed_classes WHERE project_guid = $1::uuid)::int`, project))
-	_, err = pool.Exec(ctx, insertKey, project)
-	require.ErrorContains(t, err, "project_keys_project_guid_fkey")
+	require.Zero(t, scalar[int](t, pool, `SELECT count(*)::int FROM elitea_storage.closed_classes WHERE project_guid = $1::uuid`, project))
+	require.Equal(t, 1, scalar[int](t, pool, `SELECT count(*)::int FROM elitea_storage.project_keys WHERE project_guid = $1::uuid`, project),
+		"the key stays until the last step of the delete")
+	_, err = pool.Exec(ctx, `DELETE FROM elitea_storage.project_keys WHERE project_guid = $1::uuid`, project)
+	require.NoError(t, err)
 }
 
 // requireTheHiddenProjectMarkerFollowsTheProject checks shared 0448 in a switched

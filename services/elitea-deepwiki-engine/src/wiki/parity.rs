@@ -385,6 +385,7 @@ pub async fn run_dump(
         settings: page_settings(&dump.identity),
         stop: StopSignal::default(),
         thinking: None,
+        admission: crate::llm::refusal_text::AdmissionStreak::default(),
     });
     let repo_context = dump.repo_context.clone();
     let started = std::time::Instant::now();

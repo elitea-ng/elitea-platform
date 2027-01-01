@@ -48,23 +48,23 @@ func TestAdmissionRefusesRetiredAndNestedRetiredAgents(t *testing.T) {
 
 	service := (&AdmissionService{}).WithNestedMemoryToolkits(nested).WithRetiredAgents(retiredSet{objectids.ApplicationIDFromTestNumber(30): true})
 	var retired *agentworkforce.RetiredError
-	if _, _, err := service.runToolkitSet(context.Background(), request(30)); !errors.As(err, &retired) || retired.Nested || retired.ApplicationID != objectids.ApplicationIDFromTestNumber(30) {
+	if _, _, _, err := service.runToolkitSet(context.Background(), request(30)); !errors.As(err, &retired) || retired.Nested || retired.ApplicationID != objectids.ApplicationIDFromTestNumber(30) {
 		t.Fatalf("own retired: %v", err)
 	}
 
 	service = (&AdmissionService{}).WithNestedMemoryToolkits(nested).WithRetiredAgents(retiredSet{objectids.ApplicationIDFromTestNumber(32): true})
-	if _, _, err := service.runToolkitSet(context.Background(), request(30)); !errors.As(err, &retired) || !retired.Nested || retired.ApplicationID != objectids.ApplicationIDFromTestNumber(32) {
+	if _, _, _, err := service.runToolkitSet(context.Background(), request(30)); !errors.As(err, &retired) || !retired.Nested || retired.ApplicationID != objectids.ApplicationIDFromTestNumber(32) {
 		t.Fatalf("grandchild retired: %v", err)
 	}
 
 	// Without the nested reader the direct children are still checked.
 	service = (&AdmissionService{}).WithRetiredAgents(retiredSet{objectids.ApplicationIDFromTestNumber(31): true})
-	if _, _, err := service.runToolkitSet(context.Background(), request(30)); !errors.As(err, &retired) || !retired.Nested || retired.ApplicationID != objectids.ApplicationIDFromTestNumber(31) {
+	if _, _, _, err := service.runToolkitSet(context.Background(), request(30)); !errors.As(err, &retired) || !retired.Nested || retired.ApplicationID != objectids.ApplicationIDFromTestNumber(31) {
 		t.Fatalf("child retired: %v", err)
 	}
 
 	service = (&AdmissionService{}).WithNestedMemoryToolkits(nested).WithRetiredAgents(retiredSet{})
-	if _, _, err := service.runToolkitSet(context.Background(), request(30)); err != nil {
+	if _, _, _, err := service.runToolkitSet(context.Background(), request(30)); err != nil {
 		t.Fatalf("no retired agent refused: %v", err)
 	}
 }
@@ -82,7 +82,7 @@ func TestAdmissionRefusesTheFanoutWakeOfARetiredAgent(t *testing.T) {
 	}
 	var retired *agentworkforce.RetiredError
 	service := (&AdmissionService{}).WithRetiredAgents(retiredSet{objectids.ApplicationIDFromTestNumber(30): true})
-	_, _, err := service.runToolkitSet(context.Background(), request)
+	_, _, _, err := service.runToolkitSet(context.Background(), request)
 	if !errors.As(err, &retired) || retired.Nested || retired.ApplicationID != objectids.ApplicationIDFromTestNumber(30) {
 		t.Fatalf("fan-out wake of a retired agent: %v", err)
 	}

@@ -3739,18 +3739,19 @@ func (e EditorTestRunPhase) Valid() bool {
 
 // Defines values for ErrorErrorCode.
 const (
-	ErrorErrorCodeAccessDenied       ErrorErrorCode = "AccessDenied"
-	ErrorErrorCodeAlreadyExists      ErrorErrorCode = "AlreadyExists"
-	ErrorErrorCodeDigestMismatch     ErrorErrorCode = "DigestMismatch"
-	ErrorErrorCodeInternal           ErrorErrorCode = "Internal"
-	ErrorErrorCodeInvalidArgument    ErrorErrorCode = "InvalidArgument"
-	ErrorErrorCodeInvalidKey         ErrorErrorCode = "InvalidKey"
-	ErrorErrorCodeMediaTypeMismatch  ErrorErrorCode = "MediaTypeMismatch"
-	ErrorErrorCodeNotFound           ErrorErrorCode = "NotFound"
-	ErrorErrorCodeNotImplemented     ErrorErrorCode = "NotImplemented"
-	ErrorErrorCodePreconditionFailed ErrorErrorCode = "PreconditionFailed"
-	ErrorErrorCodeQuotaExceeded      ErrorErrorCode = "QuotaExceeded"
-	ErrorErrorCodeTooLarge           ErrorErrorCode = "TooLarge"
+	ErrorErrorCodeAccessDenied          ErrorErrorCode = "AccessDenied"
+	ErrorErrorCodeAlreadyExists         ErrorErrorCode = "AlreadyExists"
+	ErrorErrorCodeDigestMismatch        ErrorErrorCode = "DigestMismatch"
+	ErrorErrorCodeInternal              ErrorErrorCode = "Internal"
+	ErrorErrorCodeInvalidArgument       ErrorErrorCode = "InvalidArgument"
+	ErrorErrorCodeInvalidKey            ErrorErrorCode = "InvalidKey"
+	ErrorErrorCodeMediaTypeMismatch     ErrorErrorCode = "MediaTypeMismatch"
+	ErrorErrorCodeMultipartNotAvailable ErrorErrorCode = "multipart_not_available"
+	ErrorErrorCodeNotFound              ErrorErrorCode = "NotFound"
+	ErrorErrorCodeNotImplemented        ErrorErrorCode = "NotImplemented"
+	ErrorErrorCodePreconditionFailed    ErrorErrorCode = "PreconditionFailed"
+	ErrorErrorCodeQuotaExceeded         ErrorErrorCode = "QuotaExceeded"
+	ErrorErrorCodeTooLarge              ErrorErrorCode = "TooLarge"
 )
 
 // Valid indicates whether the value is a known member of the ErrorErrorCode enum.
@@ -3769,6 +3770,8 @@ func (e ErrorErrorCode) Valid() bool {
 	case ErrorErrorCodeInvalidKey:
 		return true
 	case ErrorErrorCodeMediaTypeMismatch:
+		return true
+	case ErrorErrorCodeMultipartNotAvailable:
 		return true
 	case ErrorErrorCodeNotFound:
 		return true
@@ -17150,6 +17153,15 @@ type ConfigurationModelItem struct {
 
 	// Section `compat` only.
 	Section *string `json:"section,omitempty"`
+
+	// ShadowedBy `reviewed` only (client contract 2.6, issue 4905). Present when another model has the same name and the gateway uses that one, never this one. It names the model that is used. Absent when this model is used, when the gateway does not say (for example an older gateway), and when the model that is used is not in this list.
+	ShadowedBy *struct {
+		// Name The name of the model that is used (the same text as `name`).
+		Name string `json:"name"`
+
+		// Shared True when the model that is used belongs to the platform's public project, not to the project asked about.
+		Shared bool `json:"shared"`
+	} `json:"shadowed_by,omitempty"`
 
 	// Shared `reviewed` only.
 	Shared *bool `json:"shared,omitempty"`
@@ -34292,6 +34304,11 @@ type ForkConversation400JSONResponseBody struct {
 	union json.RawMessage
 }
 
+// ImportConversationMultipartBody defines parameters for ImportConversation.
+type ImportConversationMultipartBody struct {
+	File openapi_types.File `json:"file"`
+}
+
 // UpdateConversationInternalToolsParams defines parameters for UpdateConversationInternalTools.
 type UpdateConversationInternalToolsParams struct {
 	// XClientVersion The native client's version, MAJOR.MINOR.PATCH with an optional -prerelease (ADR-0025 decision 5). Judged only for a caller authenticated by a native access token (and on the native token endpoint): below the minimum answers 426, a value that does not parse answers 400. Ignored for every other caller.
@@ -36556,6 +36573,9 @@ type UpdateConversationJSONRequestBody = UpdateConversationRequest
 
 // ForkConversationJSONRequestBody defines body for ForkConversation for application/json ContentType.
 type ForkConversationJSONRequestBody = ForkConversationRequest
+
+// ImportConversationMultipartRequestBody defines body for ImportConversation for multipart/form-data ContentType.
+type ImportConversationMultipartRequestBody ImportConversationMultipartBody
 
 // UpdateConversationInternalToolsJSONRequestBody defines body for UpdateConversationInternalTools for application/json ContentType.
 type UpdateConversationInternalToolsJSONRequestBody = UpdateConversationInternalToolsRequest
@@ -52810,6 +52830,9 @@ type ServerInterface interface {
 	// Fork a conversation into a new conversation
 	// (POST /elitea_core/conversation_fork/prompt_lib/{project_id}/{conversation_id})
 	ForkConversation(w http.ResponseWriter, r *http.Request, projectId ProjectId, conversationId objectids.Ref[objectids.ConversationID], params ForkConversationParams)
+	// Import a chat from the file of the chat export
+	// (POST /elitea_core/conversation_import/prompt_lib/{project_id})
+	ImportConversation(w http.ResponseWriter, r *http.Request, projectId ProjectId)
 	// Replace a conversation's internal tools and nothing else
 	// (PATCH /elitea_core/conversation_internal_tools/prompt_lib/{project_id}/{conversation_id})
 	UpdateConversationInternalTools(w http.ResponseWriter, r *http.Request, projectId ProjectId, conversationId objectids.Ref[objectids.ConversationID], params UpdateConversationInternalToolsParams)
@@ -56302,6 +56325,12 @@ func (_ Unimplemented) ExportConversation(w http.ResponseWriter, r *http.Request
 // Fork a conversation into a new conversation
 // (POST /elitea_core/conversation_fork/prompt_lib/{project_id}/{conversation_id})
 func (_ Unimplemented) ForkConversation(w http.ResponseWriter, r *http.Request, projectId ProjectId, conversationId objectids.Ref[objectids.ConversationID], params ForkConversationParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Import a chat from the file of the chat export
+// (POST /elitea_core/conversation_import/prompt_lib/{project_id})
+func (_ Unimplemented) ImportConversation(w http.ResponseWriter, r *http.Request, projectId ProjectId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -79010,6 +79039,42 @@ func (siw *ServerInterfaceWrapper) ForkConversation(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ForkConversation(w, r, projectId, conversationId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ImportConversation operation middleware
+func (siw *ServerInterfaceWrapper) ImportConversation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project_id" -------------
+	var projectId ProjectId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project_id", chi.URLParam(r, "project_id"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, BearerAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, SessionCookieScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ImportConversation(w, r, projectId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -104376,6 +104441,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/elitea_core/conversation_fork/prompt_lib/{project_id}/{conversation_id}", wrapper.ForkConversation)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/elitea_core/conversation_import/prompt_lib/{project_id}", wrapper.ImportConversation)
 	})
 	r.Group(func(r chi.Router) {
 		r.Patch(options.BaseURL+"/elitea_core/conversation_internal_tools/prompt_lib/{project_id}/{conversation_id}", wrapper.UpdateConversationInternalTools)

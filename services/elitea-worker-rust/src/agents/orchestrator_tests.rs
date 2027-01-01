@@ -45,11 +45,13 @@ use super::application_tools::ApplicationResumeCoordinator;
 use super::orchestrator::{
     AdmittedCapabilityLaunch, BUDGET_EXCEEDED_CODE, DELEGATION_GRANT_INVALID_CODE,
     DELEGATION_RECEIPT_INVALID_CODE, DelegatedLaunchReceipt, LaunchCapabilityRunner,
-    LaunchMaterializationDeps, ORCHESTRATOR_PREAMBLE, ORCHESTRATOR_TOOLSET_NAME,
-    OrchestratorConfig, OrchestratorLaunchOutcome, OrchestratorRuntime, RootBudgetTracker,
+    LaunchMaterializationDeps, MAX_SEARCH_LIMIT, MAX_STAGE1_INDEX_BYTES, MAX_STAGE1_INDEX_ITEMS,
+    ORCHESTRATOR_PREAMBLE, ORCHESTRATOR_TOOLSET_NAME, OrchestratorConfig,
+    OrchestratorLaunchOutcome, OrchestratorRuntime, RootBudgetTracker,
     RuntimeLaunchCapabilityRunner, check_launch_delegation_scope,
-    compose_orchestrator_instructions, orchestrator_toolset, parse_and_verify_admitted_grants,
-    parse_launch_args, render_stage1_context, resolve_launch_llm_settings,
+    compose_orchestrator_instructions, format_stage2_capability_spec, orchestrator_toolset,
+    parse_and_verify_admitted_grants, parse_launch_args, render_stage1_context,
+    resolve_launch_llm_settings,
 };
 use crate::protocol::elitea::runtime::v1::{OrchestratorConfigV1, RootBudgetEnvelopeV1};
 
@@ -3678,4 +3680,108 @@ fn test_runtime_for_finalize() -> OrchestratorRuntime {
         resume: None,
         fallback_llm_settings: None,
     }
+}
+
+/// The surface of Auto-discovery as `tools/discovery-bench` reads it: the
+/// preamble, the three tool definitions, the wording of the answers and the
+/// text the worker renders for a few lists. The bench cannot call this crate, so
+/// it keeps what this crate renders in `surface.json` and its model runs send
+/// exactly that. This test fails when the crate and the file differ.
+///
+/// After a change of the preamble, a tool or a rendering, write the file again:
+/// `ELITEA_WRITE_BENCH_GOLDEN=1 cargo test -p elitea-worker-rust --lib surface_matches_the_bench_golden_file`
+/// and commit it; the bench's own tests then show what its port of the index
+/// has to follow.
+const BENCH_GOLDEN_PATH: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../tools/discovery-bench/fixtures/golden/surface.json"
+);
+const BENCH_GOLDEN: &str =
+    include_str!("../../../../tools/discovery-bench/fixtures/golden/surface.json");
+const BENCH_INSTRUCTIONS: &str = "  Reply in <b>French</b> & keep it short. ";
+
+async fn bench_tool_definitions() -> Value {
+    let toolset = orchestrator_toolset(skill_answer_runtime(FakeInternalTools::new("elmrt_tok")));
+    let ctx = Arc::new(SimpleToolContext::new("bench-golden"));
+    let tools = toolset.tools(ctx).await.expect("tools");
+    Value::Array(
+        tools
+            .iter()
+            .map(|tool| {
+                json!({
+                    "name": tool.name(),
+                    "description": tool.description(),
+                    "read_only": tool.is_read_only(),
+                    "parameters": tool.parameters_schema().expect("schema"),
+                })
+            })
+            .collect(),
+    )
+}
+
+async fn bench_search_note() -> Value {
+    let toolset = orchestrator_toolset(skill_answer_runtime(FakeInternalTools::new("elmrt_tok")));
+    let search = tool_named(&toolset, "search_capabilities").await;
+    let ctx = Arc::new(SimpleToolContext::new("bench-golden-note"));
+    let answer = search
+        .execute(ctx, json!({"query": "x", "kinds": ["skill"]}))
+        .await
+        .expect("search");
+    answer["note"].clone()
+}
+
+fn bench_config(entry: &Value) -> OrchestratorConfig {
+    let index = entry["index"].clone();
+    OrchestratorConfig::from_proto(&OrchestratorConfigV1 {
+        enabled: true,
+        capability_index_json: serde_json::to_vec(&index).expect("index"),
+        search_only_mode: entry["search_only"].as_bool().expect("search_only"),
+        total_capabilities: u32::try_from(entry["total"].as_u64().expect("total")).expect("total"),
+        max_delegation_depth: 3,
+    })
+    .expect("valid config")
+}
+
+#[tokio::test]
+async fn surface_matches_the_bench_golden_file() {
+    let golden: Value = serde_json::from_str(BENCH_GOLDEN).expect("golden file is JSON");
+    let mut actual = golden.clone();
+    actual["format"] = json!(1);
+    actual["preamble"] = json!(ORCHESTRATOR_PREAMBLE);
+    actual["search_note"] = bench_search_note().await;
+    actual["limits"] = json!({
+        "max_index_items": MAX_STAGE1_INDEX_ITEMS,
+        "max_index_bytes": MAX_STAGE1_INDEX_BYTES,
+        "max_search_limit": MAX_SEARCH_LIMIT,
+    });
+    actual["tools"] = bench_tool_definitions().await;
+    for entry in actual["configs"].as_array_mut().expect("configs") {
+        let config = bench_config(entry);
+        entry["stage1"] = json!(render_stage1_context(&config));
+        entry["composed"] = json!(compose_orchestrator_instructions(&config, ""));
+        entry["composed_with_instructions"] = json!(compose_orchestrator_instructions(
+            &config,
+            BENCH_INSTRUCTIONS
+        ));
+    }
+    let spec = actual["spec"].clone();
+    actual["spec"]["text"] = json!(format_stage2_capability_spec(
+        spec["id"].as_str().expect("id"),
+        spec["version_id"].as_str().expect("version_id"),
+        spec["kind"].as_str().expect("kind"),
+        spec["name"].as_str().expect("name"),
+        spec["trust"].as_str().expect("trust"),
+        spec["spec_json"].as_str().expect("spec_json").as_bytes(),
+        spec["truncated"].as_bool().expect("truncated"),
+    ));
+    if std::env::var_os("ELITEA_WRITE_BENCH_GOLDEN").is_some() {
+        let text = serde_json::to_string_pretty(&actual).expect("json");
+        std::fs::write(BENCH_GOLDEN_PATH, format!("{text}\n")).expect("write the golden file");
+        return;
+    }
+    assert_eq!(
+        actual, golden,
+        "tools/discovery-bench/fixtures/golden/surface.json is not what the worker renders; \
+         write it again with ELITEA_WRITE_BENCH_GOLDEN=1 (see the comment above this test)"
+    );
 }

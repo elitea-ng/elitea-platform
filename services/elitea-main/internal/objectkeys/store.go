@@ -10,6 +10,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objcrypt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/objectmetrics"
 )
 
 // The bounds of the cache of unwrapped keys.
@@ -160,6 +161,7 @@ func (s *Store) createFirst(ctx context.Context, project objectids.ProjectID) er
 	}
 	wrapped, err := s.root.Wrap(ctx, ref, key)
 	if err != nil {
+		objectmetrics.ProviderError(ctx, s.provider, "wrap")
 		return fmt.Errorf("objectkeys: wrap a project key: %w", err)
 	}
 	return s.table.create(ctx, row{ref: ref, active: true, provider: s.provider, wrapped: wrapped})
@@ -169,6 +171,7 @@ func (s *Store) createFirst(ctx context.Context, project objectids.ProjectID) er
 // time per project. The others wait and then find it in the cache.
 func (s *Store) load(ctx context.Context, project objectids.ProjectID, cached func() *objcrypt.ProjectKey, read func() (row, error)) (*objcrypt.ProjectKey, error) {
 	if key := cached(); key != nil {
+		objectmetrics.KEKCache(ctx, "hit")
 		return key, nil
 	}
 	release, err := s.lock(ctx, project)
@@ -177,8 +180,10 @@ func (s *Store) load(ctx context.Context, project objectids.ProjectID, cached fu
 	}
 	defer release()
 	if key := cached(); key != nil {
+		objectmetrics.KEKCache(ctx, "hit")
 		return key, nil
 	}
+	objectmetrics.KEKCache(ctx, "miss")
 	// The deadline counts from before the read. A key that is deleted after the
 	// read is then out of memory at most one TTL after its deletion.
 	deadline := time.Now().Add(s.ttl)
@@ -189,8 +194,11 @@ func (s *Store) load(ctx context.Context, project objectids.ProjectID, cached fu
 	if found.provider != s.provider {
 		return nil, fmt.Errorf("%w: %s, not %s", ErrProvider, found.provider, s.provider)
 	}
+	began := time.Now()
 	raw, err := s.root.Unwrap(ctx, found.ref, found.wrapped)
+	objectmetrics.KEKUnwrap(ctx, s.provider, time.Since(began))
 	if err != nil {
+		objectmetrics.ProviderError(ctx, s.provider, "unwrap")
 		return nil, fmt.Errorf("objectkeys: unwrap a project key: %w", err)
 	}
 	defer clear(raw)
