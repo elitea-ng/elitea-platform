@@ -18,6 +18,7 @@ const IMPORTS: Record<string, string> = {
   CardGroup: 'CardGroup.astro',
   Check: 'callouts/Check.astro',
   Frame: 'Frame.astro',
+  HomePage: 'HomePage.astro',
   Icon: 'Icon.astro',
   Info: 'callouts/Info.astro',
   Note: 'callouts/Note.astro',

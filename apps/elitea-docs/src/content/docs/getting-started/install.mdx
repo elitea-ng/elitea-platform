@@ -3,7 +3,7 @@ title: "Install Elitea"
 description: "Deploy Elitea with Docker Compose or Kubernetes, sign in as the first administrator, and configure your first AI provider."
 ---
 
-Elitea ships two deployment paths: a one-host Compose stack for evaluation and small teams, and a Helm chart for Kubernetes. Neither path bundles PostgreSQL, NATS, object storage or an ingress controller — you bring your own.
+Elitea ships two deployment paths: a one-host Compose stack for evaluation and small teams, and a Helm chart for Kubernetes. The Compose stack bundles PostgreSQL, NATS, object storage (RustFS) and Qdrant. The Helm chart bundles NATS and Qdrant; you bring PostgreSQL, object storage and an ingress controller.
 
 ## Choose a deployment path
 
@@ -27,16 +27,16 @@ The one setting you still set by hand is `GATEWAY_EGRESS_ALLOWLIST` on the LLM g
 
 The Helm chart lives at `deploy/helm/elitea/`, published as a signed OCI chart. Composition is app-of-apps: an ArgoCD `Application` in `deploy/argocd/applications/` renders it, there is no separate umbrella chart.
 
-Two values must be supplied by you — the chart refuses to render while either is empty:
+Two settings have no chart default. The chart refuses to render while either is empty:
 
-- `llmGateway.env.GATEWAY_SELF_LLM_ORIGINS` — the origin the gateway advertises to itself.
+- `llmGateway.env.GATEWAY_SELF_LLM_ORIGINS` — every origin that reaches this deployment's `/llm` surface, public and in-cluster. Set `global.publicUrl` instead, and the chart fills this value from it.
 - `llmGateway.egressPosture` — the gateway's default egress policy.
 
 You also point the chart at Kubernetes Secrets you create out of band, rather than putting anything secret in a values file:
 
 - `postgresql.existingSecret` / `postgresql.key` — the database connection string.
-- `runtime.material.secretName` — the runtime's signing keys and certificates (only if you enable the runtime plane, below).
-- `fileConfig.authConfig.material.secretName` — the authentication plane's attempt key, PAT signing key and Form users file.
+- `main.runtime.material.secretName` — the runtime's signing keys and certificates (only if you enable the runtime plane, below).
+- `main.fileConfig.authConfig.material.secretName` — the authentication plane's attempt key, PAT signing key and Form users file.
 
 Pick a values file to start from: `values.yaml` (base, minimal capabilities), `values-standalone.yaml` (the full capability set, sized for roughly 200 PostgreSQL connections across up to four replicas), `values-auth-minimal.yaml` (the cheapest install that can still seed an AI provider through the UI), or `values-staging.yaml`.
 
@@ -106,11 +106,11 @@ Observability runs over OpenTelemetry through elitea-main's collector proxy — 
 ```mermaid
 flowchart LR
     Browser -->|HTTPS| Edge[Reverse proxy]
-    Edge --> Web[elitea-web]
     Edge --> Main[elitea-main]
+    Main -->|relays /app, /docs| Web[elitea-web]
     Main --> Gateway[LLM gateway]
     Main --> Worker[Agent worker]
-    Gateway --> Worker
+    Worker --> Gateway
     Main --> DB[(PostgreSQL)]
     Main --> NATS[(NATS)]
     Worker --> DB

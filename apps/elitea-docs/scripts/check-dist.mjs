@@ -5,6 +5,7 @@
  *  - every internal link resolves to a built page, and its #anchor to an id
  *    on that page; no link escapes the base (a root-relative link without
  *    it would 404 under /docs/ and on GitHub Pages);
+ *  - every internal image source resolves to a built file under the base;
  *  - no page has two elements with one id (an accordion titled like a
  *    heading would steal its anchor);
  *  - every docs link the web app hard-codes (`docsLink('…')`, `*_DOCS_PATH = '…'`
@@ -41,6 +42,7 @@ for (const file of walk(DIST)) {
   pages.set(relative(DIST, file).replace(/\\/g, '/'), {
     idList: [...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]),
     hrefs: [...html.matchAll(/<a\s[^>]*href="([^"]*)"/g)].map((m) => m[1].replaceAll('&amp;', '&')),
+    images: [...html.matchAll(/<img\s[^>]*src="([^"]*)"/g)].map((m) => m[1].replaceAll('&amp;', '&')),
     scripts: [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]),
   });
 }
@@ -56,6 +58,18 @@ function pageFor(path) {
 }
 
 const problems = [];
+// The split: the public build (DOCS_SITE set) has the landing at the root;
+// the instance build has the documentation home and no landing copy.
+const rootHtml = readFileSync(join(DIST, 'index.html'), 'utf8');
+const LANDING_HEADLINE = 'The AI platform your company owns and controls';
+if (process.env.DOCS_SITE) {
+  if (!rootHtml.includes(LANDING_HEADLINE)) problems.push('public build: landing headline missing at the root');
+} else {
+  if (rootHtml.includes(LANDING_HEADLINE)) problems.push('instance build: landing headline at the root; /docs/ must open as documentation');
+  if (rootHtml.includes('landing-workspace')) problems.push('instance build: landing screenshot referenced at the root');
+  if (!/<html[^>]*data-has-sidebar/.test(rootHtml) || !rootHtml.includes('starlight-sidebar-topics')) problems.push('instance build: the documentation home has no side menu');
+  if (!rootHtml.includes('Where to start')) problems.push('instance build: documentation home missing at the root');
+}
 for (const [page, { idList, ids }] of pages) {
   if (idList.length === ids.size) continue;
   const seen = new Set();
@@ -116,6 +130,20 @@ for (const [page, { hrefs }] of pages) {
       }
     }
     checkAnchor(page, href, target, anchor);
+  }
+}
+
+for (const [page, { images }] of pages) {
+  for (const src of images) {
+    if (/^([a-z]+:|\/\/)/i.test(src)) continue;
+    if (!src.startsWith('/')) continue;
+    if (!src.startsWith(base)) {
+      problems.push(`${page}: image ${src} is outside the base ${base}`);
+      continue;
+    }
+    if (!existsSync(join(DIST, decodeURIComponent(src.slice(base.length))))) {
+      problems.push(`${page}: image ${src} matches no built file`);
+    }
   }
 }
 

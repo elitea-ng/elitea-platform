@@ -249,7 +249,7 @@ Six names are not a narrower part of an existing permission. `projects.settings.
 
 A role that held only one of the names now holds the whole set of that name, which can be wider than what it used: narrow it on the **Roles** tab. The egress and MCP allowlists and the credential policy of Model limits and rules take `agents.governance.manage` beside the route's own permission.
 
-A save that names either name is refused with `400` and the code `permission_deprecated`, for every caller, in the Roles matrix and in the personal and team project matrix (`/admin/user_project_permissions`). Grant the narrow permission instead.
+A save that names either name is refused with `400` and the code `permission_deprecated`, for every caller, in the Roles matrix and in the personal and team project matrix (`PUT /api/v2/console/user_project_permissions/console`). Grant the narrow permission instead.
 
 {/* Keeps the anchor that earlier release notes link to. */}
 <span id="replace-them-early-in-a-custom-role"></span>

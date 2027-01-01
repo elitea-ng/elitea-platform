@@ -36,11 +36,20 @@
   --docs-radius-sm: 6px;
   --docs-radius-md: 10px;
   --docs-radius-lg: 14px;
+  /* The centre column takes the space: prose, tables and code all use it. */
+  --sl-content-width: 72rem;
 
+  /*
+   * Accent roles are the brand tokens, in both themes: accent is `primary`
+   * (the one primary action colour, a fill), accent-low is `selected`,
+   * accent-high is `primaryText` (the same hue, readable as text).
+   */
   /* dark (Starlight's default scheme) */
-  --sl-color-accent-low: #1d1f5c;
-  --sl-color-accent: #5d60f0;
-  --sl-color-accent-high: #c9caff;
+  --sl-color-accent-low: rgba(74, 77, 232, 0.22);
+  --sl-color-accent: #4a4de8;
+  --sl-color-accent-high: #7e91ff;
+  /* Text on an accent-high fill. Starlight takes accent-low, which is see-through here. */
+  --sl-color-text-invert: #0b0b18;
   --sl-color-white: #f2f4fa;
   --sl-color-gray-1: #e2e6f0;
   --sl-color-gray-2: #c4cad8;
@@ -59,9 +68,10 @@
 }
 
 :root[data-theme='light'] {
-  --sl-color-accent-low: #e6e7fd;
+  --sl-color-accent-low: rgba(74, 77, 232, 0.1);
   --sl-color-accent: #4a4de8;
-  --sl-color-accent-high: #2a2db0;
+  --sl-color-accent-high: #4a4de8;
+  --sl-color-text-invert: #ffffff;
   --sl-color-white: #0b0b18;
   --sl-color-gray-1: #1d2233;
   --sl-color-gray-2: #353d52;
@@ -582,4 +592,179 @@ site-search dialog {
 .pagination-links a:hover {
   border-color: var(--sl-color-accent);
   box-shadow: var(--docs-shadow-hover);
+}
+
+/* ── Landing (the splash home page) ───────────────────────────────────── */
+
+/* Starlight's splash hero, in the brand display type, left aligned. */
+.hero {
+  padding-block: clamp(2.5rem, 6vw, 4.5rem) 1rem;
+}
+
+.hero .copy {
+  text-align: start;
+  align-items: flex-start;
+}
+
+.hero h1 {
+  font-family: var(--docs-font-display);
+  font-weight: 800;
+  font-size: clamp(2.25rem, 5vw, 3.5rem);
+  line-height: 1.05;
+  letter-spacing: -0.025em;
+  max-width: 20ch;
+}
+
+.hero .tagline {
+  font-size: 1.125rem;
+  line-height: 1.55;
+  color: var(--sl-color-gray-2);
+  max-width: 62ch;
+}
+
+/* The call-to-action row under the hero (HeroActions.astro). */
+.docs-hero-actions {
+  margin-block: 0.5rem 2rem;
+}
+
+.docs-hero-actions__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.docs-hero-actions__button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0.625rem 1.25rem;
+  border: 1px solid transparent;
+  border-radius: var(--docs-radius-md);
+  font-weight: 600;
+  line-height: 1.4;
+  text-decoration: none;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+/* Indigo is the primary fill in both themes; white text on it is 5.97:1. */
+.docs-hero-actions__button--primary {
+  background-color: #4a4de8;
+  color: #ffffff;
+}
+
+.docs-hero-actions__button--primary:hover {
+  background-color: #3d40d6;
+}
+
+:root:not([data-theme='light']) .docs-hero-actions__button--primary:hover {
+  background-color: #5d60f0;
+}
+
+.docs-hero-actions__button--secondary {
+  border-color: var(--docs-border);
+  background-color: var(--docs-elevated);
+  color: var(--sl-color-white);
+}
+
+.docs-hero-actions__button--secondary:hover {
+  border-color: var(--sl-color-accent);
+}
+
+.docs-hero-actions__button--tertiary {
+  padding-inline: 0.5rem;
+  color: var(--sl-color-text-accent);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-underline-offset: 0.2em;
+}
+
+.docs-hero-actions__button--tertiary:hover {
+  text-decoration-color: currentColor;
+}
+
+.docs-hero-actions__button:focus-visible {
+  outline: 2px solid var(--docs-signal);
+  outline-offset: 2px;
+}
+
+.docs-hero-actions__meta {
+  margin-top: 1rem;
+  font-family: var(--sl-font-mono);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--sl-color-gray-3);
+}
+
+/* Caption under a landing screenshot: what the picture shows, plainly. */
+.docs-landing-caption {
+  margin-top: -0.75rem;
+  font-size: 0.875rem;
+  color: var(--sl-color-gray-3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .docs-card,
+  .docs-card__arrow,
+  .docs-accordion__title::before,
+  .docs-hero-actions__button {
+    transition: none;
+  }
+
+  .docs-card--link:hover,
+  .docs-card--link:hover .docs-card__arrow {
+    transform: none;
+  }
+}
+
+/* Integrations band (IntegrationsWall.astro): a compact strip of the
+   names that matter most per group, as quiet text chips. The full list
+   is the toolkit catalogue page. No logo files, no other origin. */
+.docs-integrations-wall {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem 1.5rem;
+  margin-block: 1.25rem 1rem;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--docs-border);
+  border-radius: var(--docs-radius-lg);
+  background-color: var(--docs-surface);
+}
+.docs-integrations-wall__label {
+  margin: 0 0 0.45rem;
+  font-family: var(--sl-font-mono);
+  font-size: 0.68rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--sl-color-gray-3);
+}
+.docs-integrations-wall__grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.docs-integrations-wall__tile {
+  padding: 0.22rem 0.6rem;
+  border: 1px solid var(--docs-border);
+  border-radius: 999px;
+  background-color: var(--docs-elevated);
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--sl-color-gray-1);
+}
+@media (max-width: 60rem) {
+  .docs-integrations-wall { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 34rem) {
+  .docs-integrations-wall { grid-template-columns: minmax(0, 1fr); }
 }

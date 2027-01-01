@@ -1,0 +1,56 @@
+---
+/**
+ * The documentation home. It renders in the instance build (no
+ * DOCS_SITE), so /docs/ inside a deployment opens as documentation,
+ * not as the public landing. See HomePage.astro and astro.config.ts.
+ */
+import Card from './Card.astro';
+import CardGroup from './CardGroup.astro';
+import { withBase } from '../plugins/rehype-base-links';
+
+const link = (href: string) => withBase(href, import.meta.env.BASE_URL);
+---
+
+<p>
+  Documentation for Elitea AI: the workspace, the Console, deployment and
+  integrations. This copy ships with your deployment, under <code>/docs/</code>.
+</p>
+
+<h2>Documentation</h2>
+
+<CardGroup cols={3}>
+  <Card title="Home" icon="house" href="/home/introduction">
+    Concepts, the main menus, and personal and project settings.
+  </Card>
+  <Card title="Getting started" icon="rocket" href="/getting-started/install">
+    Install the platform and send your first chat message.
+  </Card>
+  <Card title="Development" icon="code" href="/development/overview">
+    Run the platform locally, on a local Kubernetes cluster, or the browser test stack.
+  </Card>
+  <Card title="Guides" icon="book-open" href="/how-tos/chat-conversations/how-to-use-chat-functionality">
+    Task-by-task instructions for chat, pipelines, indexing, and more.
+  </Card>
+  <Card title="Integrations" icon="plug" href="/integrations/mcp/mcp-server">
+    Toolkits, MCP servers, and third-party API access.
+  </Card>
+  <Card title="Deployment" icon="server" href="/deployment/overview">
+    Install and operate Elitea on Kubernetes with Helm and ArgoCD.
+  </Card>
+  <Card title="Console" icon="shield-halved" href="/console/overview">
+    Console for users, roles, authentication, budgets, and branding.
+  </Card>
+</CardGroup>
+
+<h2>Where to start</h2>
+
+<ul>
+  <li><strong>New to Elitea?</strong> Read <a href={link('/home/introduction')}>Overview of the Elitea platform</a>, then <a href={link('/home/key-concepts')}>Key concepts</a>.</li>
+  <li><strong>Setting up a fresh deployment?</strong> Follow <a href={link('/getting-started/install')}>Install</a>, then <a href={link('/getting-started/configure-ai-provider')}>Configure an AI provider</a>.</li>
+  <li><strong>Ready to chat?</strong> Go straight to <a href={link('/getting-started/chat-quick-start')}>Chat quick start</a>.</li>
+  <li><strong>Connecting an external tool?</strong> See <a href={link('/getting-started/connect-toolkits-quick-start')}>Connect toolkits quick start</a> or the <a href={link('/reference/toolkit-catalogue')}>toolkit catalogue</a>.</li>
+  <li><strong>Setting up a local development environment?</strong> Start at <a href={link('/development/overview')}>Set up a development environment</a>.</li>
+  <li><strong>Deploying on Kubernetes?</strong> Start at <a href={link('/deployment/overview')}>Deployment overview</a>, then <a href={link('/deployment/helm-install')}>Install with Helm</a>.</li>
+  <li><strong>Administering a deployment?</strong> Start at <a href={link('/console/overview')}>Console overview</a>.</li>
+  <li><strong>Something not working?</strong> Check <a href={link('/support/troubleshooting')}>Troubleshooting</a> or the <a href={link('/support/faqs')}>FAQs</a>.</li>
+</ul>

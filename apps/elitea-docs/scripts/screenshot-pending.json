@@ -1,0 +1,81 @@
+{
+  "comment": "Screenshots that do not show their named subject, or do not exist yet. Each id renders the pending placeholder until it is retaken against a seeded stack. 2026-12-30 retake pass: 38 of 46 pending ids retaken on the real stack with Acme Operations seed data; 8 remain (chat-canvas-code, chat-hitl-authorization-card, deepwiki-browser, deepwiki-workspace, inventory-browser, inventory-workspace, pipeline-run-state-dialog, webhooks-settings-table).",
+  "pending": [
+    {
+      "id": "chat-canvas-code",
+      "reason": "duplicate-placeholder"
+    },
+    {
+      "id": "chat-hitl-authorization-card",
+      "reason": "duplicate-placeholder"
+    },
+    {
+      "id": "deepwiki-browser",
+      "reason": "duplicate-placeholder"
+    },
+    {
+      "id": "deepwiki-workspace",
+      "reason": "duplicate-placeholder"
+    },
+    {
+      "id": "inventory-browser",
+      "reason": "missing-file"
+    },
+    {
+      "id": "inventory-workspace",
+      "reason": "missing-file"
+    },
+    {
+      "id": "pipeline-run-state-dialog",
+      "reason": "duplicate-placeholder"
+    },
+    {
+      "id": "webhooks-settings-table",
+      "reason": "mismatched-subject"
+    }
+  ],
+  "sharedImages": [
+    {
+      "ids": [
+        "agent-tools-menu-mcp-toggle",
+        "internal-tools-menu"
+      ],
+      "why": "Same agent Tools crop; both subjects are visible in it."
+    },
+    {
+      "ids": [
+        "connect-toolkits-type-grid",
+        "toolkit-new-other-toolkits"
+      ],
+      "why": "Same toolkit type grid; both subjects match."
+    },
+    {
+      "ids": [
+        "index-source-create-form",
+        "toolkit-new-generic"
+      ],
+      "why": "Same new-toolkit form with the Confluence type selected; alt text says so."
+    },
+    {
+      "ids": [
+        "settings-drawer",
+        "settings-general"
+      ],
+      "why": "Same Settings General page with the settings menu open; both subjects are visible."
+    },
+    {
+      "ids": [
+        "chat-conversation",
+        "chat-conversation-view"
+      ],
+      "why": "Same seeded conversation; both pages name that conversation view."
+    },
+    {
+      "ids": [
+        "mcp-server-token",
+        "settings-tokens"
+      ],
+      "why": "Same Personal tokens page; both captions name that page."
+    }
+  ]
+}

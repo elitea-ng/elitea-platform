@@ -22,7 +22,7 @@ flowchart TB
     Main --> SubappHost["subapp-host: DeepWiki / Inventory"]
     Main -. mTLS control/output/content .-> Worker["agent worker (Rust)"]
 
-    Gateway --> Worker
+    Worker --> Gateway
     Gateway --> NATS[("NATS JetStream")]
     Scheduler --> NATS
 

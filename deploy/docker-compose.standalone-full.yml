@@ -135,9 +135,10 @@
 #   runs. Publishing them would expose three mTLS listeners on the developer's
 #   LAN for no test benefit.
 #
-# NOTE: oidc-mock's published port must equal its container port, so it is
-# pinned at 9400 and CANNOT be remapped. This stack therefore cannot run at the
-# same time as docker-compose.e2e-standalone.yml. Bring one down first.
+# NOTE: oidc-mock's published port must equal its container port, so it
+# cannot be remapped on one side only. It can move: E2E_OIDC_PORT sets both
+# sides at once (default 9400). Set it to a free port to run this stack at
+# the same time as docker-compose.e2e-standalone.yml, or bring one down first.
 #
 # ── Usage ────────────────────────────────────────────────────────────────────
 #   deploy/scripts/standalone-stack.sh certs     # once — local mTLS material

@@ -70,7 +70,7 @@ One alert reads signal types that nothing raises yet, and one reads types that o
 
 ### Find a signal
 
-There is no signal console yet. A signal is in the ledger table `elitea_runtime.security_signals`, and in your SIEM when the audit export sends signals. A read-only query for the last hour, newest first:
+Open **Console › Security › Security signals** at `/console/security/signals` and use the **Signals** tab. See [Security signals](/console/enterprise-controls/security-signals). A signal is also in the ledger table `elitea_runtime.security_signals`, and in your SIEM when the audit export sends signals. If you have no console access, use this read-only query for the last hour, newest first, as a fallback:
 
 ```sql
 SELECT occurred_at, project_id, signal_type, severity, event_id

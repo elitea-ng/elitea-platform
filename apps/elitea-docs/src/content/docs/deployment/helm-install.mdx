@@ -27,11 +27,11 @@ Wraps each project's vault key. Required by elitea-main. The gateway no longer r
 The database DSN, one Secret + key pair that every component reading the database (elitea-main, its migration Job, the scheduler, the LLM gateway, the workload-session Job) derives its `DATABASE_URL` from. Default names: Secret `elitea-main-db`, key `database-url`.
 </Accordion>
 
-<Accordion title="runtime.material.secretName (runtime plane only)">
+<Accordion title="main.runtime.material.secretName (runtime plane only)">
 Agent-execution signing keys and listener certificates (from `deploy/scripts/gen-runtime-certs.sh`). Required if `main.runtime.enabled: true`.
 </Accordion>
 
-<Accordion title="fileConfig.authConfig.material.secretName (production auth)">
+<Accordion title="main.fileConfig.authConfig.material.secretName (production auth)">
 Three files: the browser-attempt key, the PAT signing key and the Form users JSON. Required if using Form or mixed authentication. The auth document is `elitea.auth.form.v2`: it has no `redis` block, because the Form sign-in state is in PostgreSQL, and the attempt key is `credentials.attempt_key_file`. The Form users JSON is a sign-in path only when `main.env.ELITEA_FORM_LOGIN_ENABLED` is `"true"`; Form sign-in is off by default.
 </Accordion>
 
@@ -349,4 +349,4 @@ Every sensitive value is a Kubernetes Secret — see "Secrets to create beforeha
 
 Continue to [GitOps with ArgoCD](/deployment/argocd) to run this same install declaratively, or [Configuration](/deployment/configuration) for the operator-facing settings after the pods are Ready. To run desktop threads sent to the cloud, add [Cloud executor on Kubernetes](/deployment/cloud-executor-kubernetes).
 
-{/* source: deploy/README.md:232-341 (values table, first admin), deploy/README.md:389-431 (distribution), deploy/README.md:433-605 (capability flags), deploy/README.md:607-730 (runtime + auth material), deploy/README.md:859-918 (what K8s does not give you); deploy/helm/elitea/values-standalone.yaml:1-30, 105-260; deploy/helm/elitea/values-auth-minimal.yaml:1-70; deploy/helm/elitea/values-staging.yaml:1-25; deploy/helm/elitea/values.yaml:344-360, 2306-2358 (secrets); deploy/argocd/applications/elitea.yaml (hook and wave ordering); docs/UPGRADING.md ("One chart: NATS bundled", "One edge route", "Helm 4"); deploy/helm/elitea/NATS.md; deploy/helm/elitea/templates/main/migrate-job.yaml, templates/worker/runtime-session-job.yaml, templates/dbInit/job.yaml (hook weights) */}
+{/* source: deploy/README.md:232-341 (values table, first admin), deploy/README.md:389-431 (distribution), deploy/README.md:433-605 (capability flags), deploy/README.md:607-730 (runtime + auth material), deploy/README.md:859-918 (what K8s does not give you); deploy/helm/elitea/values-standalone.yaml:1-30, 105-260; deploy/helm/elitea/values-auth-minimal.yaml:1-70; deploy/helm/elitea/values-staging.yaml:1-25; deploy/helm/elitea/values.yaml:344-360, 2306-2358 (secrets); deploy/argocd/applications/elitea.yaml (hook and wave ordering); docs/UPGRADING.md ("One chart: NATS bundled", "One edge route", "Helm 4"); deploy/helm/elitea/NATS.md; deploy/helm/elitea/templates/upgrade/job.yaml, templates/worker/runtime-session-job.yaml, templates/dbInit/job.yaml (hook weights) */}
