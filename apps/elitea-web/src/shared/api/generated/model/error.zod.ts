@@ -58,6 +58,7 @@ export const Error = zod
         "Internal",
         "DigestMismatch",
         "MediaTypeMismatch",
+        "multipart_not_available",
       ]),
       message: zod.string(),
       details: zod

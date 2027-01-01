@@ -158,7 +158,10 @@ pub async fn resolve_wiki(
         Err(error) if error == EngineError::cancelled() => Err(error),
         Err(error) => Ok(json!({
             "success": false,
-            "error": format!("Wiki resolution failed: {}", error.wire_message()),
+            "error": format!(
+                "Wiki resolution failed: {}",
+                crate::llm::refusal_text::described(&error)
+            ),
         })),
     }
 }

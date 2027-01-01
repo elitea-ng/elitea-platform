@@ -669,6 +669,70 @@ async fn phase_deadline_migration_and_old_writer_preserve_conservative_legacy_bu
     database.pool.close().await;
 }
 
+/// A retry that arrives right after a restart, before the replacement has made
+/// its first reconcile pass (`recover_cancellations` runs beside the listener
+/// and gates nothing): it reads the ledger itself, so what it sees does not
+/// depend on that pass (#4879). While the old process's lease runs, the job is
+/// owned elsewhere and nothing changes; once the lease is over, the retry
+/// takes the job over at once.
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL database creation through ELITEA_TEST_DATABASE_URL"]
+async fn a_retry_before_the_first_reconcile_pass_sees_the_ledger_not_the_pass() {
+    let database = database(true).await;
+    let request = request();
+    let scope = scope(&request, 71);
+    let runtime = Runtime::new(&scope);
+    *runtime.0.receipt.lock().unwrap() = Some(
+        br#"{"revision":1,"status":"failed","exit_code":1,"stdout":"","stderr":"Error"}"#.to_vec(),
+    );
+    let supervisor = DockerSupervisor::new(
+        JobLedger::new(database.pool.clone()),
+        runtime.clone(),
+        OWNER.into(),
+        1,
+    )
+    .unwrap();
+    supervisor.ledger.reserve(&scope).await.unwrap();
+    let old = claim(&supervisor.ledger, &scope, "old-process").await;
+    runtime
+        .prepare(
+            &scope.runtime_identity().unwrap(),
+            &request.manifest().unwrap(),
+        )
+        .await
+        .unwrap();
+    supervisor
+        .ledger
+        .bind_runtime(&old, RUNTIME_ID)
+        .await
+        .unwrap();
+    supervisor.ledger.mark_dispatched(&old).await.unwrap();
+    // The old process is gone but its lease has not run out. No reconcile
+    // pass has run, and none is started here.
+    let held = tokio::time::timeout(WAIT, supervisor.reconcile_dispatched(&scope))
+        .await
+        .expect("a held job answers at once")
+        .unwrap();
+    assert!(
+        matches!(held, Reconciliation::OwnedElsewhere),
+        "a live lease of the old process keeps the job"
+    );
+    assert_eq!(
+        runtime.0.receipts.load(Ordering::SeqCst),
+        0,
+        "nothing was read"
+    );
+    // The lease is over: the same retry takes the job over, still without a pass.
+    expire_lease(&database.pool, 71).await;
+    let record = terminal(
+        tokio::time::timeout(WAIT, supervisor.reconcile_dispatched(&scope))
+            .await
+            .expect("the retry takes the expired job over"),
+    );
+    assert_eq!(record.phase, Phase::Failed);
+    database.pool.close().await;
+}
+
 /// FU-214: after a Supervisor restart, a dispatched job whose runtime the
 /// adapter proves lost becomes one durable `sandbox.runtime_lost` failure; the
 /// runner's own `failed` envelope stays `sandbox.code_failed`. Neither starts

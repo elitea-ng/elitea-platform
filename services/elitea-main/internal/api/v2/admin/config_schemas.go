@@ -389,6 +389,7 @@ func configSections() []map[string]any {
 		maintenanceSection(),
 		analyticsSection(),
 		shareLinksSection(),
+		chatDiscoverySection(),
 		projectBackupsSection(),
 		emailSection(),
 		microsoftAppsSection(),

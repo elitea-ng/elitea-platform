@@ -330,6 +330,8 @@ A project that is made after the upgrade has the same tables as a project that t
 - It makes the schema `elitea_tenant_baseline`: an empty copy of the converted tables of one project. It is a template, not a project: it has no rows, it is not in any list of projects, and `elitea-migrate` does not migrate it. Do not change it by hand, and keep it in your backups (it is a normal schema in the database, so a dump and a restore carry it).
 - It replaces the database function `create_tenant_schema(text)`, which project creation calls. The new function copies the template, writes the one starting row of a new project, and records in the ledger the tenant migrations that the template already holds. A tenant migration of a later release is then applied to the new project like to every other project.
 
+The copy runs a recipe: the statements that make the template's tables, recorded once from the template (`elitea_runtime.record_tenant_baseline_recipe()`), so that making a project does not read the whole database catalog and takes the same time however many projects exist. If you ever change the template by hand, run that function again as the owner role.
+
 A fresh install does the same at the end of its first run. The function accepts only the schema name of a project (`p_` and the 32 hexadecimal digits of its GUID); a call with an old project number fails with a message. The step builds a test project in a transaction that it rolls back, and stops the upgrade when that project differs from the converted one. Before the swap the copy of the database holds the template, so the return needs nothing extra.
 
 ## What stays after the upgrade, and the clean-up

@@ -55,6 +55,8 @@ func TestPinnedCurrentAvailableCatalogMatchesCurrentFixedRegistry(t *testing.T) 
 		"browser",
 		// Registered in Go: the desktop computer use project setting (ADR-0047).
 		"computer_use",
+		// Registered in Go: the Auto-discovery project switch (ADR-0080).
+		"chat_discovery",
 		// Defined natively (ADR-0057, native_types_microsoft.go).
 		"outlook", "teams", "ms_graph", "dataverse",
 	}

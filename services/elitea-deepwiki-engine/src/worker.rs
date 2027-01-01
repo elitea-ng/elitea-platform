@@ -259,7 +259,7 @@ pub async fn run(settings: &Settings) -> ExitCode {
                 error_type = error.error_type.wire_name(),
                 "the worker's tool failed"
             );
-            error.to_line()
+            failure_line(error)
         }
     };
     let _ = output.send(last);
@@ -268,6 +268,14 @@ pub async fn run(settings: &Settings) -> ExitCode {
     drop(on_publishing);
     let _ = writer.await;
     ExitCode::SUCCESS
+}
+
+/// The last line of a failed run. A refusal by the platform's budget or the
+/// model provider is told to the person as the registry's sentence, not as
+/// the model client's technical text.
+#[must_use]
+pub fn failure_line(error: EngineError) -> Value {
+    crate::llm::refusal_text::in_plain_words(error).to_line()
 }
 
 /// The stdout writer: one JSON object per line, flushed per line.
@@ -426,5 +434,41 @@ mod tests {
             core.current.map_or(-1, |v| i64::try_from(v).unwrap_or(-1)),
             core.maximum.map_or(-1, |v| i64::try_from(v).unwrap_or(-1))
         );
+    }
+
+    #[test]
+    fn a_refused_build_ends_with_the_sentence_of_its_kind() {
+        use crate::llm::refusal_text::{fault_code, sentence};
+        use crate::llm::{BudgetScope, FinalRefusal};
+        for (head, kind) in [
+            ("The member model budget is exhausted", BudgetScope::Member),
+            (
+                "The project model budget is exhausted",
+                BudgetScope::Project,
+            ),
+            (
+                "The provider model quota is exhausted",
+                BudgetScope::Provider,
+            ),
+        ] {
+            let refused = EngineError::new(
+                ErrorType::Value,
+                format!(
+                    "Embedding the repository with m failed: {head}: HTTP 402 for model 'm': spent"
+                ),
+            );
+            let line = failure_line(refused);
+            let message = line["error"]["message"].as_str().unwrap_or_default();
+            assert_eq!(message, sentence(FinalRefusal::Budget(kind)), "{head}");
+            assert_eq!(
+                fault_code(FinalRefusal::Budget(kind)).sentence(),
+                message,
+                "the registry's sentence"
+            );
+            assert_eq!(line["error"]["error_type"], json!("ValueError"));
+            assert!(!message.contains("HTTP"), "{message}");
+        }
+        let other = EngineError::new(ErrorType::Runtime, "Chat inference failed: HTTP 502");
+        assert_eq!(failure_line(other.clone()), other.to_line());
     }
 }

@@ -66,15 +66,19 @@ export type RandomSource = () => number;
  * every 1, 2, 4 and 8 seconds, as one wave each time (ADR-0076).
  *
  * A server's `Retry-After` is a floor, not a hint: the wait is never shorter
- * than it, whatever the draw. `retryAfterSeconds` is absent when the failure
+ * than it, whatever the draw, and the jitter is added ABOVE it. Clients that
+ * were all told "7 seconds" would otherwise all come back at second 7, the
+ * moment the server said it would be ready, as one wave. `retryAfterSeconds`
+ * is absent when the failure
  * carries none; an `EventSource` error exposes no status and no headers, so
  * the stream loops below pass none, and a caller that does know one (a fetch
  * that answered 429 or 503) passes it through here.
  */
 export function jitteredDelayMs(ceilingMs: number, retryAfterSeconds?: number, random: RandomSource = Math.random): number {
   const drawn = Math.floor(Math.max(0, Math.min(random(), 0.999_999_999)) * (ceilingMs + 1));
-  const floor = retryAfterSeconds !== undefined && retryAfterSeconds > 0 ? retryAfterSeconds * 1_000 : 0;
-  return Math.max(drawn, floor);
+  // A `Retry-After` of 0, or an HTTP date already past (read as 0), still waits a second: "come back now" is not an answer to a busy server.
+  const floor = retryAfterSeconds !== undefined ? Math.max(retryAfterSeconds, 1) * 1_000 : 0;
+  return floor + drawn;
 }
 
 /**

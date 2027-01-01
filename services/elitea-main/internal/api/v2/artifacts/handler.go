@@ -18,6 +18,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage/encstore"
 )
 
 // bucketNamePattern matches api/openapi/v2.yaml's CreateBucketRequest.name
@@ -234,6 +235,9 @@ func (h *Handler) classifyStorageError(ctx context.Context, op string, err error
 	if code == "Internal" {
 		h.logInternal(ctx, op, err)
 		return code, op
+	}
+	if code == "multipart_not_available" {
+		return code, "this file cannot be uploaded in parts: create a new transfer grant and send the whole file to its url"
 	}
 	return code, err.Error()
 }
@@ -682,9 +686,12 @@ func (h *Handler) DeleteBucket(w http.ResponseWriter, r *http.Request) {
 // SYSTEM bucket (review round 2): the default and the project's policy
 // attachment bucket, and the index artifact bucket. A person-made bucket of
 // such a name would take the attachment path over (RequireAttachmentBucket
-// would land attachments in it) or shadow the platform's own results.
+// would land attachments in it) or shadow the platform's own results. The
+// platform's other own names (icons, avatars, skill files, workspaces) are
+// reserved too: a bucket of a person with such a name would be written in plain
+// text, because the names are not encrypted (encstore.PlatformOnlyBucket).
 func (h *Handler) reservedBucketName(ctx context.Context, projectID objectids.ProjectID, name string) (bool, error) {
-	if name == storage.DefaultAttachmentBucket || name == indexArtifactBucketName || name == agentMediaBucketName {
+	if name == storage.DefaultAttachmentBucket || name == indexArtifactBucketName || name == agentMediaBucketName || encstore.PlatformOnlyBucket(name) {
 		return true, nil
 	}
 	policy, err := h.repo.GetProjectStoragePolicy(ctx, projectID)

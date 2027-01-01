@@ -113,6 +113,13 @@ function NameCell({ row }: { readonly row: ModelRow }): ReactNode {
       <Typography variant="bodySmall" sx={{ color: 'role.textMuted', display: 'none', '@container provider (max-width: 900px)': { display: 'block' } }}>
         {`${purposeLabel(row.purpose)} · ${originLabel(row.origin)}`}
       </Typography>
+      {row.shadowedBy === undefined ? null : (
+        <Typography variant="bodySmall" sx={{ color: 'role.textMuted', display: 'block' }} data-testid={`model-shadowed-${row.id}`}>
+          {row.shadowedBy.shared
+            ? t('ai-providers.shadowed.platform', 'Not used in this project. {{name}} of the platform holds this name instead.', { name: row.shadowedBy.name })
+            : t('ai-providers.shadowed.own', 'Not used in this project. {{name}} holds this name instead.', { name: row.shadowedBy.name })}
+        </Typography>
+      )}
       {row.modelName !== '' && row.modelName !== row.name ? (
         <Typography variant="bodySmall" sx={{ color: 'role.textMuted', display: 'block' }}>
           {row.modelName}

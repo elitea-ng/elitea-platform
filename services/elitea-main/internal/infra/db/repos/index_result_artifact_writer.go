@@ -421,7 +421,7 @@ func (w *IndexResultArtifactWriter) ResolveArtifact(ctx context.Context, request
 	if err != nil {
 		return outputapp.ArtifactGrant{}, fmt.Errorf("build index artifact object ref: %w", err)
 	}
-	if !w.store.Capabilities().Presign {
+	if !storage.CapabilitiesFor(w.store, ref).Presign {
 		return outputapp.ArtifactGrant{}, fmt.Errorf("%w: backend does not support presigned reads", storage.ErrNotSupported)
 	}
 	expiresAt := time.Now().Add(indexArtifactGrantTTL)

@@ -271,6 +271,17 @@ else:
     raise AssertionError('no nats-bootstrap Job')
 "
 
+echo "== the single sign-on limit per address (#5012)"
+check "default: the setting is in elitea-main's ConfigMap and empty, so the limit stays 120" issuers-default "
+m = cm('elitea-main-config')
+assert 'ELITEA_SSO_ATTEMPTS_PER_MINUTE' in m, 'the setting is not rendered'
+assert m['ELITEA_SSO_ATTEMPTS_PER_MINUTE'] == '', repr(m['ELITEA_SSO_ATTEMPTS_PER_MINUTE'])
+"
+render sso-limit "${BASE[@]}" --set-string main.env.ELITEA_SSO_ATTEMPTS_PER_MINUTE=600
+check "an operator's value reaches elitea-main" sso-limit "
+assert cm('elitea-main-config')['ELITEA_SSO_ATTEMPTS_PER_MINUTE'] == '600'
+"
+
 if [ "$failures" -ne 0 ]; then
   echo "render-shared-settings: $failures failure(s)" >&2
   exit 1

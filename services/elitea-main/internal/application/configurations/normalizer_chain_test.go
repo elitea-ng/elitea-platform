@@ -23,8 +23,8 @@ func TestCurrentConfigurationDataNormalizerOwnsEveryPinnedTypeExactlyOnce(t *tes
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(entries) != 61+len(nativeConfigurationTypes) {
-		t.Fatalf("catalog entries = %d, want 51 pinned, the five web providers, cloud_executor, worker_egress, ai_disclosure, browser and computer_use", len(entries))
+	if len(entries) != 62+len(nativeConfigurationTypes) {
+		t.Fatalf("catalog entries = %d, want 51 pinned, the five web providers, cloud_executor, worker_egress, ai_disclosure, browser, computer_use and chat_discovery", len(entries))
 	}
 
 	sdkTypes := 0

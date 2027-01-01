@@ -48,6 +48,7 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import { isPersonalProjectName, useUpdateProjectInfoMutation } from '@/entities/project';
 import { MonitoringConsentCard } from '@/features/agent-monitoring';
 import { ChatTemplatesSection } from '@/features/chat-templates';
+import { ProjectChatDiscoverySection } from '@/features/chat-discovery-switch';
 import { ProjectCloudExecutorSection } from '@/features/cloud-executor-switch';
 import { ProjectExcerptSection } from '@/features/excerpt-switch';
 import { aiConfigurationFeature, projectContextFeature, type SelectedProjectIcon } from '@/features/settings';
@@ -220,6 +221,18 @@ export const ProjectGeneral = memo(function ProjectGeneral({
             {
               title: t('features.cloudExecutorSwitch.project.section', 'Send to cloud (cloud executor)'),
               content: <ProjectCloudExecutorSection projectId={projectId} canEdit={canEditCloudExecutor} />,
+            },
+          ]}
+        />
+        <BasicAccordion
+          data-testid="chat-discovery-section"
+          showMode={AccordionConstants.AccordionShowMode.LeftMode}
+          defaultExpanded
+          slotSx={{ details: detailsSx }}
+          items={[
+            {
+              title: t('features.chatDiscoverySwitch.section', 'Auto-discovery in chats'),
+              content: <ProjectChatDiscoverySection projectId={projectId} canEdit={canEditCloudExecutor} />,
             },
           ]}
         />

@@ -508,3 +508,44 @@ func TestRuntimeCapabilitiesWebSearchSaysWhenTheToolkitTypeIsNotAllowed(t *testi
 		t.Error("an unreadable policy must not turn the module on, and must not claim a reason")
 	}
 }
+
+type fakeChatDiscovery struct {
+	platform string
+	projects map[objectids.ProjectID]string
+}
+
+func (f fakeChatDiscovery) PlatformReason(context.Context) string { return f.platform }
+func (f fakeChatDiscovery) Reason(_ context.Context, project objectids.ProjectID) string {
+	if f.platform != "" {
+		return f.platform
+	}
+	return f.projects[project]
+}
+
+// chat_discovery answers for the request's project, or for the installation
+// alone without one, and is absent when nothing is wired.
+func TestRuntimeCapabilitiesChatDiscoveryNamesWhyItIsOff(t *testing.T) {
+	t.Parallel()
+
+	source := fakeChatDiscovery{projects: map[objectids.ProjectID]string{eight: "project_off", seven: "nothing_to_find"}}
+	cases := map[string]toolkits.ChatDiscoveryAnswer{
+		capabilitiesOf(eight):                                {Available: false, Reason: "project_off"},
+		capabilitiesOf(seven):                                {Available: false, Reason: "nothing_to_find"},
+		capabilitiesOf(objectids.ProjectIDFromTestNumber(9)): {Available: true},
+		"/runtime_capabilities":                              {Available: true},
+		"/runtime_capabilities?project_id=abc":               {Available: true},
+	}
+	for target, want := range cases {
+		got := getProjectCapabilities(t, target, toolkits.WithChatDiscovery(source)).ChatDiscovery
+		if got == nil || *got != want {
+			t.Errorf("%s: chat_discovery = %+v, want %+v", target, got, want)
+		}
+	}
+	forbidden := getProjectCapabilities(t, capabilitiesOf(eight), toolkits.WithChatDiscovery(fakeChatDiscovery{platform: "platform_forbidden"})).ChatDiscovery
+	if forbidden == nil || forbidden.Available || forbidden.Reason != "platform_forbidden" {
+		t.Errorf("an installation that forbids it: %+v", forbidden)
+	}
+	if getProjectCapabilities(t, capabilitiesOf(eight)).ChatDiscovery != nil {
+		t.Error("with no source wired the field must be absent")
+	}
+}

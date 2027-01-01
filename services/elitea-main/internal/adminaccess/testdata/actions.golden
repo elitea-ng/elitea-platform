@@ -160,6 +160,7 @@ PUT	/api/v2/console/plugin_config_values/console/{plugin}	branding	none	false	al
 PUT	/api/v2/console/plugin_config_values/console/{plugin}	break_glass	critical	true	deny	never	false
 PUT	/api/v2/console/plugin_config_values/console/{plugin}	browser	none	false	allow	allowed	false
 PUT	/api/v2/console/plugin_config_values/console/{plugin}	catalogue	none	false	allow	allowed	false
+PUT	/api/v2/console/plugin_config_values/console/{plugin}	chat_discovery	none	false	allow	allowed	false
 PUT	/api/v2/console/plugin_config_values/console/{plugin}	circuit_breaker	none	false	allow	allowed	false
 PUT	/api/v2/console/plugin_config_values/console/{plugin}	client_telemetry	none	false	allow	allowed	false
 PUT	/api/v2/console/plugin_config_values/console/{plugin}	cloud_executor	none	false	allow	allowed	false

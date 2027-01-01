@@ -127,11 +127,18 @@ func (s *agentMediaOrphanSweep) sweep(ctx context.Context) (int, error) {
 		if deleted >= agentMediaOrphanMaxDeletesPerTick {
 			break
 		}
-		count, err := s.sweepProject(ctx, project, referenced, cutoff, agentMediaOrphanMaxDeletesPerTick-deleted)
+		count, err := s.sweepProject(ctx, project, agentmediaapi.Bucket, referenced, agentMediaKey(project), s.references.Referenced, cutoff, agentMediaOrphanMaxDeletesPerTick-deleted)
 		deleted += count
 		if err != nil {
 			// One project's backend error does not stop the others.
 			failures = append(failures, fmt.Errorf("project %s: %w", project, err))
+		}
+	}
+	if source, ok := s.references.(deletedProjectPictures); ok {
+		count, err := s.sweepDeletedProjects(ctx, source, cutoff, agentMediaOrphanMaxDeletesPerTick-deleted)
+		deleted += count
+		if err != nil {
+			failures = append(failures, err)
 		}
 	}
 	if deleted > 0 {
@@ -140,9 +147,64 @@ func (s *agentMediaOrphanSweep) sweep(ctx context.Context) (int, error) {
 	return deleted, errors.Join(failures...)
 }
 
-func (s *agentMediaOrphanSweep) sweepProject(ctx context.Context, project objectids.ProjectID, referenced map[string]struct{}, cutoff time.Time, budget int) (int, error) {
+// deletedProjectPictures is what the sweep also reads, where the repository has
+// it: the pictures that any row names, and the projects whose delete is recorded.
+type deletedProjectPictures interface {
+	ReferencedPictures(ctx context.Context) (map[string]struct{}, error)
+	DeletedProjects(ctx context.Context) ([]objectids.ProjectID, error)
+}
+
+// deletedProjectBuckets are the picture buckets of a project that no longer
+// exists. The delete of a project keeps a picture that a row of another project
+// names (a published or installed agent); this is the later pass that removes it
+// once nothing names it. A live project's icons and avatars are not swept: the
+// rows that name them are not all known to this job.
+var deletedProjectBuckets = []string{"icons", "avatars", agentmediaapi.Bucket}
+
+// sweepDeletedProjects removes the unnamed pictures of the projects that are gone.
+func (s *agentMediaOrphanSweep) sweepDeletedProjects(ctx context.Context, source deletedProjectPictures, cutoff time.Time, budget int) (int, error) {
+	if budget <= 0 {
+		return 0, nil
+	}
+	projects, err := source.DeletedProjects(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("agent media orphan sweep: list deleted projects: %w", err)
+	}
+	if len(projects) == 0 {
+		return 0, nil
+	}
+	pictures, err := source.ReferencedPictures(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("agent media orphan sweep: read picture references: %w", err)
+	}
+	deleted := 0
+	var failures []error
+	for _, project := range projects {
+		for _, bucket := range deletedProjectBuckets {
+			if deleted >= budget {
+				return deleted, errors.Join(failures...)
+			}
+			count, err := s.sweepProject(ctx, project, bucket, pictures, pictureKey(bucket, project), source.ReferencedPictures, cutoff, budget-deleted)
+			deleted += count
+			if err != nil {
+				failures = append(failures, fmt.Errorf("project %s: %w", project, err))
+			}
+		}
+	}
+	return deleted, errors.Join(failures...)
+}
+
+func agentMediaKey(project objectids.ProjectID) func(string) string {
+	return func(key string) string { return repos.AgentMediaReferenceKey(project, key) }
+}
+
+func pictureKey(bucket string, project objectids.ProjectID) func(string) string {
+	return func(key string) string { return bucket + "/" + project.String() + "/" + key }
+}
+
+func (s *agentMediaOrphanSweep) sweepProject(ctx context.Context, project objectids.ProjectID, bucketName string, referenced map[string]struct{}, keyOf func(string) string, reread func(context.Context) (map[string]struct{}, error), cutoff time.Time, budget int) (int, error) {
 	projectID := project.String()
-	bucket, err := storage.NewBucketRef(projectID, agentmediaapi.Bucket)
+	bucket, err := storage.NewBucketRef(projectID, bucketName)
 	if err != nil {
 		return 0, err
 	}
@@ -164,10 +226,10 @@ func (s *agentMediaOrphanSweep) sweepProject(ctx context.Context, project object
 			if object.LastModified.IsZero() || !object.LastModified.Before(cutoff) {
 				continue
 			}
-			if _, named := referenced[repos.AgentMediaReferenceKey(project, object.Key)]; named {
+			if _, named := referenced[keyOf(object.Key)]; named {
 				continue
 			}
-			ref, err := storage.NewObjectRef(projectID, agentmediaapi.Bucket, object.Key)
+			ref, err := storage.NewObjectRef(projectID, bucketName, object.Key)
 			if err != nil {
 				continue
 			}
@@ -178,12 +240,12 @@ func (s *agentMediaOrphanSweep) sweepProject(ctx context.Context, project object
 			// have claimed a candidate since (it copies a file in and only
 			// then saves the version that names it), so the candidates are
 			// checked against a FRESH read. Fail closed, as for the first.
-			fresh, err := s.references.Referenced(ctx)
+			fresh, err := reread(ctx)
 			if err != nil {
 				return deleted, fmt.Errorf("agent media orphan sweep: re-read references: %w", err)
 			}
 			orphans = slices.DeleteFunc(orphans, func(ref storage.ObjectRef) bool {
-				_, named := fresh[repos.AgentMediaReferenceKey(project, ref.Key())]
+				_, named := fresh[keyOf(ref.Key())]
 				return named
 			})
 		}
