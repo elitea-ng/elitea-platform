@@ -24,6 +24,18 @@
 export const UNPAIRED_MANIFEST = 'style-ratchet-unpaired.json';
 
 /**
+ * Written there too: `{ "<path on the base>": "<path on the head>" }`, the files
+ * `planBaseTree` moved. The counter of `page-off-template` reads the base with
+ * the old paths, because the routes of the base import them.
+ */
+export const RENAMES_MANIFEST = 'style-ratchet-renames.json';
+
+/** The moved files of a `planBaseTree` plan, as RENAMES_MANIFEST holds them. */
+export function renamesOf(plan, prefix) {
+  return Object.fromEntries(plan.map(({ from, to }) => [from.slice(prefix.length), to]).filter(([from, to]) => from !== to));
+}
+
+/**
  * Reads that manifest's text. Throws when it is not `{ added: [], removed: [] }`
  * of strings: a base tree without it would drop the names from the message.
  */
@@ -64,8 +76,8 @@ export function withoutDisableComments(path, content) {
   return content.toString('utf8').replace(DISABLE_RE, '$1_disable');
 }
 
-/** Kinds counted now (ADR-0062 decisions 3.4 and 4, Amendments 2, 4, 6 and 7). A message names its kind as `[kind]`. */
-export const KINDS = ['spacing-rem', 'spacing-px', 'spacing-off-scale', 'mui-dialog', 'mui-switch', 'legacy-palette', 'page-h1', 'mui-table', 'status-chip', 'mui-drawer', 'mui-avatar', 'mui-card', 'search-input', 'empty-state-art', 'mui-list-row', 'raw-color', 'ad-hoc-radius', 'mui-internal-selector', 'theme-palette', 'mui-icon', 'font-weight', 'line-height', 'letter-spacing', 'text-case', 'font-family', 'transition-duration', 'raw-shadow', 'focus-ring', 'raw-breakpoint', 'raw-size', 'border-width'];
+/** Kinds counted now (ADR-0062 decisions 3.4 and 4, Amendments 2 and 4 to 8). A message names its kind as `[kind]`. */
+export const KINDS = ['spacing-rem', 'spacing-px', 'spacing-off-scale', 'mui-dialog', 'mui-switch', 'legacy-palette', 'page-h1', 'mui-table', 'status-chip', 'mui-drawer', 'mui-avatar', 'mui-card', 'search-input', 'empty-state-art', 'mui-list-row', 'raw-color', 'ad-hoc-radius', 'mui-internal-selector', 'theme-palette', 'mui-icon', 'font-weight', 'line-height', 'letter-spacing', 'text-case', 'font-family', 'transition-duration', 'raw-shadow', 'focus-ring', 'raw-breakpoint', 'raw-size', 'border-width', 'mui-field', 'mui-select', 'mui-radio', 'raw-field', 'form-section-copy', 'page-off-template'];
 
 const KIND_RE = /\[([a-z][a-z0-9-]*)\]/;
 
@@ -194,9 +206,10 @@ export const UNPAIRED_FIXES = [
 /**
  * Lines for a failing run: each grown folder, then the findings in its grown
  * files. `unpaired.added` (from `unpairedFiles`) marks the grown files git
- * paired with no base file, and the folder then gets the two fixes.
+ * paired with no base file, and the folder then gets the two fixes. `guides`
+ * gives a kind its own lines, printed once per grown folder.
  */
-export function formatGrowth(growth, unpaired = { added: [] }) {
+export function formatGrowth(growth, unpaired = { added: [] }, guides = {}) {
   const added = new Set(unpaired.added);
   const lines = [];
   for (const { folder, kind, before, after, files } of growth) {
@@ -206,6 +219,7 @@ export function formatGrowth(growth, unpaired = { added: [] }) {
       lines.push(`  ${path} (${fileBefore} → ${hits.length} in this file${note})`);
       for (const hit of hits) lines.push(`    ${path}:${hit.line} ${hit.message}`);
     }
+    for (const line of guides[kind] ?? []) lines.push(`  ${line}`);
     if (files.some(({ path }) => added.has(path))) {
       for (const line of UNPAIRED_FIXES) lines.push(`  ${line}`);
     }

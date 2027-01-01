@@ -261,6 +261,10 @@ for (const [id, mechanism, tag] of OXLINT_CASES) {
 // and in shared/ui a weight (Amendment 6).
 // In features/sizes it adds two sizes, one a step and one between two steps, and
 // a border, and in shared/ui a size (Amendment 7).
+// In features/forms it adds one element of each of the five kinds of form parts
+// (Amendment 5). In pages/reports and pages/admin it adds two pages with no page
+// template: one has a "not found" state on ServicePageTemplate, the other is in a
+// route file of its own (Amendment 8).
 // The head also adds alias and relative empty-state picture imports in separate folders.
 // GREEN: the head removes one rem value and
 // adds another in the same folder, adds a step on the scale, a type-only Dialog
@@ -286,6 +290,12 @@ for (const [id, mechanism, tag] of OXLINT_CASES) {
 // values of the set and what the two kinds leave out: a table column, a full
 // width, a calc() and a text hidden from the eye. In shared/brand it adds a
 // width and a border, which are defined there (Amendment 7).
+// In features/forms it keeps a field that the base has, and adds parts of
+// shared/ui, a file input and a block with one field; shared/ui/InputBase holds a
+// MUI field (Amendment 5). It puts a guard around an old page, adds a page on a
+// template and a page of features with the template in its route, and moves an old
+// page to another folder (style-ratchet-renames.json, Amendment 8). The base has a
+// route whose page is not found, and the PR does not answer for it.
 {
   const RATCHET = join(FIXTURES, 'theme-gate-ratchet');
   const run = (dir) =>
@@ -367,6 +377,21 @@ for (const [id, mechanism, tag] of OXLINT_CASES) {
     'src/features/sizes border-width: 0 → 1',
     '[border-width] R-T19: borderTop: 1 — use `${BORDER_WIDTH.thin} solid`, BORDER_WIDTH is from shared/brand/sizes',
     'src/shared/ui raw-size: 0 → 1',
+    'src/features/forms mui-field: 0 → 1',
+    '[mui-field] R-T17: use InputBase from shared/ui/InputBase: shape="framed"',
+    'src/features/forms mui-select: 0 → 2',
+    '[mui-select] R-T17: use SingleSelect from shared/ui/SingleSelect, or MultiSelect',
+    'src/features/forms mui-radio: 0 → 1',
+    '[mui-radio] R-T17: use RadioButtonGroup from shared/ui/RadioButtonGroup',
+    'src/features/forms raw-field: 0 → 1',
+    '[raw-field] R-T17: an HTML field comes from shared/ui',
+    'src/features/forms form-section-copy: 0 → 1',
+    '[form-section-copy] R-T17: a form section with a heading is FormSection from shared/ui/form-section',
+    'src/pages/reports page-off-template: 1 → 2',
+    'src/pages/reports/Usage.tsx:2 [page-off-template] R-T20: Usage (/_shell/usage) is a page on no page template',
+    'src/pages/admin page-off-template: 0 → 1',
+    '[page-off-template] R-T20: AdminLimits (/limits) is a page on no page template',
+    'A new page is built on a template of src/widgets/page-templates.',
   ];
   const missing = expected.filter((line) => !badOut.includes(line));
   const greenOk = good.status === 0 && goodOut.includes('theme-gate 10-style-ratchet: PASS');
@@ -407,6 +432,51 @@ for (const [id, mechanism, tag] of OXLINT_CASES) {
     console.error(`\n[style ratchet] unpaired fixture did not print: ${missingUnpaired.join(' | ')}\n${unpairedOut}`);
   }
   if (!pairedOk) console.error(`\n[style ratchet] paired fixture failed:\n${pairedOut}`);
+
+  // Amendment 8, item 4. RED: the head has a route whose page is not found, so
+  // the check stops and names it. GREEN: only the base of `good` has that route.
+  const lost = run(join(RATCHET, 'lost-page'));
+  const lostOut = lost.stdout + lost.stderr;
+  const expectedLost = [
+    'theme-gate 10-style-ratchet: FAIL — 1 route(s) whose page the check cannot find',
+    'src/routes/_shell/archive.tsx:3 /_shell/archive: Archive is not found',
+  ];
+  const missingLost = expectedLost.filter((line) => !lostOut.includes(line));
+  // With no base (the nightly run) the same head is a report, and it names the route.
+  const nightly = spawnSync(process.execPath, [join(SCRIPT_DIR, 'theme-gate.mjs'), '--root', join(RATCHET, 'lost-page', 'head')], {
+    encoding: 'utf8',
+  });
+  const nightlyOk =
+    nightly.status === 0 &&
+    ['theme-gate 10-style-ratchet: REPORT', expectedLost[1]].every((line) => nightly.stdout.includes(line));
+  record(
+    'THEME/10-style-ratchet-lost-page',
+    'scripts/theme-gate.mjs check 10, a route whose page is not found (ADR-0062 Amendment 8, item 4)',
+    lost.status !== 0 && missingLost.length === 0,
+    greenOk && nightlyOk,
+  );
+  if (missingLost.length > 0) {
+    console.error(`\n[style ratchet] lost-page fixture did not print: ${missingLost.join(' | ')}\n${lostOut}`);
+  }
+  if (!nightlyOk) console.error(`\n[style ratchet] lost-page with no base is not a report:\n${nightly.stdout}${nightly.stderr}`);
+
+  // The page of an exception moved onto a template: the PR that did it takes the exception out.
+  const unused = run(join(RATCHET, 'unused-exception'));
+  const unusedOut = unused.stdout + unused.stderr;
+  const expectedUnused = [
+    'theme-gate 10-style-ratchet: FAIL — 1 exception(s) in scripts/page-template-exceptions.json that no page needs now',
+    'src/pages/reports/Reports.tsx#Reports',
+  ];
+  const missingUnused = expectedUnused.filter((line) => !unusedOut.includes(line));
+  record(
+    'THEME/10-style-ratchet-unused-exception',
+    'scripts/theme-gate.mjs check 10, an exception that no page needs (ADR-0062 Amendment 8, item 5)',
+    unused.status !== 0 && missingUnused.length === 0,
+    greenOk,
+  );
+  if (missingUnused.length > 0) {
+    console.error(`\n[style ratchet] unused-exception fixture did not print: ${missingUnused.join(' | ')}\n${unusedOut}`);
+  }
 }
 
 // ── section 6: R-M5 (vitest fixtures booting the REAL src/test/setup.ts) ──

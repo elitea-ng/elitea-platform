@@ -29,7 +29,9 @@
  *
  * Next to `src/` it writes `style-ratchet-unpaired.json`: the files git did
  * not pair (`unpairedFiles`, decision 3.2). theme-gate needs it with --base,
- * so that a failing folder names its new files and the two fixes.
+ * so that a failing folder names its new files and the two fixes. Beside it is
+ * `style-ratchet-renames.json`, the moved files, for the count of pages off a
+ * template (ADR-0062 Amendment 8, item 4).
  */
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -37,7 +39,14 @@ import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import process from 'node:process';
 
-import { UNPAIRED_MANIFEST, planBaseTree, unpairedFiles, withoutDisableComments } from './lib/style-ratchet-core.mjs';
+import {
+  RENAMES_MANIFEST,
+  UNPAIRED_MANIFEST,
+  planBaseTree,
+  renamesOf,
+  unpairedFiles,
+  withoutDisableComments,
+} from './lib/style-ratchet-core.mjs';
 
 const APP_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -131,7 +140,9 @@ function main() {
     join(outDir, UNPAIRED_MANIFEST),
     `${JSON.stringify({ base: baseSha, head: headSha, ...unpaired }, null, 2)}\n`,
   );
-  const renamed = plan.filter(({ from, to }) => from !== `${prefix}${to}`).length;
+  const renames = renamesOf(plan, prefix);
+  writeFileSync(join(outDir, RENAMES_MANIFEST), `${JSON.stringify(renames, null, 2)}\n`);
+  const renamed = Object.keys(renames).length;
   console.log(
     `style-ratchet-base: ${plan.length} files of ${baseSha.slice(0, 10)} in ${outDir} (${renamed} under their new path;` +
       ` git paired no base file with ${unpaired.added.length} head file(s) and no head file with ${unpaired.removed.length} base file(s))`,

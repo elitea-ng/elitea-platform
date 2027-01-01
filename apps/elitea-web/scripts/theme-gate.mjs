@@ -20,7 +20,9 @@
  *  10. style ratchet: per folder and kind, no more  (oxlint with style-ratchet.oxlintrc.json
  *      findings than the base tree has. The kinds   on a copy of the tree and on --base;
  *      are KINDS in lib/style-ratchet-core.mjs; a    ADR-0062 decision 3). Without --base it
- *      disable comment does not hide a value         prints the counts and does not fail
+ *      disable comment does not hide a value         prints the counts and does not fail.
+ *                                                    The kind page-off-template follows the
+ *                                                    routes: lib/page-template-core.mjs
  *
  * Usage: node scripts/theme-gate.mjs [--root <dir>] [--base <dir>]
  *   --base: the PR's base tree, written by scripts/style-ratchet-base.mjs.
@@ -35,6 +37,18 @@ import { fileURLToPath } from 'node:url';
 import process from 'node:process';
 
 import {
+  PAGE_TEMPLATE_GUIDE,
+  findPages,
+  formatUnresolved,
+  formatUnused,
+  pageFindings,
+  parseExceptions,
+  requireResolved,
+  requireUsed,
+  unusedExceptions,
+} from './lib/page-template-core.mjs';
+import {
+  RENAMES_MANIFEST,
   UNPAIRED_MANIFEST,
   compareCounts,
   countFindings,
@@ -145,6 +159,12 @@ function report(name, hits) {
 // base too and does not fail on code it did not write (decision 3.2).
 const STYLE_RATCHET_CONFIG = join(SCRIPT_DIR, 'style-ratchet.oxlintrc.json');
 
+/** The pages with no template that the decision owner has approved, by page, each with its reason. A fixture can have none. */
+function readExceptions(root) {
+  const file = join(root, 'scripts/page-template-exceptions.json');
+  return existsSync(file) ? parseExceptions(readFileSync(file, 'utf8')) : {};
+}
+
 function requireSrc(tree) {
   if (!existsSync(join(tree, 'src'))) {
     throw new Error(`${tree}/src does not exist — a missing tree would read as 0 findings`);
@@ -152,10 +172,11 @@ function requireSrc(tree) {
 }
 
 /**
- * Counts a copy of the head's src/ with the disable comments taken out. The
- * base tree is already such a copy: style-ratchet-base.mjs writes it.
+ * Counts a copy of the head's src/ with the disable comments taken out, and
+ * gives the routes whose page is not found and the exceptions that no page
+ * needs. The base tree is already such a copy: style-ratchet-base.mjs writes it.
  */
-function headRatchetCounts(oxlint, root) {
+function headRatchetCounts(oxlint, root, exceptions) {
   requireSrc(root);
   const copy = mkdtempSync(join(tmpdir(), 'style-ratchet-head-'));
   try {
@@ -167,13 +188,36 @@ function headRatchetCounts(oxlint, root) {
       mkdirSync(dirname(join(copy, path)), { recursive: true });
       writeFileSync(join(copy, path), text);
     }
-    return styleRatchetCounts(oxlint, copy);
+    const { pages, unresolved } = findPages(sourceTree(copy));
+    const head = styleRatchetCounts(oxlint, copy, pageFindings(pages, { exceptions }));
+    return { head, unresolved, unused: unusedExceptions(exceptions, pages) };
   } finally {
     rmSync(copy, { recursive: true, force: true });
   }
 }
 
-function styleRatchetCounts(oxlint, tree) {
+/** The files of a tree, by the paths its routes import; `oldPath` undoes a rename of the base tree. */
+function sourceTree(tree, oldPath = new Map()) {
+  const onDisk = new Map();
+  for (const file of allFiles(join(tree, 'src'))) {
+    const path = relative(tree, file).split('\\').join('/');
+    onDisk.set(oldPath.get(path) ?? path, file);
+  }
+  return { paths: [...onDisk.keys()], read: (path) => readFileSync(onDisk.get(path), 'utf8') };
+}
+
+/** The same counts for the base, its pages read with their old paths. The PR does not answer for a route of the base. */
+function baseRatchetCounts(oxlint, tree, exceptions) {
+  requireSrc(tree);
+  const manifest = join(tree, RENAMES_MANIFEST);
+  if (!existsSync(manifest)) throw new Error(`${manifest} does not exist — write the base with style-ratchet-base.mjs`);
+  const renames = new Map(Object.entries(JSON.parse(readFileSync(manifest, 'utf8'))));
+  const { pages } = findPages(sourceTree(tree, new Map([...renames].map(([from, to]) => [to, from]))));
+  const counts = styleRatchetCounts(oxlint, tree, pageFindings(pages, { renames, exceptions }));
+  return { counts, unused: unusedExceptions(exceptions, pages, renames) };
+}
+
+function styleRatchetCounts(oxlint, tree, pages) {
   requireSrc(tree);
   const run = spawnSync(oxlint, oxlintArgs(STYLE_RATCHET_CONFIG), {
     cwd: tree,
@@ -181,7 +225,7 @@ function styleRatchetCounts(oxlint, tree) {
     maxBuffer: 1 << 28,
   });
   try {
-    return countFindings(parseOxlintJson(run.stdout));
+    return countFindings([...parseOxlintJson(run.stdout), ...pages]);
   } catch (error) {
     throw new Error(`${error.message}\n${run.stderr}`);
   }
@@ -190,11 +234,21 @@ function styleRatchetCounts(oxlint, tree) {
 function styleRatchet(oxlint, root, base) {
   const name = '10-style-ratchet';
   let head;
+  let unresolved;
+  let unused;
   let baseCounts;
   let unpaired;
   try {
-    head = headRatchetCounts(oxlint, root);
-    baseCounts = base ? styleRatchetCounts(oxlint, base) : null;
+    const exceptions = readExceptions(root);
+    ({ head, unresolved, unused } = headRatchetCounts(oxlint, root, exceptions));
+    if (base) {
+      // A PR answers for such a route; a run with no base only prints it.
+      requireResolved(unresolved);
+      const ofBase = baseRatchetCounts(oxlint, base, exceptions);
+      baseCounts = ofBase.counts;
+      // And for an exception that its own change has made useless, not for one that main has already.
+      requireUsed(unused.filter((page) => !ofBase.unused.includes(page)));
+    }
     // The files git did not pair, written next to the base tree (decision 3.2).
     if (base) {
       const manifest = join(base, UNPAIRED_MANIFEST);
@@ -207,7 +261,7 @@ function styleRatchet(oxlint, root, base) {
   }
   if (!baseCounts) {
     console.log(`theme-gate ${name}: REPORT — no --base tree (nightly, dispatch or a local run; see style-ratchet-base.mjs), counts per folder:`);
-    for (const line of formatCounts(head)) console.log(`  ${line}`);
+    for (const line of [...formatCounts(head), ...formatUnresolved(unresolved), ...formatUnused(unused)]) console.log(`  ${line}`);
     return false;
   }
   const growth = compareCounts(baseCounts, head);
@@ -217,7 +271,7 @@ function styleRatchet(oxlint, root, base) {
     return false;
   }
   console.error(`theme-gate ${name}: FAIL (${growth.length} folder count(s) grew; ADR-0062 decision 3)`);
-  for (const line of formatGrowth(growth, unpaired)) console.error(`  ${line}`);
+  for (const line of formatGrowth(growth, unpaired, { 'page-off-template': PAGE_TEMPLATE_GUIDE })) console.error(`  ${line}`);
   return true;
 }
 
